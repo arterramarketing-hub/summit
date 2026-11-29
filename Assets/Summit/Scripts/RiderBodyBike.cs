@@ -12,9 +12,10 @@ namespace Summit
     ///    physics' own stroke: Rider.PedalT) turns them, and every other pose leaves them where the feet are. The pedals
     ///    sit at the arms' ends, level.
     ///  - The hands are held on the grips wherever the bar is (steered, spun, the bike thrown about in a trick), except
-    ///    in the no-hander and the barspin, when they let go.
+    ///    in the tricks that let go.
     ///  - A tabletop, a whip or a superman turns the bike about BikePivot by that trick's turn (MakeRidesBike's
     ///    TRICK_TURN), as far as the trick is in; the clip's feet are on its pedals where that leaves them.
+    ///  - (mtbtricks) The rest of its tricks are posed here, not in clips: RiderBodyBikeTricks.cs (BikeHold, BikeTrickLayer).
     ///  - Leaning into a turn the bike leans under the rider; braked into a skid its back steps out (Rider.BikeSkid).
     ///  - In a crash the bike flies off (the ragdoll throws it) and is back under the rider when they get up.
     /// The tool's axes (z up, the rider facing -y, x their left) are the bike's own here as (-x, z, -y): z its nose,
@@ -39,14 +40,14 @@ namespace Summit
         Quaternion bikeForkRest = Quaternion.identity, bikeCrankRest = Quaternion.identity, bikeWheelFRest = Quaternion.identity, bikeWheelRRest = Quaternion.identity;
         Vector3 bikeOffset, bikeSteerAxis, bikeBoxAt;
         bool bikeGear;
-        float bikeWheelTurn, bikeBarspin, bikeCrankNow, bikeSkidYaw;
+        float bikeWheelTurn, bikeCrankNow, bikeSkidYaw;
         int idBkIdle, idBkRide, idBkPedal, idBkLeanL, idBkLeanR, idBkTuck, idBkAir, idBkBump;
         readonly int[] idBkTrick = new int[5];
 
         public Transform BikeGear => bikeRoot;
         /// <summary>The test tools: the crank's angle now (deg, 0 the left arm forward, 90 down), the bar's turn, the barspin's.</summary>
         public float BikeCrank => bikeCrankNow;
-        public float BikeBarspin => bikeBarspin;
+        public float BikeBarspin => rider != null && rider.BikeWhirlKind == BikeTricks.Barspin + 1 ? rider.BikeWhirl : 0f;
         public Transform BikeFrameNow => bikeTrick;
 
         /// <summary>A point of the tool's in the bike's own frame (the root's).</summary>
@@ -57,15 +58,6 @@ namespace Summit
             float r = a * Mathf.Deg2Rad;
             return TBB + new Vector3(sd * TQHalf, 0f, 0f) + new Vector3(0f, -Mathf.Cos(r), -Mathf.Sin(r)) * (TCrank * sd);
         }
-        /// <summary>The bike's turn for trick i (TrickGrab - 1), k of the way: the tool's yaw, roll, pitch, as turns here.</summary>
-        static Quaternion BikeTrickQ(int i, float k)
-        {
-            if (i < 0 || i >= BikeTrickTurn.Length) return Quaternion.identity;
-            var t = BikeTrickTurn[i] * k;
-            // (tool z -> up: -yaw about up; tool y -> -nose: +roll about the nose; tool x -> -right: +pitch about the right)
-            return Quaternion.AngleAxis(-t.x, Vector3.up) * Quaternion.AngleAxis(t.y, Vector3.forward) * Quaternion.AngleAxis(t.z, Vector3.right);
-        }
-
         /// <summary>SetUpVehicles' part: the bike's pieces out of the file, each on its own pivot.</summary>
         void SetUpBike(HeroRig h, GameObject go, Vector3 origin, Quaternion square, Vector3 deck)
         {
@@ -111,6 +103,8 @@ namespace Summit
             bikeCrank = Pivot(hc, crank, "PivotCrank", BikeP(TBB));
             bikeSteerAxis = BikeDir(THtTop - THtBot).normalized;
             bikeFork = Pivot(hk, fork, "PivotFork", BikeP(THtBot));
+            bikeWheelF.SetParent(bikeFork, true);   // (mtbtricks: the front wheel goes round with the fork: steered, spun, held as the frame whips)
+            bikeForkAt = bikeFork.localPosition;
             bikePedal[0] = hpl; bikePedal[1] = hpr;
             bikePedalRest[0] = hpl.localPosition; bikePedalRest[1] = hpr.localPosition;
             bikeForkRest = bikeFork.localRotation; bikeCrankRest = bikeCrank.localRotation; bikeWheelFRest = bikeWheelF.localRotation; bikeWheelRRest = bikeWheelR.localRotation;
@@ -126,7 +120,7 @@ namespace Summit
             if (bikeRoot != null) DestroyImmediate(bikeRoot.gameObject);
             bikeRoot = bikeTrick = bikeFork = bikeWheelF = bikeWheelR = bikeCrank = bikeGripL = bikeGripR = null;
             bikePedal[0] = bikePedal[1] = null;
-            bikeGear = false; bikeBarspin = 0f; bikeCrankNow = 0f; bikeSkidYaw = 0f;
+            bikeGear = false; bikeCrankNow = 0f; bikeSkidYaw = 0f; System.Array.Clear(bikeW, 0, bikeW.Length); bikeProc = 0f;
         }
 
         /// <summary>The bike's clips for PoseVehicle: idle, ride, the leans, the tuck, the air, the trick in hand, the landing.</summary>
@@ -134,6 +128,8 @@ namespace Summit
         {
             iIdle = idBkIdle; iRide = idBkRide; iL = idBkLeanL; iR = idBkLeanR; iTuck = idBkTuck >= 0 ? idBkTuck : idBkRide; iAir = idBkAir; iBump = idBkBump;
             int g = rider.TrickGrab - 1;
+            // (a posed trick is made on the plain air, or on the clip it takes further: RiderBodyBikeTricks)
+            if (g >= idBkTrick.Length && g < BikePoses.Length) g = BikePoses[g].baseClip;
             iTrick = g >= 0 && g < idBkTrick.Length && idBkTrick[g] >= 0 ? idBkTrick[g] : idBkAir;
         }
 
@@ -154,53 +150,12 @@ namespace Summit
             roll.localPosition = Vector3.zero;
         }
 
-        /// <summary>
-        /// Before the hero's layer: the bike thrown about for the trick in hand, and the hands held on its grips wherever
-        /// they are (not in the no-hander or the barspin). d's board is the bike's root (not turned with it).
-        /// </summary>
-        void BikeHold(ref HeroRig.Drive d, bool down, float dt)
-        {
-            if (bikeTrick == null) return;
-            int g = rider.TrickGrab - 1;
-            float k = rider.Airborne && g >= 0 ? rider.GrabPose : 0f;
-            var q = BikeTrickQ(g, k);
-            Vector3 pv = BikeP(TPivot);
-            bikeTrick.localRotation = q;
-            bikeTrick.localPosition = pv - q * pv;
-            // the bar: steered with the lean, spun round in a barspin (on round to a whole turn when it is let go)
-            bool spin = g == 4 && k > 0.4f;
-            if (spin) bikeBarspin += BarspinRate * dt;
-            else if (bikeBarspin > 0f)
-            {
-                float to = Mathf.Ceil(bikeBarspin / 360f - 1e-3f) * 360f;
-                bikeBarspin = Mathf.MoveTowards(bikeBarspin, to, BarspinRate * dt);
-                if (bikeBarspin >= to - 1e-3f) bikeBarspin = 0f;
-            }
-            float steer = down ? 0f : Mathf.Clamp(rider.Lean / Rider.MaxLean, -1f, 1f) * BikeSteerTurn;
-            bikeFork.localRotation = Quaternion.AngleAxis(steer + bikeBarspin, bikeSteerAxis) * bikeForkRest;
-            // (the shoulders turn with the bar, as a rider's do: the grip going forward is reached for, not out of reach)
-            d.twist += -steer * 1.1f;
-            // the hands on the grips (the clip's own hands' turn kept), unless the trick lets go
-            bool free = down || ((g == 3 || g == 4) && k > 0.3f);
-            if (free || hero == null) { d.holdL.ok = d.holdR.ok = false; return; }
-            var h = hero;
-            Quaternion dR = d.board.rotation * d.rootRotInBoard * Quaternion.Inverse(h.Root.rotation);
-            Vector3 rootTarget = d.board.TransformPoint(d.rootInBoard);
-            HeroRig.Hold At(Transform grip, Transform hand)
-            {
-                Vector3 wrist = grip.position + grip.up * 0.065f;   // (a hand's depth above where the fingers close)
-                Vector3 p = h.Root.position + Quaternion.Inverse(dR) * (wrist - rootTarget);
-                return new HeroRig.Hold { ok = true, pos = h.Root.InverseTransformPoint(p), rot = Quaternion.Inverse(h.Root.rotation) * hand.rotation };
-            }
-            d.holdL = At(bikeGripL, h.Hand[0]); d.holdR = At(bikeGripR, h.Hand[1]);
-            d.handL = d.handR = 1f;
-        }
-
         /// <summary>After the hero's layer: the wheels spun, the cranks set to the feet, the pedals at the arms' ends, level.</summary>
         void BikeFrame(float dt)
         {
             if (bikeTrick == null || hero == null || rider.Crashed) return;
-            if (rider.Running) bikeWheelTurn = Mathf.Repeat(bikeWheelTurn + rider.Speed / TWheelR * Mathf.Rad2Deg * dt, 360f);
+            // (rolling backwards, fakie, they turn the other way)
+            if (rider.Running) bikeWheelTurn = Mathf.Repeat(bikeWheelTurn + StanceSign * rider.Speed / TWheelR * Mathf.Rad2Deg * dt, 360f);
             bikeWheelF.localRotation = Quaternion.AngleAxis(bikeWheelTurn, Vector3.right) * bikeWheelFRest;
             bikeWheelR.localRotation = Quaternion.AngleAxis(bikeWheelTurn, Vector3.right) * bikeWheelRRest;
             // the crank's angle, off whichever foot is on its pedal (the left arm's way: 0 forward, 90 down)

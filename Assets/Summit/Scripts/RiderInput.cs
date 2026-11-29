@@ -161,8 +161,8 @@ namespace Summit
                 float d = on ? Mathf.Clamp((fingerPos.x - StickOrigin.x) / radius, -1f, 1f) : 0f;
                 float a = Mathf.Abs(d);
                 a = a < 0.025f ? 0f : (a - 0.025f) / 0.975f;
-                // how far you drag is how fast you go sideways: in proportion here, shaped once by Rider.Shape (half
-                // the throw asks about 45% of a whole drag)
+                // how far you drag is how much edge you ask for: in proportion here, shaped once by Rider.Shape (fine
+                // near the middle, the whole carve at four fifths of the throw, a skid past it)
                 target = Mathf.Sign(d) * a;   // (in proportion; the one curve is Rider.Shape's)
                 holding = !on && TrickMode && gesture.SinceUp <= FingerGesture.DoubleGap;
                 if (holding) target = heldSteer; else heldSteer = target;

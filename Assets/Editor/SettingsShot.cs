@@ -111,23 +111,23 @@ public static class SettingsShot
             hud.OnPauseSettings(sheet.TabPoint(4));
             Check(hud.PauseTab == 4 && Hud.TabName[4] == "TUNE", "a tap on TUNE shows the TUNE tab");
             {
-                int sr = sheet.RowIndex("TUNE", "STEER STRENGTH"), rs = sheet.RowIndex("TUNE", "RESET TO DEFAULTS");
+                int sr = sheet.RowIndex("TUNE", "TIGHTEST CARVE"), rs = sheet.RowIndex("TUNE", "RESET TO DEFAULTS");
                 Check(sr >= 0 && sheet.RowSlider(sr) && rs >= 0, "TUNE has its sliders and RESET TO DEFAULTS");
-                float def = Rider.SideShare;
-                hud.OnPauseSettings(sheet.SliderPoint(sr, 0.9f)); float hi = Rider.SideShare;
-                Check(hi > def + 0.05f && hud.PauseDrag(sheet.SliderPoint(sr, 0.9f), true), $"a finger on STEER STRENGTH's rail sets it ({def:0.00} -> {hi:0.00}) and holds it");
-                hud.PauseDrag(sheet.SliderPoint(sr, 0.1f), true); float lo = Rider.SideShare;
+                float def = Rider.CarveRadius;
+                hud.OnPauseSettings(sheet.SliderPoint(sr, 0.9f)); float hi = Rider.CarveRadius;
+                Check(hi > def + 0.05f && hud.PauseDrag(sheet.SliderPoint(sr, 0.9f), true), $"a finger on TIGHTEST CARVE's rail sets it ({def:0.00} -> {hi:0.00}) and holds it");
+                hud.PauseDrag(sheet.SliderPoint(sr, 0.1f), true); float lo = Rider.CarveRadius;
                 Check(lo < def - 0.05f, $"dragged along, it follows ({lo:0.00})");
-                Check(sheet.RowText(sr).Contains(lo.ToString("0.00")), $"the value shows beside it ({sheet.RowText(sr)})");
+                Check(sheet.RowText(sr).Contains(lo.ToString("0.0")), $"the value shows beside it ({sheet.RowText(sr)})");
                 hud.PauseDrag(sheet.SliderPoint(sr, 0.1f), false);
-                Check(!hud.PauseDrag(sheet.SliderPoint(sr, 0.5f), true) && Mathf.Approximately(Rider.SideShare, lo), "let go, it stays where it was left");
-                Check(PlayerPrefs.HasKey(Tuning.Prefix + "side") && Mathf.Abs(PlayerPrefs.GetFloat(Tuning.Prefix + "side") - lo) < 1e-4f, "and it is kept (PlayerPrefs)");
+                Check(!hud.PauseDrag(sheet.SliderPoint(sr, 0.5f), true) && Mathf.Approximately(Rider.CarveRadius, lo), "let go, it stays where it was left");
+                Check(PlayerPrefs.HasKey(Tuning.Prefix + "radius") && Mathf.Abs(PlayerPrefs.GetFloat(Tuning.Prefix + "radius") - lo) < 1e-4f, "and it is kept (PlayerPrefs)");
                 int cam_ = sheet.RowIndex("TUNE", "CAMERA EASE");
                 hud.OnPauseSettings(sheet.SliderPoint(cam_, 1f)); hud.PauseDrag(Vector2.zero, false);
                 Check(ChaseCamera.YawEase > 0.45f, $"CAMERA EASE moves the camera's own number ({ChaseCamera.YawEase:0.00} s)");
                 Shoot(cam, Path.Combine(outDir, "pause_tune_moved.png"));
                 hud.OnPauseSettings(sheet.RowPoint(rs, true));
-                Check(Mathf.Approximately(Rider.SideShare, def) && !PlayerPrefs.HasKey(Tuning.Prefix + "side") && !Tuning.Changed, $"RESET TO DEFAULTS puts every knob back ({Rider.SideShare:0.00}, camera ease {ChaseCamera.YawEase:0.00} s)");
+                Check(Mathf.Approximately(Rider.CarveRadius, def) && !PlayerPrefs.HasKey(Tuning.Prefix + "radius") && !Tuning.Changed, $"RESET TO DEFAULTS puts every knob back ({Rider.CarveRadius:0.00}, camera ease {ChaseCamera.YawEase:0.00} s)");
                 Debug.Log("SETTINGSSHOT tune rows: " + string.Join(" | ", System.Linq.Enumerable.Select(Tuning.Knobs, k => k.label + " " + k.Text)));
             }
             for (int k = 0; k < Hud.TabName.Length; k++)

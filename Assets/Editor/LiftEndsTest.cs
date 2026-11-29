@@ -229,7 +229,7 @@ public static class LiftEndsTest
             var w = e.top ? LiftLine.UnloadWing(e.lift) : null;
             if (w == null) continue;
             var l = e.lift;
-            float mid = w.x0 + LiftLine.WingWidth * 0.5f;
+            float mid = w.Mid;
             var lane = w.P(l, mid, 0f, w.z0 - 26f); lane.y = Slope.Height(lane.x, lane.z);
             // (the rider stood behind the eye, out of the picture)
             var behindLane = lane - l.dir * 6f; behindLane.y = Slope.Height(behindLane.x, behindLane.z);
@@ -238,6 +238,10 @@ public static class LiftEndsTest
             views.Add(($"rider-{tag}-lip", onIt + Vector3.up * 2.2f, w.P(l, mid - 1.5f, -9f, w.Lip + 40f), behindLane, 74f));
             var beside = w.P(l, w.x1 + 30f, 0f, 2f); beside.y = Mathf.Max(Slope.Height(beside.x, beside.z), l.top.y - 4f);
             views.Add(($"wing-{tag}-side", beside + Vector3.up * 3f, w.P(l, mid - 2f, -2f, 3f), beside, 60f));
+            // (liftwide) from above and from down the landing, from places fixed to the lift (not to the wing's size)
+            views.Add(($"wing-{tag}-over", w.P(l, 16f, 85f, -6f), w.P(l, 16f, 0f, 6f), beside, 60f));
+            var below = w.P(l, 20f, 0f, 75f); below.y = Slope.Height(below.x, below.z);
+            views.Add(($"wing-{tag}-below", below + Vector3.up * 6f, w.P(l, 14f, -2f, 8f), below, 60f));
         }
         // the layout: the camp, the start, the Summit lift and cycle 0's lines, from high above and off to the side
         views.Add(("layout-cycle0", new Vector3(cx - 260f, Slope.Height(cx, 300f) + 420f, 380f), new Vector3(cx, Slope.Height(cx, 250f), 250f), new Vector3(cx, 0f, 200f), 60f));
@@ -274,19 +278,28 @@ public static class LiftEndsTest
     static void RideSteps(LiftEnds.End e, LiftLine.Wing w, string tag, int seed)
     {
         var l = e.lift;
-        float mid = w.x0 + LiftLine.WingWidth * 0.5f;
+        float mid = w.Mid;
         int shot = 0; float t = 0f;
         string[] names = { "approach", "on-wing", "off-lip" };
         float[] marks = { w.z0 - 10f, (w.z0 + w.z1) * 0.5f, w.Lip + 5f };
         steps.Add(() =>
         {
-            var start = w.P(l, mid, 0f, w.z0 - 45f);
+            // (ENDS_RIDE_BACK: how far behind the wing's back end the ride starts, 34 m unless given. liftwide: the wider
+            // wing meets the snow further up the hill, and from 45 m behind mountain 1000's first top the ride now starts
+            // above a roll in the hill 44 m behind the station, flies off it and lands flat on the wing at 36 m/s (15 m/s
+            // after, not crashed); from 34 m it starts under the roll, as it did when the wing was 10 m wide)
+            float back = float.TryParse(System.Environment.GetEnvironmentVariable("ENDS_RIDE_BACK"), out float rb) ? rb : 34f;
+            var start = w.P(l, mid, 0f, w.z0 - back);
             r.ResetAt(start.x, start.z);
             r.Heading = Mathf.Atan2(l.dir.x, l.dir.z);
             body.ResetVisual();
             RiderInput.TestDrive = true; RiderInput.TestFingers = 0;
             r.Begin();
             Stand0(start + Vector3.up * 3f, start + l.dir * 10f);
+            // (liftwide) the snow under the lane's middle, from the ride's start to the lip, against the deck's level
+            var sb = new System.Text.StringBuilder();
+            for (float z = w.z0 - back; z <= w.Lip; z += 3f) { var q = w.P(l, mid, 0f, z); sb.Append($" {z:0}:{Slope.DrawnHeight(q.x, q.z) - l.top.y:0.0}"); }
+            Debug.Log($"ENDS-TRACE {tag} wing {w.width:0} m from {w.z0:0.0} to {w.Lip:0.0}, snow over the deck along its middle:{sb}");
         });
         for (int k = 0; k < 40; k++)
             steps.Add(() =>
@@ -303,6 +316,7 @@ public static class LiftEndsTest
                     r.Steer = r.Airborne ? 0f : Mathf.Clamp(Mathf.DeltaAngle(r.Heading * Mathf.Rad2Deg, want * Mathf.Rad2Deg) / 15f, -1f, 1f);
                     for (int k2 = 0; k2 < 2; k2++) { r.Tick(dt / 2f); body.PhysicsStep(); Physics.Simulate(dt / 2f); }
                     body.Apply(dt); t += dt;
+                    if (i == 0) Debug.Log($"ENDS-TRACE {tag} {along:0.0} m along, {Vector3.Dot(p - l.top, l.across) * w.s:0.0} out, {p.y - l.top.y:0.0} over the deck, {p.y - Slope.DrawnHeight(p.x, p.z):0.0} over the snow, {r.Velocity.magnitude:0.0} m/s (down {-r.Velocity.y:0.0}), airborne {r.Airborne}, crashed {r.Crashed}, falling {body.FallPending}");
                     if (along >= marks[shot])
                     {
                         var v = r.Velocity; var flat = new Vector3(v.x, 0f, v.z); flat = flat.sqrMagnitude > 0.1f ? flat.normalized : l.dir;

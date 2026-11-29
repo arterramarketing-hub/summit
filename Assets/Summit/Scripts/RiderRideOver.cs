@@ -255,7 +255,7 @@ namespace Summit
                     var c = castBuf[i].collider;
                     if (c == null || c == ownCol || (c.attachedRigidbody != null && c.attachedRigidbody == rb)) continue;
                     if (Physics.GetIgnoreLayerCollision(gameObject.layer, c.gameObject.layer) || (ownCol != null && (ownCol.excludeLayers.value & (1 << c.gameObject.layer)) != 0)) continue;
-                    if (RidesOver(c) || castBuf[i].distance >= bestD) continue;
+                    if (RidesOver(c) || Held(c) || castBuf[i].distance >= bestD) continue;
                     var ob = c.GetComponentInParent<Obstacle>();
                     if (ob == null) continue;
                     Vector3 hq = castBuf[i].point, hn = castBuf[i].normal;
@@ -541,7 +541,7 @@ namespace Summit
         /// </summary>
         public void Hit(Obstacle ob, Collider col, Vector3 normal, Vector3 at)
         {
-            if (!Running || Crashed || ob == null || RidesOver(col)) return;
+            if (!Running || Crashed || ob == null || RidesOver(col) || Held(col)) return;
             if (touched.TryGetValue(col, out float last) && contactClock - last <= TouchGap) return;   // (met already: Contact)
             Vector3 v = lastV.sqrMagnitude > 1e-4f ? lastV : rb.linearVelocity;
             v = Meet(ob, col, normal, at, v);

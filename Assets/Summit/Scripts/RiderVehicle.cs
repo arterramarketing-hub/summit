@@ -79,6 +79,10 @@ namespace Summit
         public static float BikeSkidSteer = 0.8f, BikeSkidSpeed = 9f, BikeSkidBrake = 3f;
         /// <summary>Pedalling now (not coasting: the freewheel quiet), and how far round the cranks are in the stroke (0..1).</summary>
         public bool Pedalling { get; private set; }
+        /// <summary>(mtbtricks) Rolling backwards (fakie): the cranks turned back by the wheel, the feet going round with them, nothing pedalled.</summary>
+        public bool BackPedalling { get; private set; }
+        /// <summary>(mtbtricks) Coasting, it is pedalled again only once it is this much under BikeCruise (m/s): no flicker at the line.</summary>
+        public static float BikePedalAgain = 0.6f;
         public float PedalT { get; private set; }
         /// <summary>How far the back wheel has stepped out under braking (0..1): the look, the spray, the sound.</summary>
         public float BikeSkid { get; private set; }
@@ -94,7 +98,8 @@ namespace Summit
         {
             PaddleSide = 0; PaddleT = 0f; strokeClock = 0f; lastStrokeSide = -1; SpinOut = 0f; spinRate = 0f;
             Rpm = 0f; Gear = 0; Throttle = 0f; Tip = 0f; Gait = 0f; GaitRate = 0f; CarDents = 0; RunOverCount = 0;
-            Pedalling = false; PedalT = 0f; BikeSkid = 0f;
+            Pedalling = false; PedalT = 0f; BikeSkid = 0f; BackPedalling = false;
+            BikeTricksReset();
         }
 
         /// <summary>The sideways pull a paddle stroke adds (m/s^2 across the fall line, + right): GroundStep's.</summary>
@@ -160,8 +165,19 @@ namespace Summit
                     // pedalled on where the hill gives up; the tuck stands up and sprints. The cranks go round with it
                     // (a turn a stride, quicker the faster): the body reads them off its feet in the Pedal clip
                     bool hard = Tuck > 0.5f;
-                    Pedalling = sp < BikeCruise || (hard && sp < BikeSprintTop);
-                    if (sp < BikeCruise) sp += BikePedalPull * (1f - sp / BikeCruise) * dt;
+                    if (Switch)
+                    {
+                        // (mtbtricks) fakie: a freewheel only runs free forwards, so rolling backwards the wheel turns the
+                        // cranks back and the feet go round with them; nothing drives it, and it rolls on as it will
+                        Pedalling = false; BackPedalling = true;
+                        PedalT = Mathf.Repeat(PedalT - BikeCadence * (0.5f + 0.8f * Mathf.Clamp01(sp / BikeSprintTop)) * dt, 1f);
+                        BikeSkid = Mathf.MoveTowards(BikeSkid, 0f, dt * 2.5f);
+                        break;
+                    }
+                    BackPedalling = false;
+                    // (below the cruising speed, or sprinting; once it coasts it is not pedalled again until it has slowed a little)
+                    Pedalling = sp < BikeCruise - (Pedalling ? 0f : BikePedalAgain) || (hard && sp < BikeSprintTop);
+                    if (Pedalling && sp < BikeCruise) sp += BikePedalPull * (1f - sp / BikeCruise) * dt;
                     if (hard && sp < BikeSprintTop) sp += BikeSprintPull * (1f - sp / BikeSprintTop) * dt;
                     if (Pedalling) PedalT = Mathf.Repeat(PedalT + BikeCadence * (0.7f + 0.8f * Mathf.Clamp01(sp / BikeSprintTop)) * dt, 1f);
                     // turned hard at speed: the back brake grabs and the back wheel steps out, slowing it
@@ -233,7 +249,7 @@ namespace Summit
                 Tip = Mathf.Lerp(Tip, tip, 1f - Mathf.Exp(-dt * 10f));
             }
             else if (Ride == RideKind.Bear && Airborne) GaitRate = Mathf.Lerp(GaitRate, 0.9f, 1f - Mathf.Exp(-dt * 2f));
-            else if (Ride == RideKind.Bike && Airborne) { Pedalling = false; BikeSkid = Mathf.MoveTowards(BikeSkid, 0f, dt * 4f); }   // (in the air the cranks stop: the freewheel ticks)
+            else if (Ride == RideKind.Bike && Airborne) { Pedalling = false; BackPedalling = false; BikeSkid = Mathf.MoveTowards(BikeSkid, 0f, dt * 4f); }   // (in the air the cranks stop: the freewheel ticks)
             else if (Ride == RideKind.Kayak && Airborne) SpinStep(dt);   // (a spin-out goes on round through the air)
         }
 

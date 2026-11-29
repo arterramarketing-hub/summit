@@ -163,23 +163,26 @@ public static class SurfaceTest
         // ---- the snow never pushes and never lets go: on each kind half a drag held gives the same sideways speed,
         //      and the way the board goes turns by the finger's push and gravity's pull and by nothing else (what
         //      NudgeTest counts as a nudge is 2.5 m/s^2 of anything else)
-        float halfSide = Rider.Shape(0.5f) * r.SideFull(22f);   // (half the throw, as the input's curve shapes it)
+        // (steerfeel: the finger is an edge and a held drag a steady arc, so what is held still is the turn, not a sideways
+        // speed; and an edge asked for more than a snow holds lets go there, on purpose. Under that, a third of the whole
+        // carve, which every kind holds, the snow changes nothing: the same arc on each)
+        float trim = Rider.Unshape(0.3f), trimTurn = 0.3f * r.TurnFull(22f);
         foreach (var k in Kinds)
         {
             Surfaces.Force = SnowMix.Only(k);
-            Carved(r, 22f, 0.5f, null, out _, out float side, out float off, out _);
-            Carved(r, 22f, 0f, null, out _, out float side0, out float off0, out _);
-            Debug.Log($"SURFACE held {k.ToString().ToLower(),-8}: half a drag held at 79 km/h gives {side:0.0} m/s sideways (the board's own: {halfSide:0.0}), {off:0.00} m/s^2 of the turn is nothing of the push's or gravity's; hands off {side0:0.00} m/s sideways, {off0:0.00} not accounted for");
-            if (off > 0.5f || off0 > 0.5f) Fail($"{k}: the way the board goes turns by {Mathf.Max(off, off0):0.00} m/s^2 that is not the push's or gravity's, the finger still");
-            if (side < 0.9f * halfSide) Fail($"{k}: halfSide a drag gives {side:0.0} m/s sideways, not {halfSide:0.0}");
+            Carved(r, 22f, trim, null, out _, out float turn, out float off, out _);
+            Carved(r, 22f, 0f, null, out _, out float turn0, out float off0, out _);
+            Debug.Log($"SURFACE held {k.ToString().ToLower(),-8}: a third of the carve held at 79 km/h turns the board {turn * Mathf.Rad2Deg:0.0} deg/s (the board's own: {trimTurn * Mathf.Rad2Deg:0.0}), {off:0.00} m/s^2 of the turn is nothing of the edge's or gravity's; hands off {turn0 * Mathf.Rad2Deg:0.00} deg/s, {off0:0.00} not accounted for");
+            if (off > 0.5f || off0 > 0.5f) Fail($"{k}: the way the board goes turns by {Mathf.Max(off, off0):0.00} m/s^2 that is not the edge's or gravity's, the finger still");
+            if (Mathf.Abs(turn - trimTurn) > 0.1f * trimTurn) Fail($"{k}: a third of the carve turns the board {turn * Mathf.Rad2Deg:0.0} deg/s, not {trimTurn * Mathf.Rad2Deg:0.0}");
         }
-        // from corduroy onto each kind over 4 m, half a drag held: the sideways speed as it was
+        // from corduroy onto each kind over 4 m, a third of the carve held: the arc as it was
         foreach (var k in Kinds)
         {
-            Carved(r, 22f, 0.5f, SnowMix.Only(k), out float before, out float after, out float off, out _);
-            Debug.Log($"SURFACE onto {k.ToString().ToLower(),-8} off corduroy over 4 m at 79 km/h, half a drag held: sideways {before:0.0} -> {after:0.0} m/s, {off:0.00} m/s^2 not accounted for");
-            if (off > 0.5f) Fail($"onto {k}: the way the board goes turns by {off:0.00} m/s^2 that is not the push's or gravity's");
-            if (Mathf.Abs(after - before) > 0.1f * Mathf.Max(before, 1f)) Fail($"onto {k}: the sideways speed goes from {before:0.0} to {after:0.0} m/s with the finger still");
+            Carved(r, 22f, trim, SnowMix.Only(k), out float before, out float after, out float off, out _);
+            Debug.Log($"SURFACE onto {k.ToString().ToLower(),-8} off corduroy over 4 m at 79 km/h, a third of the carve held: turning {before * Mathf.Rad2Deg:0.0} -> {after * Mathf.Rad2Deg:0.0} deg/s, {off:0.00} m/s^2 not accounted for");
+            if (off > 0.5f) Fail($"onto {k}: the way the board goes turns by {off:0.00} m/s^2 that is not the edge's or gravity's");
+            if (Mathf.Abs(after - before) > 0.1f * Mathf.Max(before, 0.02f)) Fail($"onto {k}: the turn goes from {before * Mathf.Rad2Deg:0.0} to {after * Mathf.Rad2Deg:0.0} deg/s with the finger still");
         }
         Surfaces.Force = null;
 
@@ -330,8 +333,8 @@ public static class SurfaceTest
 
     /// <summary>
     /// The finger thrown to `s` and held for a second at v, on the snow as it is forced (or, with `to`, going from
-    /// corduroy to `to` over 4 m of the ride from half a second in): the sideways speed across the fall line before
-    /// (0.3 to 0.5 s in) and after (the last 0.2 s) in m/s, the most of the way it goes turning that is neither the
+    /// corduroy to `to` over 4 m of the ride from half a second in): how fast the way it goes is turning before
+    /// (0.3 to 0.5 s in) and after (the last 0.2 s) in rad/s, the most of the way it goes turning that is neither the
     /// finger's push nor gravity's pull (m/s^2, over a tenth of a second), and whether the board was thrown across.
     /// </summary>
     static void Carved(Rider r, float v, float s, SnowMix? to, out float before, out float after, out float off, out bool slid)
@@ -359,8 +362,9 @@ public static class SurfaceTest
             float g = path - (r.SideEdge + r.SideSlope);
             gapSum += g - gap[i % gap.Length]; gap[i % gap.Length] = g;
             if (i >= gap.Length) off = Mathf.Max(off, Mathf.Abs(gapSum) / gap.Length);
-            if (i >= 36 && i < 60) { b += Mathf.Abs(r.Side); nb++; }
-            if (i >= 96) { a += Mathf.Abs(r.Side); na++; }
+            float turnNow = h > 2f ? Mathf.Abs(vPrev.z * u.x - vPrev.x * u.z) / (h * h) / Dt : 0f;   // (how fast the way it goes is turning, rad/s)
+            if (i >= 36 && i < 60) { b += turnNow; nb++; }
+            if (i >= 96) { a += turnNow; na++; }
             if (r.Sliding) slid = true;
             vPrev = u;
         }

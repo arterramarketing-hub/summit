@@ -72,7 +72,11 @@ namespace Summit
         public float TrickSpin => spinHalves * Mathf.PI;
         public float TrickFlip => flipTurns * Mathf.PI * 2f;
         /// <summary>Which grab is in hand (1.. into the ride's grabs), 0 with none.</summary>
-        public int TrickGrab => grabLevel <= 0 ? 0 : 1 + (grabFirst + (grabLevel - 1) / 2) % Grabs.Length;
+        public int TrickGrab => grabLevel <= 0 ? 0 : 1 + GrabAt(grabLevel);
+        /// <summary>The grab (0.. into the ride's own) the level-th step of this air is: each one tweaked, then the next
+        /// (two taps a grab); on the bike every tap is another trick, in the order this air drew them (BikePickTricks).</summary>
+        int GrabAt(int level) => EachTap ? bikeSeq[Mathf.Clamp(level, 1, MaxGrabLevel) - 1] : (grabFirst + (level - 1) / 2) % Grabs.Length;
+        bool EachTap => !Tube && feel.GrabEachTap;
         /// <summary>The air time expected (s), looked at again as the flight goes.</summary>
         public float TrickTime { get; private set; }
         /// <summary>How far round the committed rotation is, 0..1 (1 with none).</summary>
@@ -107,7 +111,11 @@ namespace Summit
         /// </summary>
         public bool Switch { get; private set; }
         bool takeoffSwitch;   // (this air began switch: its trick is a switch one)
-        bool CanSwitch => !Tube && (Ride == RideKind.Snowboard || Ride == RideKind.Skis);
+        /// (mtbtricks) The mountain bike too: landed backwards it rolls on backwards (fakie), the cranks turning back with
+        /// the wheel and nothing pedalled (RiderVehicle), until an air brings it round or it has slowed to BikeFakieMin.
+        bool CanSwitch => !Tube && (Ride == RideKind.Snowboard || Ride == RideKind.Skis || Ride == RideKind.Bike);
+        /// <summary>(mtbtricks) Rolling backwards slower than this (m/s) the bike is swung round to face the way it goes.</summary>
+        public static float BikeFakieMin = 3f;
 
         /// <summary>Back to riding the normal way (a fall, a new run): no swing, it is just so.</summary>
         void SwitchOff() { Switch = false; takeoffSwitch = false; }
@@ -126,7 +134,71 @@ namespace Summit
         public float LandFlip { get; private set; }
 
         string[] Grabs => Tube ? TubeGrabs : feel.Grabs;
-        int MaxGrab => Mathf.Min(MaxGrabLevel, 2 * Grabs.Length);
+        int MaxGrab => EachTap ? MaxGrabLevel : Mathf.Min(MaxGrabLevel, 2 * Grabs.Length);
+
+        // ---- (mtbtricks) the bike's tricks: which ones this air's taps give, and the ones that go round
+        /// <summary>s of air (as expected at takeoff) that opens the second and the third tier of the bike's tricks (BikeTricks.Tier).</summary>
+        public static float BikeTier2Air = 0.9f, BikeTier3Air = 1.3f;
+        readonly int[] bikeSeq = new int[MaxGrabLevel];
+        static readonly int[] bikePool = new int[64];
+        int bikeLastTrick = -1, bikeAirs;
+        /// <summary>
+        /// How far round the bar (a barspin), the frame (a tailwhip) or the rider (a decade) has gone (deg), and which of
+        /// them it is (the trick, 1.., 0 with none). It turns while the trick is held and goes on round to the whole
+        /// turn when it is let go: landed before it is home is a bail.
+        /// </summary>
+        public float BikeWhirl { get; private set; }
+        public int BikeWhirlKind { get; private set; }
+
+        /// <summary>
+        /// Which tricks this air's taps give, in order: out of the ones the air is big enough for, shuffled by the takeoff's
+        /// own number (the same jump on the same run gives the same ones) and by how many airs the run has had, a hard
+        /// one first two times in three when the air has opened a higher tier, and never the one done last first.
+        /// </summary>
+        void BikePickTricks(float air, int pick)
+        {
+            var tier = feel.GrabTier; int n = Mathf.Min(Grabs.Length, bikePool.Length);
+            int top = air >= BikeTier3Air ? 3 : air >= BikeTier2Air ? 2 : 1, m = 0;
+            for (int i = 0; i < n; i++) if (tier == null || i >= tier.Length || tier[i] <= top) bikePool[m++] = i;
+            if (m == 0) bikePool[m++] = 0;
+            uint s = (uint)pick * 2654435761u + (uint)bikeAirs * 40503u + 12345u;
+            uint Next() { s = s * 1664525u + 1013904223u; return s >> 10; }
+            for (int i = m - 1; i > 0; i--) { int j = (int)(Next() % (uint)(i + 1)); (bikePool[i], bikePool[j]) = (bikePool[j], bikePool[i]); }
+            if (top > 1 && tier != null && Next() % 3u != 0u)
+                for (int i = 0; i < m; i++)
+                    if (bikePool[i] < tier.Length && tier[bikePool[i]] == top) { (bikePool[0], bikePool[i]) = (bikePool[i], bikePool[0]); break; }
+            if (m > 1 && bikePool[0] == bikeLastTrick) (bikePool[0], bikePool[1]) = (bikePool[1], bikePool[0]);
+            for (int k = 0; k < bikeSeq.Length; k++) bikeSeq[k] = bikePool[k % m];
+            grabFirst = bikeSeq[0];
+            bikeAirs++;
+        }
+
+        void BikeTricksReset() { bikeLastTrick = -1; bikeAirs = 0; BikeWhirl = 0f; BikeWhirlKind = 0; for (int k = 0; k < bikeSeq.Length; k++) bikeSeq[k] = 0; }
+
+        /// <summary>The trick in hand that goes round, turned; let go (or gone on to another), on round to the whole turn.</summary>
+        void BikeWhirlStep(float dt, bool grabbing)
+        {
+            int g = TrickGrab - 1;
+            float rate = BikeTricks.WhirlRate(g);
+            bool on = rate > 0f && grabbing && grabPose > 0.4f && (BikeWhirlKind == 0 || BikeWhirlKind == g + 1);
+            if (on) { BikeWhirlKind = g + 1; BikeWhirl += rate * dt; }
+            else if (BikeWhirlKind != 0)
+            {
+                float to = Mathf.Max(1f, Mathf.Ceil(BikeWhirl / 360f - 1e-3f)) * 360f;
+                BikeWhirl = Mathf.MoveTowards(BikeWhirl, to, BikeTricks.WhirlRate(BikeWhirlKind - 1) * dt);
+                if (BikeWhirl >= to - 1e-3f) { BikeWhirl = 0f; BikeWhirlKind = 0; }
+            }
+        }
+
+        /// <summary>For the test tools and the pictures: the bike held in this trick (0..), this far in (0..1) and this far round (deg).</summary>
+        public void BikePoseForTest(int trick, float pose, float whirl)
+        {
+            trickAir = true; if (landIn <= 0f) landIn = 1f;
+            for (int k = 0; k < bikeSeq.Length; k++) bikeSeq[k] = trick;
+            grabFirst = trick; grabLevel = 1; grabPose = pose; grabClock = 0f;
+            BikeWhirl = whirl; BikeWhirlKind = whirl != 0f ? trick + 1 : 0;
+            liveSig = wholeSig = -1;
+        }
 
         // ---- what scored
         /// <summary>A link for the combo: every trick, grind, close call and air (name, points, kind).</summary>
@@ -160,7 +232,7 @@ namespace Summit
             if (input != null) { TrickX = input.Steer; TrickY = input.Flip; GrabHeld = input.GrabHold; }
             if (LandSpin != 0f) { LandSpin *= Mathf.Exp(-dt * 9f); if (Mathf.Abs(LandSpin) < 0.01f) LandSpin = 0f; }
             // a revert: riding switch and come almost to a stop, the board swings round under you to the normal way
-            if (Switch && Running && !Airborne && !Grinding && !Crashed && Speed < 1.5f) { Switch = false; LandSpin += Mathf.PI; }
+            if (Switch && Running && !Airborne && !Grinding && !Crashed && Speed < (Ride == RideKind.Bike ? BikeFakieMin : 1.5f)) { Switch = false; LandSpin += Mathf.PI; }
             if (LandFlip != 0f) { LandFlip *= Mathf.Exp(-dt * 14f); if (Mathf.Abs(LandFlip) < 0.01f) LandFlip = 0f; }
             if (!Airborne && !Grinding) tapQueue = 0;
         }
@@ -171,7 +243,8 @@ namespace Summit
             spinNow = flipNow = 0f; spinHalves = flipTurns = spinDir = 0; xOn = yOn = false;
             grabLevel = 0; grabClock = grabPose = grabTweak = grabHeldFor = grabStepClock = 0f;
             landIn = 0f; trickLook = 0f; liveName = null; liveSig = -1; livePoints = 0; tapQueue = 0;
-            takeoffSwitch = false;
+            wholeSig = -1;   // (the next air's first grab is its own: the name kept from the last one was this one's until a spin changed it)
+            takeoffSwitch = false; BikeWhirl = 0f; BikeWhirlKind = 0;
         }
 
         /// <summary>How long until a flight from p at v comes down on the snow (up to max seconds).</summary>
@@ -204,6 +277,7 @@ namespace Summit
             // which grab comes first: from where you took off (on this mountain), so the same jump gives the same grab
             int pick = (int)(Slope.Hash01(Mathf.RoundToInt(p.x * 8f), Mathf.RoundToInt(p.z * 8f), 97) * 4000f);
             grabFirst = pick % Grabs.Length;
+            if (EachTap) BikePickTricks(T, pick);   // (the bike: this air's tricks, by how big it is)
             // a direction already held as you leave the snow is a hold (it spins only as far as will fit), not a flick
             xOn = Mathf.Abs(TrickX) >= FlickAt; yOn = Mathf.Abs(TrickY) >= FlickAt;
             GroundSpinIntoAir();   // (off the snow mid-spin: the spin goes on as this air's: RiderGroundSpin)
@@ -239,12 +313,14 @@ namespace Summit
                 tapQueue--;
                 if (grabLevel < MaxGrab) grabLevel++;
                 grabClock = GrabMin; grabStepClock = 0f;
+                if (EachTap) bikeLastTrick = GrabAt(grabLevel);
             }
             // held on: the grab is tweaked, then goes on into the next one (the same steps a tap takes)
             if (grabLevel > 0 && GrabHeld && grabPose > 0.6f)
             {
                 grabStepClock += dt;
-                if (grabStepClock >= GrabStepHold && grabLevel < MaxGrab) { grabLevel++; grabStepClock = 0f; }
+                // (the bike's tricks are held as long as they are held: only a tap goes on to another)
+                if (grabStepClock >= GrabStepHold && grabLevel < MaxGrab && !EachTap) { grabLevel++; grabStepClock = 0f; }
             }
             else grabStepClock = 0f;
             grabClock -= dt;
@@ -252,6 +328,7 @@ namespace Summit
             grabPose = Mathf.MoveTowards(grabPose, grabbing ? 1f : 0f, dt * 8f);
             grabTweak = Mathf.MoveTowards(grabTweak, grabbing && grabLevel % 2 == 0 ? 1f : 0f, dt * 7f);
             if (grabPose > 0.6f) grabHeldFor += dt;
+            if (EachTap) BikeWhirlStep(dt, grabbing);
 
             // ---- left / right: the spin
             float spinRate = SpinRate * (Tube ? 1f : feel.Spin), flipRate = FlipRate * feel.Flip;
@@ -314,6 +391,7 @@ namespace Summit
         {
             if (!trickAir) { trickAir = true; landIn = 1f; }
             grabFirst = Mathf.Clamp(index, 0, Grabs.Length - 1); grabLevel = 1; grabClock = GrabMin;
+            if (EachTap) { for (int k = 0; k < bikeSeq.Length; k++) bikeSeq[k] = (grabFirst + k) % Grabs.Length; bikeLastTrick = grabFirst; }
         }
 
         // ---------------------------------------------------------------- names and points
@@ -358,6 +436,12 @@ namespace Summit
                 bool board = Ride == RideKind.Snowboard;
                 bool front = takeoffSwitch ? halves > 0 : halves < 0;
                 string side = board && halves != 0 ? (front ? "Frontside " : "Backside ") : "";
+                // (mtbtricks) a bike's are called as riders call them: a backflip with a half turn is a flair, any other
+                // flip with a spin the flip and the spin ("Backflip 360")
+                if (Ride == RideKind.Bike)
+                    rot = m > 0 && deg > 0 ? (m == 1 && deg == 180 && flips < 0 ? "Flair" : count + (flips > 0 ? "Frontflip " : "Backflip ") + deg)
+                        : m > 0 ? count + (flips > 0 ? "Frontflip" : "Backflip") : deg > 0 ? deg.ToString() : null;
+                else
                 rot = m > 0 && deg > 0 ? (flips > 0 ? count + "Misty " + deg : (halves & 1) != 0 ? count + "Rodeo " + deg : side + count + "Cork " + deg)
                     : m > 0 ? count + (flips > 0 ? "Frontflip" : "Backflip")
                     : deg > 0 ? side + deg : null;
@@ -365,13 +449,20 @@ namespace Summit
             string grab = GrabName(level);
             string name = rot == null ? grab : grab == null ? rot : rot + " " + grab;
             // (taken off riding switch: a switch trick)
-            return name != null && takeoffSwitch ? "Switch " + name : name;
+            return name != null && takeoffSwitch ? (Ride == RideKind.Bike ? "Fakie " : "Switch ") + name : name;
         }
 
         string GrabName(int level)
         {
             if (level <= 0) return null;
             var g = Grabs;
+            if (EachTap)
+            {
+                // the bike: the trick, the two when it has gone on to another, then the latest and how many that makes
+                level = Mathf.Min(level, MaxGrab);
+                string cur = g[GrabAt(level) % g.Length];
+                return level == 1 ? cur : level == 2 ? g[GrabAt(1) % g.Length] + " to " + cur : cur + " Combo x" + level;
+            }
             string a = g[grabFirst % g.Length], b = g[(grabFirst + 1) % g.Length], tw = Tube ? "Big" : feel.Tweak;
             switch (Mathf.Min(level, MaxGrab))
             {
@@ -390,6 +481,7 @@ namespace Summit
             if (grabLevel <= 0) return 0;
             int[] b = Tube ? TubeGrabBonus : feel.GrabBonus;
             if (b == null || b.Length == 0) return 0;
+            if (EachTap) { int sum = 0; for (int l = 1; l <= Mathf.Min(grabLevel, MaxGrab); l++) sum += b[GrabAt(l) % b.Length]; return sum; }   // (every trick done)
             int n = Grabs.Length, v = b[grabFirst % n % b.Length];
             if (grabLevel >= 3) v += b[(grabFirst + 1) % n % b.Length];
             return v;
@@ -401,6 +493,7 @@ namespace Summit
             if (grabLevel <= 0 || Tube || feel.GrabCountsAs == null) return null;
             string s = "";
             int n = Mathf.Min((grabLevel + 1) / 2, feel.GrabCountsAs.Length);
+            if (EachTap) return feel.GrabCountsAs[GrabAt(1) % feel.GrabCountsAs.Length] + " ";
             for (int i = 0; i < n; i++) s += feel.GrabCountsAs[(grabFirst + i) % feel.GrabCountsAs.Length] + " ";
             return s;
         }
@@ -419,9 +512,14 @@ namespace Summit
         /// Landing with the rotation not come round: the board upside down, or across the line of travel. Null if it
         /// is near enough upright and lined up to ride out (clean, or sketchy: see LandTrick).
         /// </summary>
+        public const string BikeBail = "Landed mid-trick!";
+        /// <summary>How far into a trick (GrabPose) the bike may still be as it lands and ride away (sketchy from 0.25).</summary>
+        public static float BikeBailPose = 0.6f;
         string BadLanding()
         {
             if (!HasTrick || AirTime <= 0.3f) return null;
+            // (mtbtricks) the bike down while still in a trick (off the pedals, off the bar, the frame half way round): a bail
+            if (EachTap && grabLevel > 0 && (grabPose > BikeBailPose || BikeWhirlKind != 0)) return BikeBail;
             LandErrors(out float spinErr, out float flipErr);
             if (flipErr > BadFlip) return "Landed upside down!";
             if (spinErr > BadSpin) return "Landed sideways!";
@@ -440,7 +538,7 @@ namespace Summit
                 LandErrors(out float spinErr, out float flipErr);
                 if (onto && (spinErr > BadSpin || flipErr > BadFlip)) return;   // caught the rail half way round: no trick, no fall
                 int halves = Mathf.RoundToInt(spinNow / Mathf.PI), flips = Mathf.RoundToInt(flipNow / (Mathf.PI * 2f));
-                sketchy = spinErr > CleanSpin || flipErr > CleanFlip || (grabPose > 0.6f && !onto);
+                sketchy = spinErr > CleanSpin || flipErr > CleanFlip || (grabPose > (EachTap ? 0.25f : 0.6f) && !onto);
                 name = NameFor(halves, flips, grabLevel);
                 if (name != null)
                 {

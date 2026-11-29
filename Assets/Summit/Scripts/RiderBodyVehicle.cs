@@ -370,7 +370,7 @@ namespace Summit
             float blend = 9f;
             Flutter(dt);
             bool idle = !rider.Running, air = rider.Airborne;
-            float turn = Mathf.Clamp(rider.Lean / Rider.MaxLean, -1f, 1f);   // + = turning right
+            float turn = Mathf.Clamp(rider.Lean / Rider.MaxLean * StanceSign, -1f, 1f);   // + = turning right (the rider's own right: the bike rolling backwards, the world's left)
             int iIdle, iRide, iL, iR, iTuck, iAir, iTrick, iBump;
             switch (Ride)
             {
@@ -392,7 +392,7 @@ namespace Summit
             {
                 float tuck = rider.Tuck, tw = Mathf.Abs(turn);
                 // (the bike pedalled: its pedal clip in step with the stroke, in place of the ride and the tuck)
-                float pedal = Ride == RideKind.Bike && rider.Pedalling ? 1f : 0f;
+                float pedal = Ride == RideKind.Bike && (rider.Pedalling || rider.BackPedalling) ? 1f : 0f;   // (fakie: the cranks turned back, the feet with them)
                 h.Want(iRide, (1f - tw) * (1f - tuck) * (1f - pedal));
                 h.Want(iTuck, (1f - tw) * tuck * (1f - pedal));
                 if (pedal > 0f) BikePedalling(h, 1f - tw * 0.6f);
@@ -410,6 +410,8 @@ namespace Summit
                 {
                     d.look = Quaternion.AngleAxis(rider.YawRate * Mathf.Rad2Deg * 0.35f, Vector3.up) * v + Vector3.down * v.magnitude * 0.1f;
                     d.lookWeight = 0.45f;
+                    // (the bike rolling backwards: the rider looks back over a shoulder at where it is going, as riding switch)
+                    if (Ride == RideKind.Bike && SwitchNow) { d.look = v.normalized + Vector3.down * 0.15f; d.lookWeight = 1f; d.lookReach = 110f; }
                 }
             }
             popT += dt; landT += dt;
@@ -418,6 +420,7 @@ namespace Summit
             h.Evaluate(dt, blend);
             if (Ride == RideKind.Bike) BikeHold(ref d, down, dt);   // (the bike thrown about in a trick, the hands on its grips: RiderBodyBike)
             h.Layer(d, dt);
+            if (Ride == RideKind.Bike) BikeTrickLayer();   // (the tricks posed in the game: RiderBodyBikeTricks)
             if (Ride == RideKind.Kayak) PaddleFrame();
             else if (Ride == RideKind.Car) CarFrame(dt, turn);
             else if (Ride == RideKind.Bike) BikeFrame(dt);

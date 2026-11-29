@@ -54,7 +54,7 @@ namespace Summit
         // Every crack is a straight line in plan (bowed and wandering a little), with its own along (u) and across
         // (w) axes; Opening gives its half-width and the line of its middle at a point along it.
 
-        public static void ResetCaches() { Slope.BeforeChange(); crevFor = int.MinValue; featCache.Clear(); Slope.ForgetDrops(); Cliffs.ForgetLedges(); CliffBand.Forget(); Bowl.Forget(); Lines.Forget(); }
+        public static void ResetCaches() { Slope.BeforeChange(); crevFor = int.MinValue; featCache.Clear(); Slope.ForgetDrops(); Cliffs.ForgetLedges(); CliffBand.Forget(); Bowl.Forget(); Lines.Forget(); Windfall.Forget(); }
 
         public enum CrevasseKind { Transverse, Chevron, Bergschrund, Splay }
 
@@ -377,7 +377,9 @@ namespace Summit
             float zs = First + cycle * Cycle + ParkAt;
             // (and the feature lines' logs, boxes and rails after the park's: Lines)
             lineJibs.Clear(); Lines.JibsOf(cycle, lineJibs);
-            if (zs + 180f > ClearFrom) { list = lineJibs.ToArray(); featCache[cycle] = list; return list; }
+            // (and the windfalls, loggrind: if they cannot be asked for just now, a line being laid, this list is not kept)
+            bool whole = Windfall.JibsOf(cycle, lineJibs);
+            if (zs + 180f > ClearFrom) { list = lineJibs.ToArray(); if (whole) featCache[cycle] = list; return list; }
             list = new Feature[spotAt.Length + lineJibs.Count];
             for (int i = 0; i < lineJibs.Count; i++) list[spotAt.Length + i] = lineJibs[i];
             for (int i = 0; i < spotAt.Length; i++)
@@ -396,7 +398,7 @@ namespace Summit
                 };
             }
             if (featCache.Count > 64) featCache.Clear();
-            featCache[cycle] = list;
+            if (whole) featCache[cycle] = list;
             return list;
         }
 
@@ -413,6 +415,8 @@ namespace Summit
             float x = Mathf.Lerp(f.a.x, f.b.x, t), z = Mathf.Lerp(f.a.z, f.b.z, t);
             // (a roof's ridge is straight and stands where it was built: Roofs)
             if (f.id >= RoofIdBase) return new Vector3(x, Mathf.Lerp(f.a.y, f.b.y, t) + f.height, z);
+            // (a windfall's trunk is straight from its buried end to the crook that holds it: Windfall)
+            if (Windfall.Is(f.id)) return new Vector3(x, Mathf.Lerp(f.a.y, f.b.y, t), z);
             return new Vector3(x, BaseHeight(x, z) + f.height, z);
         }
 
@@ -458,6 +462,7 @@ namespace Summit
         /// <summary>On or beside a park feature, or on the run-in to one.</summary>
         public static bool NearFeature(float x, float z, float margin)
         {
+            if (Windfall.Keep(x, z, margin)) return true;   // a windfall's lane, its flight and its landing (loggrind)
             if (At(z) != Section.Park && At(z + 20f) != Section.Park && !Lines.JibNear(z)) return false;
             int c = CycleOf(z);
             for (int k = c - 1; k <= c + 1; k++)

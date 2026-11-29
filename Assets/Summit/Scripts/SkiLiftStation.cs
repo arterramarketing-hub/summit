@@ -72,7 +72,14 @@ namespace Summit
             for (int i = 0; i < n; i++) at.Add(Mathf.Lerp(a, b, i / (n - 1f)));
             return at;
         }
-        static float[] BentX(LiftLine.Wing w, float s) => new[] { s * (w.x0 + 0.8f), s * (w.x0 + LiftLine.WingWidth * 0.5f), s * (w.x1 - 0.8f) };
+        /// <summary>A bent's posts across the wing: one 0.8 m in from each edge and others between, 7 m apart at most.</summary>
+        static float[] BentX(LiftLine.Wing w, float s)
+        {
+            int n = Mathf.Max(3, Mathf.CeilToInt((w.width - 1.6f) / 7f) + 1);
+            var xs = new float[n];
+            for (int i = 0; i < n; i++) xs[i] = s * Mathf.Lerp(w.x0 + 0.8f, w.x1 - 0.8f, i / (n - 1f));
+            return xs;
+        }
         const float PostW = 0.6f, BraceW = 0.3f;
 
         /// <summary>The wing's ground (two roofs, their sides banked where the snow is near) and its solids.</summary>
@@ -261,7 +268,7 @@ namespace Summit
         void SnowSkin(Transform t, LiftLine.Wing w, float s)
         {
             const float Crown = 0.05f;
-            int nIn = 7, nTop = 11, nOut = 10;
+            int nIn = 7, nTop = Mathf.Max(11, Mathf.CeilToInt(w.width) + 1), nOut = 10;   // (a column a metre across its top)
             int cols = nIn + nTop + nOut;
             var zs = new List<float>();
             // (behind it: eased down into the snow where the snow meets it; where it stands in the air behind, a face hanging

@@ -119,7 +119,9 @@ public static class RideModeTest
         float z = rider.Z, x = rider.X;
         float aim = Slope.Centre(z + 30f) + 6f * Mathf.Sin(t * 0.45f);
         float want = Mathf.Atan2(aim - x, 30f);
-        return Mathf.Clamp((want - rider.TravelHeading) * 2.5f, -1f, 1f);
+        // (steerfeel: the finger is an edge, so the turn that brings the ride round to that way is asked of it, a carve
+        // where a carve will do: CarveBot)
+        return CarveBot.ForWay(rider, want, 0.35f);
     }
 
     static void OneRide(RideKind k)

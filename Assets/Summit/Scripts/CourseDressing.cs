@@ -16,7 +16,7 @@ namespace Summit
     {
         public Transform target;
         Material metal, boxSide, railMat, post, ice, lipBand, lipDark, lipMid, hairDark, poleOrange, poleBlack, signPark, signDanger, signBack, snow, signRidge, signGorge, signLedge,
-            bark, barkEnd, dye, poleBlue, signFreeride, signJumpLine;
+            bark, barkEnd, dye, poleBlue, signFreeride, signJumpLine, windBark, windWood;
         readonly Dictionary<int, GameObject> built = new Dictionary<int, GameObject>();
         readonly List<int> drop = new List<int>();
         /// <summary>The main thread's time each frame for building the cycle ahead (ms).</summary>
@@ -77,6 +77,10 @@ namespace Summit
             bark = M(new Color(0.24f, 0.17f, 0.12f), 0.12f);
             barkEnd = M(new Color(0.42f, 0.31f, 0.2f), 0.1f);
             dye = M(new Color(0.10f, 0.33f, 0.92f), 0.15f);
+            // a windfall (loggrind): the firs' own bark (the strip of it in their atlas) and, for its snapped ends, the camp's
+            // wood atlas (rings, split wood); drawn as the rest of the course is
+            windBark = Farview.Adopt(Mats.Lit(new Color(1.0f, 0.93f, 0.86f), 0.06f, lit, tex: Resources.Load<Texture2D>("RealTrees/FirCards")));
+            windWood = Farview.Adopt(Mats.Lit(new Color(0.70f, 0.61f, 0.52f), 0.08f, lit, tex: Resources.Load<Texture2D>("Camp/Fire/WoodAtlas")));
             poleBlue = M(new Color(0.12f, 0.35f, 0.95f), 0.4f);
             signFreeride = Sign(lit, "Signs/SignFreeride");
             signJumpLine = Sign(lit, "Signs/SignJumpLine");
@@ -133,7 +137,7 @@ namespace Summit
             }
             drop.Clear();
             foreach (var kv in built) if (kv.Key < c - 0 && target.position.z > Course.First + (kv.Key + 1) * Course.Cycle + 80f) drop.Add(kv.Key);
-            foreach (int k in drop) { FreeMeshes(built[k]); Destroy(built[k]); built.Remove(k); }
+            foreach (int k in drop) { FreeMeshes(built[k]); if (Application.isPlaying) Destroy(built[k]); else DestroyImmediate(built[k]); built.Remove(k); }   // (the test tools run outside play mode, where Destroy does nothing: a cycle left behind kept its solids)
         }
 
         public void Prewarm() { Update(); }
@@ -201,6 +205,15 @@ namespace Summit
             // park: boxes and rails, in short straight pieces following the snow (see Course.FeaturePoint)
             foreach (var f in Course.FeaturesOf(k))
             {
+                if (Windfall.Is(f.id))
+                {
+                    // a windfall: its own look and solids, and a pair of orange poles either side of its lane above it, as a
+                    // freeride line's entry has, so it is seen and lined up from up the hill
+                    WindfallLook.Build(root.transform, f, windBark, windWood, snow);
+                    if (Windfall.Of(f.id, out var wl))
+                        foreach (float s in new[] { -1f, 1f }) { float pz = wl.a.z - 20f; Pole(root.transform, wl.LineX(pz) + s * 3.6f, pz, poleOrange); }   // (wider than it takes a rider on from: a board it will take never clips one)
+                    building = null; yield return true; building = b; continue;
+                }
                 if (f.kind == Course.Kind.Log) { Log(root.transform, f); building = null; yield return true; building = b; continue; }
                 bool box = f.kind == Course.Kind.Box;
                 float len = f.Length;
@@ -288,7 +301,7 @@ namespace Summit
         static void FreeMeshes(GameObject g)
         {
             foreach (var mf in g.GetComponentsInChildren<MeshFilter>(true))
-                if (mf.name.StartsWith("Crevasse") && mf.sharedMesh != null) { if (Application.isPlaying) Destroy(mf.sharedMesh); else DestroyImmediate(mf.sharedMesh); }
+                if ((mf.name.StartsWith("Crevasse") || mf.name.StartsWith("Windfall")) && mf.sharedMesh != null) { if (Application.isPlaying) Destroy(mf.sharedMesh); else DestroyImmediate(mf.sharedMesh); }
             foreach (var mc in g.GetComponentsInChildren<MeshCollider>(true))
                 if (mc.name.StartsWith("Crevasse") && mc.sharedMesh != null) { var m = mc.sharedMesh; mc.sharedMesh = null; if (Application.isPlaying) Destroy(m); else DestroyImmediate(m); }
         }

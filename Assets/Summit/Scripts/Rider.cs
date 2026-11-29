@@ -7,11 +7,11 @@ namespace Summit
     /// steps); this script supplies riding a board (or skis, or a toboggan: the same model with each
     /// ride's own numbers on it, see Ride.cs).
     ///
-    /// How it moves on the snow is one model, in RiderMove.cs (slide): gravity along the snow sets the
-    /// speed and pulls the way the board goes toward the fall line; the finger is a push sideways across
-    /// the fall line, answered at once, against the snow's resistance to the slide; let go, the board
-    /// eases back down the fall line. Nothing lets go or washes out, and nothing is aimed at. What it
-    /// rides over and what it runs into is in RiderRideOver.cs; the air, landings, rails and falls are here.
+    /// How it moves on the snow is one model, in RiderMove.cs (steerfeel): gravity along the snow sets the
+    /// speed; the finger is an edge, and the edge turns the board at a rate, on an arc as tight as the snow
+    /// holds at that speed; asked for more, it skids and slows; let go, it runs straight, and a flat board
+    /// comes round to the fall line by gravity. Nothing is aimed at. What it rides over and what it runs
+    /// into is in RiderRideOver.cs; the air, landings, rails and falls are here.
     ///
     /// Heading 0 is the board pointing straight down the mountain (+Z); positive turns right (+X).
     /// </summary>
@@ -25,9 +25,9 @@ namespace Summit
         public static float Friction = 0.035f;                       // snow friction coefficient
         public static float MaxLean = 0.72f;                         // full-thumb edge angle (rad, ~41 degrees)
         /// <summary>
-        /// The TURN setting (the pause menu's SETTINGS, saved by SteerPrefs): how hard the same drag (or tilt) pushes
-        /// the board sideways, 0.5 to 2.5, 1 the stock feel: at 2 half the throw is the whole push, at 0.5 the whole
-        /// throw is half of it. Applies at once, mid-run.
+        /// The TURN setting (the pause menu's SETTINGS, saved by SteerPrefs): how much edge the same drag (or tilt)
+        /// asks for, 0.5 to 2.5, 1 the stock feel: it scales the throw, so at 2 half the thumb's travel is the whole
+        /// throw, at 0.5 the whole travel is half of it. Applies at once, mid-run.
         /// </summary>
         public static float TurnScale { get; set; } = 1f;
         public static float TakeoffClearance = 0.22f;
@@ -245,11 +245,11 @@ namespace Summit
             Airborne = false; Crashed = false; Running = false; Grinding = false;
             HasCrashFollow = false; rb.detectCollisions = true; StayDown = false; HoldCrash = false;
             AirTime = 0f; Tuck = 0f; Carve = 0f; Skid = 0f; Peak = 0f; AboveGround = 0f;
-            Lean = 0f; edge = 0f; edgeVel = 0f; airTurn = 0f; sideFrom = 0f; pushing = false; YawRate = 0f; FallLine = 0f; PathSlope = 0f; groundKnown = false; faceSlide = false; yawSmooth = 0f; RunNow = 0f;
+            Lean = 0f; edge = 0f; edgeVel = 0f; ask = 0f; airSide = 0f; spinSeen = false; airTurn = 0f; sideFrom = 0f; pushing = false; YawRate = 0f; FallLine = 0f; PathSlope = 0f; groundKnown = false; faceSlide = false; yawSmooth = 0f; RunNow = 0f;
             Slip = 0f; Side = 0f; sideNow = 0f; easeFor = 99f; fallSeen = 0f; fallClock = 0;
             latSmooth = 0f; biteNow = 0f; deepIn = 0f; bodyLean = 0f; bodyLeanVel = 0f; crouchNow = 0f; crouchVel = 0f; Sink = 0f; SideEdge = 0f; SideSlope = 0f; Sliding = false; wasSliding = false;
             ClearTrick(); SwitchOff(); GroundSpinClear(); grindScoring = false; LandSpin = 0f; LandFlip = 0f; GrindYaw = 0f; GrindPress = 0f; TrickX = TrickY = 0f; GrabHeld = false;
-            popPending = false; airLock = 0f; lastGrind = -1;
+            popPending = false; airLock = 0f; lastGrind = -1; LockReset();
             Flow = 0f; Shields = 0; BoostTime = 0f; invulnerable = 0f; SuperJumpTime = 0f; InvincibleTime = 0f; superAir = false;
             Undercut = 0f; Lift = 0f; fixVy = 0f;
             wobble = 0f; slowFor = 0f; EndUnpin();
@@ -346,6 +346,7 @@ namespace Summit
             if (!Crashed) Breakable.Probe(p, p + v * dt + Vector3.up * 1.2f, 0.45f, ownCol);
             // low things in the way are ridden over, not into (RiderRideOver)
             if (!Crashed) OverStep(p, v);
+            LockStep(dt);   // (a windfall's solids, let go of while the board is on it: RiderLockOn)
             // over a crevasse's opening there is nothing under the board: it carries on through the air on its own
             // line (fast enough across a narrow one, it comes down on the far lip). Only once it has dropped below the
             // snow's level, into the slot, has it fallen in. A narrow slot (a pinch) is skimmed at speed (Course.Solid)
@@ -459,17 +460,21 @@ namespace Summit
             if (flat > 2f)
             {
                 float line = Mathf.Atan2(v.x, v.z);
-                if (!sliding && !Tube && Mathf.Abs(line) <= MaxHeading)
+                if (!sliding && Mathf.Abs(line) <= MaxHeading)
                 {
+                    // (steerfeel: the snow tube too: it has no nose to turn and less to steer with, TubeAir, but leaning
+                    // in the air still shifts where it comes down)
                     float a = AirAsked();
                     if (trickAir && spinHalves != 0 && a * spinDir > 0f) a = 0f;   // (the spin's own way: the spin's)
-                    float most = AirSideMost * feel.AirControl;
-                    float dv = Mathf.Clamp(airSide + a * AirDrift * feel.AirControl * dt, -most, most) - airSide;
+                    float control = Tube ? TubeAir : feel.AirControl;
+                    float most = AirSideMost * control;
+                    // (the budget goes with the ride's say in the air; how soon it is had, with its root: a heavy ride's short hop still answers)
+                    float dv = Mathf.Clamp(airSide + a * AirDrift * Mathf.Sqrt(control) * dt, -most, most) - airSide;
                     airSide += dv;
                     SideEdge = dv / dt; SideSlope = 0f;   // (the finger's drift: what turns the flight, for the test tools)
                     line = Mathf.Clamp(line + dv / flat, -MaxHeading, MaxHeading);
                     v = new Vector3(Mathf.Sin(line) * flat, v.y, Mathf.Cos(line) * flat);
-                    airTurn = Mathf.MoveTowards(airTurn, a * AirTurnMost, AirTurnRate * dt);
+                    airTurn = Tube ? 0f : Mathf.MoveTowards(airTurn, a * AirTurnMost, AirTurnRate * dt);
                 }
                 else { airTurn = Mathf.MoveTowards(airTurn, 0f, AirTurnRate * dt); SideEdge = 0f; SideSlope = 0f; }
                 Heading = Mathf.Clamp(line + airTurn, -MaxHeading, MaxHeading);
@@ -597,7 +602,7 @@ namespace Summit
         {
             if (Tube) return false;
             // the park's boxes and rails, or a chalet's ridge (a box along the top of the roof: Roofs)
-            bool park = Course.At(p.z) == Course.Section.Park || Course.At(p.z + 10f) == Course.Section.Park || Lines.JibNear(p.z);
+            bool park = Course.At(p.z) == Course.Section.Park || Course.At(p.z + 10f) == Course.Section.Park || Lines.JibNear(p.z) || Windfall.Near(p.z);
             if (!park && !Roofs.Near(p, 2f)) return false;
             if (park) Course.FeaturesNear(p.z, grindNear); else Roofs.RidgesNear(p, grindNear);
             foreach (var feat in grindNear)
@@ -608,19 +613,9 @@ namespace Summit
                 float len = d.magnitude;
                 Vector3 dir = d / len;
                 float s = Vector3.Dot(p - feat.a, dir);
-                if (s < -1.5f || s > len * 0.8f) continue;
-                Vector3 onLine = Course.FeaturePoint(feat, s / len);
-                float lateral = new Vector2(p.x - onLine.x, p.z - onLine.z).magnitude;
-                if (lateral > feat.halfWidth + 0.65f) continue;
-                float bottom = p.y - R;
-                if (bottom < onLine.y - feat.height - 0.3f || bottom > onLine.y + 1.0f) continue;
-                float along = Vector3.Dot(v, dir);
-                if (along < 4f) continue;
-                // only lined up with it (within 45 degrees): boarded from across it, the grind keeps only the speed along
-                // it, and a rider crossing a box at 90 km/h was stopped in his tracks onto a 30 km/h slide
-                float flatSp = new Vector2(v.x, v.z).magnitude, flatAlong = Vector2.Dot(new Vector2(v.x, v.z), new Vector2(dir.x, dir.z).normalized);
-                if (flatAlong < 0.707f * flatSp) continue;
-                if (!feel.Rails && feat.kind != Course.Kind.Box)
+                // on it or coming down on it, as ever, or taken onto it from the snow by its entry (RiderLockOn)
+                if (!Catches(feat, p, v, dir, len, s, out Vector3 onLine, out float along, out bool locked)) continue;
+                if (!Slides(feat))
                 {
                     // a toboggan cannot balance on a rail: it clatters into the end of it and goes on by, slower
                     // and wobbling. Worth a few points for the nerve, and it counts
@@ -638,15 +633,16 @@ namespace Summit
                 Grinding = true;
                 GrindFeature = feat;
                 lastGrind = feat.id;
-                grindS = Mathf.Max(0f, s);
+                grindS = locked ? s : Mathf.Max(0f, s);
                 grindSpeed = along;
                 // ease onto the line over a few frames instead of snapping onto it
                 grindOff = p - (onLine + Vector3.up * R);
+                LockBegin(feat, locked, p, s, along);
                 if (Airborne) LandTrick(true);   // a trick come round as the board met the rail still counts
                 Airborne = false;
                 ClearTrick();
                 Lean = 0f; edge = 0f; edgeVel = 0f;
-                GrindBegin(feat.kind != Course.Kind.Box, false);
+                GrindBegin(feat.kind != Course.Kind.Box && !Windfall.Is(feat.id), false);
                 GrindStart?.Invoke(feat);
                 return true;
             }
@@ -659,13 +655,14 @@ namespace Summit
             float len = feat.Length;
             // along the feature's top as it follows the snow
             Vector3 dir = Course.FeatureDir(feat, grindS / len);
+            if (LockLetGo(dt, feat, ref v)) { Grinding = false; grindScoring = false; GrindEnd(); return TakeOff(p, v, 0.05f, false); }   // (steered off it before its entry: RiderLockOn)
             grindSpeed += (G * -dir.y - 0.06f * G) * dt;
             grindSpeed = Mathf.Max(grindSpeed, 3f);
             grindS += grindSpeed * dt;
-            GrindTick(dt, grindSpeed * dt);   // paid by the metre, and a flick is a switch-up (RiderTricks)
+            GrindTick(dt, grindS > 0f ? grindSpeed * dt : 0f);   // paid by the metre (from its entry on), and a flick is a switch-up (RiderTricks)
             Speed = grindSpeed;
             Heading = Mathf.Clamp(Mathf.Atan2(dir.x, dir.z), -MaxHeading, MaxHeading);
-            Carve = 0f; Skid = 0f; AboveGround = feat.height;
+            Carve = 0f; Skid = 0f; AboveGround = GrindAbove(feat, p);
             bool pop = popPending;
             if (grindS >= len || pop)
             {
@@ -674,12 +671,11 @@ namespace Summit
                 GrindEnd();
                 bool super = pop && SuperJumpTime > 0f;
                 if (pop) { popPending = false; Jumped?.Invoke(); }
-                var leave = TakeOff(p, dir * grindSpeed + Vector3.up * (pop ? 5.5f * (super ? Mathf.Sqrt(SuperJumpLift) : 1f) : 3.5f), 0.1f);
+                var leave = TakeOff(p, dir * grindSpeed + Vector3.up * (pop ? 5.5f * (super ? Mathf.Sqrt(SuperJumpLift) : 1f) : ExitLift(feat)), 0.1f);
                 superAir = super;
                 return leave;
             }
-            grindOff *= Mathf.Exp(-dt * 12f);
-            Vector3 target = Course.FeaturePoint(feat, grindS / len) + Vector3.up * R + grindOff;
+            Vector3 target = GrindPoint(feat, grindS, len) + Vector3.up * R + LockOffset(dt);   // (eased onto its line: RiderLockOn)
             return (target - p) / dt;
         }
 
@@ -771,7 +767,7 @@ namespace Summit
             {
                 if (near[i].attachedRigidbody == rb) continue;
                 var o = near[i].GetComponentInParent<Obstacle>();
-                if (o == null || o.roof) continue;   // (a roof under the board is ridden, not missed)
+                if (o == null || o.roof || Held(near[i])) continue;   // (a roof under the board is ridden, not missed; nor the windfall it is sliding)
                 int id = o.GetInstanceID();
                 if (id == lastMiss) continue;
                 lastMiss = id;

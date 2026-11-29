@@ -40,6 +40,7 @@ public static class TestPrefs
         keys["summit_music"] = Kind.Float;
         keys[SteerPrefs.TurnKey] = Kind.Float;
         foreach (var k in Tuning.Keys()) keys[k] = Kind.Float;   // (steerB: the pause menu's TUNE sliders)
+        keys[Tuning.VersionKey] = Kind.Int;   // (steerfeel: which set of knobs the saved numbers belong to)
         keys["summit_missions"] = Kind.String;
     }
 

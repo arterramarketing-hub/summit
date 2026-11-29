@@ -655,7 +655,7 @@ namespace Summit
                     var fd = rider.GrindFeature.Dir;
                     // (and whatever it has been switched to since: Rider.GrindYaw; a lift's launch ramp is ridden straight)
                     yaw = Mathf.Atan2(fd.x, fd.z) + (rider.GrindLive ? rider.GrindYaw : 0f);
-                    up = Vector3.up;
+                    up = rider.GrindUp;   // (straight up; along a windfall's trunk the board lies on it)
                 }
                 var f = new Vector3(Mathf.Sin(yaw), 0f, Mathf.Cos(yaw));
                 Vector3 fp = Vector3.ProjectOnPlane(f, up);

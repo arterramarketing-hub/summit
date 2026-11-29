@@ -35,6 +35,9 @@ namespace Summit
             ox = Mathf.Repeat(seed * 37.31f, 211f);
             oz = Mathf.Repeat(seed * 19.77f, 199f);
             Course.ResetCaches();
+            // (the windfalls' sites grade the fall line, FallLine: worked out here, on the main thread, before anything reads
+            // the snow on another)
+            _ = Windfall.Sites;
         }
 
         /// <summary>A new mountain for every run.</summary>
@@ -133,7 +136,7 @@ namespace Summit
             // the rollers and drops die away over the last stretch, so the finish is a clean straight
             float k = Mathf.Clamp01((FinishZ - z) / 250f);
             // (graded along a feature line's stretch: its short rollers and its benches and roll-overs eased out, the long swell kept: Lines)
-            float keep = 1f - Lines.Grade(z);
+            float keep = 1f - Mathf.Max(Lines.Grade(z), Windfall.Grade(z));   // (and down a windfall's run-in: Windfall)
             y += k * (6f * (Noise(z * 0.014f, 13.7f) - 0.5f) + keep * (2.6f * (Noise(z * 0.037f, 29.1f) - 0.5f) + 0.8f * (Noise(z * 0.09f, 41.3f) - 0.5f) + Drops(z)));
             return y;
         }
@@ -370,7 +373,7 @@ namespace Summit
             y = Ridge.Shape(x, z, y);   // a narrow crest with cliffs either side, once a cycle
             // the hills under the lift lines that carry a rider up to the cables (LiftHill.cs) (not while a feature line is
             // laid: the lines are laid first, on the mountain without them, and the lifts then keep off them)
-            if (!Lines.Laying) y += LiftLine.HillHeight(x, z);
+            if (!Lines.Laying && !Windfall.Laying) y += LiftLine.HillHeight(x, z);   // (nor while a windfall is: Windfall)
             if (cut) y -= Course.CrevasseCut(x, z);
             return LiftTop.Shape(x, z, Start(x, z, y));   // (the Summit lift's top: its bench, the way into the camp, the far side down to the run)
         }

@@ -18,18 +18,18 @@ namespace Summit
     public class RideFeel
     {
         public string Name;
-        /// <summary>How soon it answers the finger's push (one over Rider.PushTime). Higher: quicker from side to side.</summary>
+        /// <summary>How soon it comes onto the edge the finger asks for (one over Rider.EdgeTime). Higher: quicker from edge to edge.</summary>
         public float TurnResponse = 1f;
-        /// <summary>How far sideways a whole drag takes it (on Rider.SideShare). Lower: lazier lines.</summary>
+        /// <summary>How tight the arc a whole edge asks for (on Rider.CarveG and one over Rider.CarveRadius). Lower: wider, lazier lines.</summary>
         public float TurnRate = 1f;
-        /// <summary>How soon a slide dies away once the finger lets go (one over Rider.EaseTime, by its root).
-        /// Lower: it slides on longer.</summary>
+        /// <summary>How well it holds the snow (Rider.GripAt, by the power Rider.RideGrip) and how closely the way it
+        /// goes follows its nose (one over Rider.GripLag). Lower: it lets go sooner and drifts further.</summary>
         public float Grip = 1f;
         /// <summary>The speed it runs out to down a steady slope, against the snowboard's (air drag goes with one over its square).</summary>
         public float TopSpeed = 1f;
         /// <summary>How hard a released tuck pops it off the snow (on the pop's speed; height goes with its square).</summary>
         public float Pop = 1f;
-        /// <summary>How far the finger drifts the flight in the air (on Rider.AirDrift).</summary>
+        /// <summary>How far the finger drifts the flight in the air (on Rider.AirSideMost; on Rider.AirDrift by its root).</summary>
         public float AirControl = 1f;
         /// <summary>How much of a landing's speed into the snow throws it back up again (0: the legs soak it all up).</summary>
         public float Bounce = 0f;
@@ -39,6 +39,10 @@ namespace Summit
         public string[] Grabs, GrabCountsAs;
         /// <summary>What each grab adds on top of the grab's own points: the harder and the more distinct a shape, the more.</summary>
         public int[] GrabBonus;
+        /// <summary>(mtbtricks) How big an air each grab wants (1 any, 2 a good one, 3 a big one), or null for no such rule;
+        /// and does every tap go on to another trick (the bike), not step the one in hand up (tweaked, then the next)?</summary>
+        public int[] GrabTier;
+        public bool GrabEachTap;
         /// <summary>What sliding a box and a rail are called on it (the stance it comes on in; the rest are in Rides.GrindName).</summary>
         public string BoxTrick = "50-50", RailTrick = "Boardslide";
         /// <summary>How fast it spins and flips in the air, against the snowboard (on Rider.SpinRate and Rider.FlipRate).</summary>
@@ -61,6 +65,40 @@ namespace Summit
         /// <summary>The fun rides (rides): one that is not a board, skis or a toboggan, with its own extra physics
         /// (RiderVehicle.cs), body and clips (RiderBodyVehicle.cs, RiderBodyBike.cs) and sounds (SoundMixVehicles.cs).</summary>
         public bool Vehicle;
+    }
+
+    /// <summary>
+    /// (mtbtricks) The mountain bike's air tricks, by their everyday names: what each adds to a trick's points (the harder,
+    /// the more) and how big an air it wants. The order is the body's (RiderBodyBike's clips, then RiderBodyBikeTricks'
+    /// poses): new ones go on the end.
+    /// </summary>
+    public static class BikeTricks
+    {
+        public const int Tabletop = 0, Whip = 1, Superman = 2, NoHander = 3, Barspin = 4, OneHander = 5, OneFooter = 6, NoFooter = 7, XUp = 8,
+                         CanCan = 9, SeatGrab = 10, Lookback = 11, Turndown = 12, Toboggan = 13, NoFootedCanCan = 14, NacNac = 15, CandyBar = 16,
+                         TuckNoHander = 17, Nothing = 18, SupermanSeatGrab = 19, Tailwhip = 20, Cliffhanger = 21, Decade = 22, Count = 23;
+        public static readonly string[] Names =
+        {
+            "Tabletop", "Whip", "Superman", "No-Hander", "Barspin", "One-Hander", "One-Footer", "No-Footer", "X-Up",
+            "Can-Can", "Seat Grab", "Lookback", "Turndown", "Toboggan", "No-Footed Can-Can", "Nac-Nac", "Candy Bar",
+            "Tuck No-Hander", "Nothing", "Superman Seat Grab", "Tailwhip", "Cliffhanger", "Decade",
+        };
+        public static readonly int[] Bonus =
+        {
+            50, 75, 150, 100, 125, 25, 25, 75, 50,
+            75, 75, 100, 125, 100, 125, 100, 150,
+            150, 175, 200, 225, 250, 300,
+        };
+        public static readonly int[] Tier =
+        {
+            1, 1, 2, 1, 2, 1, 1, 1, 1,
+            1, 1, 2, 2, 2, 2, 2, 2,
+            2, 3, 3, 3, 3, 3,
+        };
+        public static readonly string[] CountsAs = Same("Indy Melon Mute Method Stalefish Tail Grab", Count);
+        static string[] Same(string s, int n) { var a = new string[n]; for (int i = 0; i < n; i++) a[i] = s; return a; }
+        /// <summary>The tricks that go round (the bar, the frame, the rider): Rider.BikeWhirl turns for them, and deg/s each.</summary>
+        public static float WhirlRate(int trick) => trick == Barspin ? 900f : trick == Tailwhip ? 720f : trick == Decade ? 600f : 0f;
     }
 
     public static class Rides
@@ -150,19 +188,18 @@ namespace Summit
             // The mountain bike (mtb): a fat bike, its big soft tyres biting in snow nearly as an edge does. It answers
             // the finger at once and holds a line, the rider pedals it on where the hill gives up (the tuck pedals hard),
             // and turned hard at speed the back wheel is braked round in a skid (RiderVehicle). A bunny hop off the lip
-            // goes a fair way; in the air it whips, tables, supermans, lets go of the bar, spins the bar, goes round
-            // and over (360s and backflips, as everything does). It manuals along a box; a rail knocks it aside. A rock,
-            // or anything hit square on and hard, sends the rider over the bars; carving never does. It runs people
-            // down, as the car does.
+            // goes a fair way. It manuals along a box; a rail knocks it aside. A rock, or anything hit square on and hard,
+            // sends the rider over the bars; carving never does. It runs people down, as the car does.
+            // (mtbtricks) In the air every tap is another trick (GrabEachTap), out of the ones the air is big enough for
+            // (GrabTier: 1 any air, 2 a good one, 3 a big one: Rider.BikePickTricks); landed still in one is a bail. The
+            // first five are clips (RiderBodyBike); the rest are posed in the game (RiderBodyBikeTricks). It lands
+            // backwards off a 180 and rolls on fakie, as a board lands switch (Rider.Switch).
             new RideFeel
             {
                 Name = "MOUNTAIN BIKE", Vehicle = true,
                 TurnResponse = 1.1f, TurnRate = 0.95f, Grip = 0.95f, TopSpeed = 0.97f, Pop = 1.05f, AirControl = 0.85f,
                 Rails = false,
-                Grabs = new[] { "Tabletop", "Whip", "Superman", "No-Hander", "Barspin" },
-                GrabCountsAs = new[] { "Indy Melon Mute Method Stalefish Tail Grab", "Indy Melon Mute Method Stalefish Tail Grab", "Indy Melon Mute Method Stalefish Tail Grab",
-                                       "Indy Melon Mute Method Stalefish Tail Grab", "Indy Melon Mute Method Stalefish Tail Grab" },
-                GrabBonus = new[] { 50, 75, 150, 100, 125 },
+                Grabs = BikeTricks.Names, GrabCountsAs = BikeTricks.CountsAs, GrabBonus = BikeTricks.Bonus, GrabTier = BikeTricks.Tier, GrabEachTap = true,
                 BoxTrick = "Manual", RailTrick = "Rail Bonk", Spin = 0.75f, Flip = 0.7f, Tweak = "Big", SwitchStep = 2, Presses = false,
                 GroundSpin = null,   // (no flat spin on the snow on two wheels: its braking skid is its own: groundspin)
             },

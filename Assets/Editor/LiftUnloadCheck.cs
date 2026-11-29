@@ -5,8 +5,8 @@ using Summit;
 /// <summary>
 /// The tops' unload wings (liftlook: LiftLine.UnloadWing) on a sweep of mountains, no scene (pure functions):
 ///   - every top but the Summit lift's has a wing, and why not if not;
-///   - its clear width: from the chairs' reach (LiftLine.ChairReach, SkiLift.Chairs' hit box) to its outer edge, at
-///     least ChairsWide chairs across, and nothing standing on it: no other lift's tower or station, nothing LiftEnds
+///   - its clear width: from the chairs' reach (LiftLine.ChairReach, SkiLift.Chairs' hit box) to its outer edge:
+///     FullClear (22 m, liftwide) at FullShare of the tops at least, never under LeastClear (11.4 m), and nothing standing on it: no other lift's tower or station, nothing LiftEnds
 ///     places (its people's places and boards keep off the lane: LiftEnds.Clear), no tree or rock (the forest's own
 ///     cells, Forest.At: the lane is Taken);
 ///   - the jump line: a rider leaving the lip at 8 to 28 m/s, straight down the line and turned 6 degrees either way, from
@@ -23,7 +23,11 @@ using Summit;
 /// </summary>
 public static class LiftUnloadCheck
 {
-    const float ChairsWide = 3f, ChairWidth = 2.2f, Swing = 0.12f, TurnedTop = 20f, CrossNear = 30f;
+    const float ChairWidth = 2.2f, Swing = 0.12f, TurnedTop = 20f, CrossNear = 30f;
+    /// <summary>(liftwide) The clear width a full wing must have, the least any wing may have (the old wing's: where the
+    /// run, another lift, a hill or a cliff's wall leaves no room for more), and the share of the tops that must have the
+    /// full one.</summary>
+    const float FullClear = 22f, LeastClear = 11.4f, FullShare = 0.85f;
     static readonly float[] Speeds = { 8f, 12f, 16f, 20f, 24f, 28f };
     static readonly float[] Yaws = { 0f, 6f, -6f };
     static int fails;
@@ -35,7 +39,8 @@ public static class LiftUnloadCheck
         var r = new System.Random(20261127);
         var seeds = new List<int> { 1000 };
         for (int i = 0; i < n; i++) seeds.Add(r.Next(1, 999983));
-        int tops = 0, wings = 0, runSide = 0, lines = 0, clearLines = 0, edgeTurned = 0, edgeTurnedClear = 0, crossings = 0, crossedTops = 0, access = 0;
+        int tops = 0, wings = 0, full = 0; float clearSum = 0f, leastClear = 1e9f; var byWidth = new SortedDictionary<int, int>();
+        int runSide = 0, lines = 0, clearLines = 0, edgeTurned = 0, edgeTurnedClear = 0, crossings = 0, crossedTops = 0, access = 0;
         float minFly = 1e9f, maxFly = 0f, minLaunch = 1e9f, maxLaunch = 0f, minGap = 1e9f;
         var whyNone = new Dictionary<string, int>();
         var probe = new GameObject("LiftEndsProbe");
@@ -63,18 +68,24 @@ public static class LiftUnloadCheck
                     }
                     wings++; if (w.runSide) runSide++; if (w.access) access++;
                     // the clear width, and nothing standing on the wing
-                    if (w.Clear < ChairsWide * ChairWidth) Fail($"seed{seed} lift{l.id}: clear width {w.Clear:0.0} m < {ChairsWide * ChairWidth:0.0}");
+                    if (w.Clear < LeastClear - 0.01f) Fail($"seed{seed} lift{l.id}: clear width {w.Clear:0.0} m < {LeastClear:0.0}");
+                    if (w.Clear >= FullClear) full++;
+                    clearSum += w.Clear; leastClear = Mathf.Min(leastClear, w.Clear);
+                    int wk = Mathf.RoundToInt(w.width); byWidth[wk] = byWidth.TryGetValue(wk, out int wc) ? wc + 1 : 1;
                     string on = Standing(l, w);
                     if (on != null) Fail($"seed{seed} lift{l.id}: on the wing: {on}");
                     // the jump line
                     int here = 0, hereClear = 0; string firstHit = null; bool crossed = false;
-                    float launch = w.P(l, w.x0 + LiftLine.WingWidth * 0.5f, LiftLine.LipRise, w.Lip).y - Slope.DrawnHeight(w.P(l, w.x0 + LiftLine.WingWidth * 0.5f, 0f, w.Lip).x, w.P(l, w.x0 + LiftLine.WingWidth * 0.5f, 0f, w.Lip).z);
+                    float launch = w.P(l, w.Mid, LiftLine.LipRise, w.Lip).y - Slope.DrawnHeight(w.P(l, w.Mid, 0f, w.Lip).x, w.P(l, w.Mid, 0f, w.Lip).z);
                     minLaunch = Mathf.Min(minLaunch, launch); maxLaunch = Mathf.Max(maxLaunch, launch);
-                    foreach (float x in new[] { w.x0 + LiftLine.WingWidth / 3f, w.x0 + LiftLine.WingWidth * 0.5f, w.x1 - LiftLine.WingWidth / 3f })
+                    // (from across the whole lip: 3.3 m in from either edge, where the old wing's thirds were, its thirds and its middle)
+                    var from = new List<float> { w.x0 + 10f / 3f, w.Mid, w.x1 - 10f / 3f };
+                    if (w.width > 10.5f) { from.Add(w.x0 + w.width / 3f); from.Add(w.x1 - w.width / 3f); }
+                    foreach (float x in from)
                         foreach (float yaw in Yaws)
                             foreach (float v in Speeds)
                             {
-                                bool middle = Mathf.Abs(x - (w.x0 + LiftLine.WingWidth * 0.5f)) < 0.01f;
+                                bool middle = Mathf.Abs(x - w.Mid) < 0.01f;
                                 string hit = Fly(l, w, x, yaw, v, out float fly, out float gap);
                                 lines++; here++;
                                 if (hit == null) { clearLines++; hereClear++; minFly = Mathf.Min(minFly, fly); maxFly = Mathf.Max(maxFly, fly); if (yaw == 0f) minGap = Mathf.Min(minGap, gap); }
@@ -97,15 +108,18 @@ public static class LiftUnloadCheck
                         foreach (var p in e.strap) if (LiftLine.InUnload(p.x, p.z, 0f)) Fail($"seed{seed} lift{l.id}: a strap-in place on the lane");
                         foreach (var p in new[] { e.goggles, e.point, e.sit }) if (p != Vector3.zero && LiftLine.InUnload(p.x, p.z, 0f)) Fail($"seed{seed} lift{l.id}: someone standing on the lane");
                     }
-                    Debug.Log($"UNLOAD seed{seed} lift{l.id}{(l.park ? "p" : l.second ? "s" : "")}: {l.wingWhy}; clear {w.Clear:0.0} m ({w.Clear / ChairWidth:0.0} chairs), wing {LiftLine.WingWidth:0} x {w.Lip - w.z0:0.0} m{(w.access ? "" : " (in the air behind)")}, lip {launch:0.0} m over the snow; lines clear {hereClear}/{here}{(firstHit != null ? "; first hit " + firstHit : "")}");
+                    Debug.Log($"UNLOAD seed{seed} lift{l.id}{(l.park ? "p" : l.second ? "s" : "")}: {l.wingWhy}; clear {w.Clear:0.0} m ({w.Clear / ChairWidth:0.0} chairs), wing {w.width:0} x {w.Lip - w.z0:0.0} m{(w.access ? "" : " (in the air behind)")}, lip {launch:0.0} m over the snow; lines clear {hereClear}/{here}{(firstHit != null ? "; first hit " + firstHit : "")}");
                 }
             }
         }
         finally { Object.DestroyImmediate(probe); }
+        if (wings > 0 && full < FullShare * wings) Fail($"only {full} of {wings} wings are {FullClear:0} m clear or more (at least {FullShare * 100f:0}% must be)");
+        var widths = new System.Text.StringBuilder();
+        foreach (var kv in byWidth) widths.Append($"{(widths.Length > 0 ? ", " : "")}{kv.Value} are {kv.Key} m wide");
         var sb = new System.Text.StringBuilder();
         foreach (var kv in whyNone) sb.Append($" {kv.Key} x{kv.Value};");
         Debug.Log($"UNLOAD done: {seeds.Count} mountains, {tops} tops, {wings} with a wing ({runSide} on the run's side, {access} met by the snow behind){(sb.Length > 0 ? ", none:" + sb : "")}; " +
-                  $"clear width {LiftLine.WingWidth + LiftLine.StationHalfWid - LiftLine.ChairReach:0.0} m; flights clear {clearLines}/{lines} (turned from the edges {edgeTurnedClear}/{edgeTurned}), " +
+                  $"clear width {LiftLine.WingWidth + LiftLine.StationHalfWid - LiftLine.ChairReach:0.0} m at {full} of {wings} (least {leastClear:0.0} m, mean {(wings > 0 ? clearSum / wings : 0f):0.0} m; {widths}); flights clear {clearLines}/{lines} (turned from the edges {edgeTurnedClear}/{edgeTurned}), " +
                   $"{minFly:0}-{maxFly:0} m long, the lip {minLaunch:0.0}-{maxLaunch:0.0} m over the snow, straight flights nearest their own chairs' box {minGap:0.0} m; " +
                   $"{crossedTops} tops with another lift's line across the landing further down ({crossings} flights meet its chairs or towers, none within {CrossNear:0} m at {TurnedTop:0} m/s or less); {fails} failures");
         if (Application.isBatchMode) EditorExit(fails == 0 ? 0 : 1);

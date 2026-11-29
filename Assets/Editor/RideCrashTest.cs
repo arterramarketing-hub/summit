@@ -140,7 +140,7 @@ public static class RideCrashTest
     static float Pilot()
     {
         float aim = Slope.Centre(rider.Z + 30f);
-        return Mathf.Clamp((Mathf.Atan2(aim - rider.X, 30f) - rider.TravelHeading) * 2.5f, -1f, 1f);
+        return CarveBot.ForWay(rider, Mathf.Atan2(aim - rider.X, 30f), 0.35f);   // (steerfeel: the turn onto that way, asked of the edge)
     }
 
     static void UpTo(float speed, float most = 15f)
@@ -222,7 +222,7 @@ public static class RideCrashTest
             for (float t = 0f; t < most && !rider.Crashed; t += Dt)
             {
                 var d = at.transform.position - rider.transform.position;
-                Step(Mathf.Clamp(Mathf.DeltaAngle(rider.TravelHeading * Mathf.Rad2Deg, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg) * Mathf.Deg2Rad * 3f, -1f, 1f));
+                Step(CarveBot.ForWay(rider, Mathf.Atan2(d.x, d.z), 0.15f));   // (steerfeel: the finger is an edge: the turn onto its bearing is asked of it)
             }
             return before;
         }

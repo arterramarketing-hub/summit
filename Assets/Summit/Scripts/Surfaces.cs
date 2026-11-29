@@ -53,9 +53,10 @@ namespace Summit
     /// How the snow at one spot rides (Surfaces.Feel): all of it scales the board's own numbers, none of it pushes.
     ///   friction  on Rider.Friction (the snow's drag at any speed)
     ///   drag      added to the air's drag, per (m/s)^2: snow the board has to plough
-    ///   grip      how well an edge holds on it (1 = corduroy, which holds best; ice the least): with less, the board
-    ///             answers the finger's push a little later and slides on a little longer once it is let go
-    ///   bite      how firm it is under an edge (1 = corduroy; powder is soft): with less, it answers a little later
+    ///   grip      how well an edge holds on it (1 = corduroy, which holds best; ice the least): with less, the
+    ///             tightest carve is wider and a hard turn lets go into a skid sooner (Rider.GripAt, Rider.SnowGrip)
+    ///   bite      how firm it is under an edge (1 = corduroy): with less, the board comes onto its edge a little
+    ///             later and the way it goes follows its nose further behind (it drifts more)
     ///   chatter   0..1: how much the board chatters (the look and the sound only)
     /// </summary>
     public struct SnowFeel
@@ -89,9 +90,9 @@ namespace Summit
     /// Two rules:
     ///  - every share is a smooth function of the place, so the snow changes under the board over metres, never in a
     ///    step. Nothing here is a yes or no.
-    ///  - the snow never pushes, and it never lets go (slide: Rider.GroundStep). Grip and bite only set how soon
-    ///    the board answers the finger's push and how long a slide lasts once it is let go: ice and powder are a
-    ///    little slower both ways. The sideways speed a held drag gives is the same on every kind.
+    ///  - the snow never pushes (Rider.GroundStep). It does let go (steerfeel): grip is how much sideways pull an
+    ///    edge holds there, so a whole carve that corduroy holds is a skid on ice. Under what a snow holds (half a
+    ///    carve, on every kind) the same drag rides the same arc.
     ///
     /// The day's part (Day: fresh snow, wind, warmth) comes from Weather and the clock through Step, once a frame. The
     /// test tools, which run neither, get a calm, cold, clear day unless they set it.

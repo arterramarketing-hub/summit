@@ -14,7 +14,8 @@ namespace Summit
     /// past the deck's side (no railing between them: unloaders glide straight out onto it), from where the snow comes
     /// up to it behind the station (BackMax at most) to WingFront past the station's front, ending in a lip of packed
     /// snow (LipLen long, LipRise high) that kicks the rider up a little: a rider coming down the hill rides straight
-    /// onto it off the snow. From the chairs' reach to its outer edge it is WingWidth + 1.4 m clear, five chairs wide.
+    /// onto it off the snow. From the chairs' reach to its outer edge it is WingWidth + 1.4 m clear, ten chairs wide
+    /// (liftwide: it was 10 m, and is still where the mountain leaves no room for more: WingWidths).
     ///
     /// Which side: where it fits (the snow not up through it beside the station, nothing standing there: another lift,
     /// a hamlet, the camp's pad, the park's features, a cliff's wall, a cable grind's hill or the lane to it), first one
@@ -31,16 +32,22 @@ namespace Summit
     /// </summary>
     public static partial class LiftLine
     {
-        public const float WingWidth = 10f, WingFront = 8f, LipLen = 3f, LipRise = 0.5f;
+        /// <summary>(liftwide) The wing's full width beside the deck, and the widths tried in turn where the mountain
+        /// leaves no room for it (the run, another lift, a hill, a cliff's wall beside the station): the widest that fits
+        /// is taken. WingWidths' last is the least a wing is ever built. WingFront: how far past the station's front it
+        /// reaches; where not even the narrowest fits at that, the old wing (the narrowest, WingFrontLeast) is tried last.</summary>
+        public const float WingWidth = 21f;
+        public static readonly float[] WingWidths = { WingWidth, 16f, 10f };
+        public const float WingFront = 12f, WingFrontLeast = 8f, LipLen = 3f, LipRise = 0.5f;
         /// <summary>How deep the wing's deck is under its snow (its snow-clad sides hang this far, or bank down to the snow
         /// where it is nearer: Roofs.ApronSlope), and how far past its outer edge its lane reaches (the bank's foot).</summary>
         public const float WingDepth = 2.5f, LaneOut = 4.5f;
         /// <summary>How far out from the line a chair can reach a rider (SkiLift.Chairs: its box 1.4 m either side of
         /// the cable, and its slow roll).</summary>
         public const float ChairReach = Half + 1.5f;
-        public const float ApproachLength = 30f, LandLength = 120f;
+        public const float ApproachLength = 40f, LandLength = 170f;
         /// <summary>How far back up the hill past the station's back end a wing may reach to meet the snow.</summary>
-        public const float BackMax = 20f;
+        public const float BackMax = 26f;
         /// <summary>How fast the cleared landing widens outward past the lip (tan 6 degrees: a rider turned that far off
         /// straight still lands in it).</summary>
         public const float LandFan = 0.105f;
@@ -51,10 +58,12 @@ namespace Summit
             public bool runSide;       // on the run's side
             public bool access;        // the snow comes up to its back end (a rider coming down rides onto it)
             public float crossedAt = float.MaxValue;   // how far out past the lip another lift's tower or chairs are first met (CrossedAt)
+            public float width = WingWidth;   // how wide it is beside the deck (one of WingWidths)
             public float z0, z1;       // along the line from the deck's middle: the wing's back end, and its lip's foot
             public float Lip => z1 + LipLen;   // the lip's end, where the rider takes off
             public float x0 => StationHalfWid;              // out from the line, on its side: its inner edge (the deck's)
-            public float x1 => StationHalfWid + WingWidth;  // and its outer edge
+            public float x1 => StationHalfWid + width;      // and its outer edge
+            public float Mid => StationHalfWid + width * 0.5f;   // and its middle
             public float Clear => x1 - ChairReach;   // the clear width beside the chairs
             /// <summary>A point of the wing's frame: x out from the line on its side, z along the line, y over the deck.</summary>
             public Vector3 P(Lift l, float x, float y, float z) => l.top + l.across * (s * x) + l.dir * z + Vector3.up * y;
@@ -73,20 +82,29 @@ namespace Summit
             string why = "";
             // (the run's side first, where the unloaders go, if their flat still fits between the wing and the run:
             // LiftEnds moves it out past the wing; otherwise the far side first, and the flat stays where it was)
-            bool room = FlatRoom(l, sRun);
-            // (of the sides it fits: one the snow comes up to behind, so a rider coming down rides onto it, before one
-            // it stands in the air behind; then one whose landing no other lift crosses, or crosses furthest out; then
-            // the order above)
+            // (of the sides and widths it fits: one the snow comes up to behind, so a rider coming down rides onto it,
+            // before one it stands in the air behind; then one whose landing no other lift crosses near (CrossNear); then
+            // the widest; then one no lift crosses at all, or crosses furthest out; then the order above)
             Wing best = null; int bestScore = int.MinValue;
-            foreach (float s in room ? new[] { sRun, -sRun } : new[] { -sRun, sRun })
+            for (int k = 0; k <= WingWidths.Length; k++)
             {
-                var w = new Wing { s = s, runSide = s == sRun, z1 = StationHalfLen + WingFront - LipLen };
-                if (!Fits(l, w, out string no)) { why += (why.Length > 0 ? "; " : "") + no; continue; }
-                w.crossedAt = CrossedAt(l, w);
-                int score = (w.access ? 1000 : 0) + (w.crossedAt < float.MaxValue ? Mathf.Clamp(Mathf.RoundToInt(w.crossedAt), 0, 500) : 900) + (best == null ? 1 : 0);
-                if (w.crossedAt < float.MaxValue) why += (why.Length > 0 ? "; " : "") + $"{(w.runSide ? "run" : "far")} side crossed {w.crossedAt:0} m out";
-                if (!w.access) why += (why.Length > 0 ? "; " : "") + $"{(w.runSide ? "run" : "far")} side in the air behind";
-                if (score > bestScore) { best = w; bestScore = score; }
+                if (k == WingWidths.Length && best != null) break;   // (the old wing: only where nothing else fits)
+                float width = WingWidths[Mathf.Min(k, WingWidths.Length - 1)], front = k < WingWidths.Length ? WingFront : WingFrontLeast;
+                bool room = FlatRoom(l, sRun, width);
+                foreach (float s in room ? new[] { sRun, -sRun } : new[] { -sRun, sRun })
+                {
+                    var w = new Wing { s = s, width = width, runSide = s == sRun, z1 = StationHalfLen + front - LipLen };
+                    string tag = $"{(w.runSide ? "run" : "far")} side {width:0} m{(k == WingWidths.Length ? " short" : "")}";
+                    if (!Fits(l, w, out string no)) { why += (why.Length > 0 ? "; " : "") + tag + " " + no; continue; }
+                    w.crossedAt = CrossedAt(l, w);
+                    int score = (w.access ? 100000 : 0) + (w.crossedAt >= CrossNear ? 50000 : 0) + Mathf.RoundToInt(width * 1000f)
+                              + (w.crossedAt < float.MaxValue ? Mathf.Clamp(Mathf.RoundToInt(w.crossedAt), 0, 500) : 900);
+                    if (w.crossedAt < float.MaxValue) why += (why.Length > 0 ? "; " : "") + $"{tag} crossed {w.crossedAt:0} m out";
+                    if (!w.access) why += (why.Length > 0 ? "; " : "") + $"{tag} in the air behind";
+                    if (score > bestScore) { best = w; bestScore = score; }
+                }
+                // (the full width, met by the snow and uncrossed: no need to look at narrower ones)
+                if (best != null && best.access && best.crossedAt == float.MaxValue) break;
             }
             if (best != null) return Take(l, best, why);
             l.wingWhy = "none: " + why;
@@ -96,7 +114,7 @@ namespace Summit
         static Wing Take(Lift l, Wing w, string why)
         {
             l.wing = w;
-            l.wingWhy = (w.runSide ? "run side" : "far side") + $", from {w.z0:0.0}" + (w.access ? "" : " (in the air behind)") + (why.Length > 0 ? $" [{why}]" : "");
+            l.wingWhy = (w.runSide ? "run side" : "far side") + $", {w.width:0} m wide, from {w.z0:0.0}" + (w.access ? "" : " (in the air behind)") + (why.Length > 0 ? $" [{why}]" : "");
             return w;
         }
 
@@ -152,9 +170,9 @@ namespace Summit
 
         /// <summary>Is there room on side s between a wing and the run for the unloaders' flat (LiftEnds: FlatOut past the
         /// wing's outer edge, behind the station)?</summary>
-        static bool FlatRoom(Lift l, float s)
+        static bool FlatRoom(Lift l, float s, float width)
         {
-            for (float x = StationHalfWid + WingWidth + 2f; x <= StationHalfWid + WingWidth + FlatOut + 9f; x += 2f)
+            for (float x = StationHalfWid + width + 2f; x <= StationHalfWid + width + FlatOut + 9f; x += 2f)
                 for (float z = -StationHalfLen - 16f; z <= -StationHalfLen - 2f; z += 3.5f)
                 {
                     var p = l.top + l.across * (s * x) + l.dir * z;
@@ -165,6 +183,12 @@ namespace Summit
 
         /// <summary>How far out past a run-side wing's outer edge the unloaders' flat begins (LiftEnds).</summary>
         public const float FlatOut = 6.5f;
+        /// <summary>Another lift's tower or chairs nearer than this past the lip count against a side (LiftUnloadCheck's own
+        /// CrossNear is 30 m; a margin over it).</summary>
+        public const float CrossNear = 45f;
+        /// <summary>How far from a top anything of its lane can be (UnloadGroom's and InUnload's first cut).</summary>
+        static readonly float LaneReach = Mathf.Sqrt((StationHalfLen + WingFront + LandLength + 12f) * (StationHalfLen + WingFront + LandLength + 12f)
+                                                    + (StationHalfWid + WingWidth + LaneOut + LandLength * LandFan + 12f) * (StationHalfWid + WingWidth + LaneOut + LandLength * LandFan + 12f));
 
         /// <summary>Does the wing fit on its side, and where does its back end start (w.z0)?</summary>
         static bool Fits(Lift l, Wing w, out string no)
@@ -247,7 +271,7 @@ namespace Summit
                 var l = all[i];
                 if (l.summit) continue;
                 float dz = z - l.top.z, dx = x - l.top.x;
-                if (dx * dx + dz * dz > 170f * 170f) continue;
+                if (dx * dx + dz * dz > LaneReach * LaneReach) continue;
                 var w = UnloadWing(l);
                 if (w == null) continue;
                 float along = dx * l.dir.x + dz * l.dir.z, side = (dx * l.across.x + dz * l.across.z) * w.s;
@@ -274,7 +298,7 @@ namespace Summit
                 var l = all[i];
                 if (l.summit) continue;
                 float dz = z - l.top.z, dx = x - l.top.x;
-                if (dx * dx + dz * dz > 130f * 130f) continue;
+                if (dx * dx + dz * dz > LaneReach * LaneReach) continue;
                 var w = UnloadWing(l);
                 if (w == null) continue;
                 float along = dx * l.dir.x + dz * l.dir.z, side = (dx * l.across.x + dz * l.across.z) * w.s;
