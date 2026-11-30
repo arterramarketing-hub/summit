@@ -43,11 +43,11 @@ namespace Summit
         /// <summary>The trunk's top at its low end, over the snow (it comes up out of it), and its radius at each end.</summary>
         public const float EntryUp = 0.2f, RootR = 0.5f, TipR = 0.27f;
         /// <summary>Kept clear: this far either side of its line, from this far above it to this far past its fast landing.</summary>
-        public const float KeepHalf = 6.5f, RunIn = 45f, RunOut = 10f;
-        /// <summary>No box, rail or line's log within this far up or down the hill of it, its flight or its landing (on any lane), and never in the park: it lies on its own, away from the trick sections.</summary>
+        public const float KeepOut = 3f, KeepOutTop = 6.5f, KeepHalf = 6.5f, RunIn = 45f, RunOut = 10f;
+        /// <summary>No box, rail or line's log within this far of it, its flight or its landing (over the map), and never in the park: it lies on its own, away from the trick sections.</summary>
         public const float TrickClear = 30f;
         /// <summary>The least run between two of them.</summary>
-        public const float Gap = 850f;
+        public const float Gap = 190f;
         /// <summary>The little lift off its top end (the park's features give 3.5: this one is high enough).</summary>
         public const float ExitPop = 1.2f;
         /// <summary>How high its top end may stand over the snow, tried from the highest down.</summary>
@@ -90,7 +90,7 @@ namespace Summit
         /// <summary>How long the last laying took (ms), for the test tools.</summary>
         public static double LaidMs;
 
-        public static void Forget() { lock (gate) { logs = none; forSeed = int.MinValue; sites = noSites; sitesSeed = int.MinValue; } }
+        public static void Forget() { lock (gate) { live = none; liveSeed = int.MinValue; logs = none; forSeed = int.MinValue; sites = noSites; sitesSeed = int.MinValue; } }
 
         /// <summary>Can they be asked for now? (Not from inside their own laying, nor a feature line's: Lines are laid first.)</summary>
         static bool Ready => On && !laying && !Lines.Laying;
@@ -133,6 +133,17 @@ namespace Summit
             }
             return list.ToArray();
         }
+
+        // ---------------------------------------------------------------- the stretch they claim
+
+        /// <summary>
+        /// Does cycle c's late stretch (below its danger section, where a ridge or a cliff band would be) belong to the
+        /// windfalls? The high one, just below the glacier, on the mountains whose feature lines do not take it (Lines.
+        /// ClaimHigh: half of them): open cruising piste there, as a line's stretch is, with room for two or three of them
+        /// down its edges. Never a lower one: a mountain keeps its cliff band or ridge down there. Asked by Lines.Claims (and
+        /// so by Ridge, CliffBand and the fall line's drops): a pure function of the seed and the cycle.
+        /// </summary>
+        public static bool Claims(int c) => On && Lines.On && c == 1 && Slope.Hash01(7, 1, 133) >= Lines.ClaimHigh;
 
         // ---------------------------------------------------------------- where they go (from the layout alone)
 
@@ -319,7 +330,15 @@ namespace Summit
 
         /// <summary>Open piste on this side at z: free, of the usual width, and no feature line's stretch near.</summary>
         static bool OpenAt(float z, float side) =>
-            Free(z, side) && !LineStretch(z, 80f) && Slope.Half(z) >= Slope.PisteHalf * 0.97f && Slope.Half(z) <= Slope.PisteHalf * 1.2f;
+            Free(z, side) && (!LineStretch(z, 45f) || BesideLine(z, side)) && Slope.Half(z) >= Slope.PisteHalf * 0.97f && Slope.Half(z) <= Slope.PisteHalf * 1.2f;
+
+        /// <summary>
+        /// In a feature line's stretch, on the half of the piste the line leaves clear: where the stretch is graded right
+        /// through (so a windfall's own grading changes nothing there, and the line rides as it was laid) and the line here,
+        /// if there is one, runs down the other side.
+        /// </summary>
+        static bool BesideLine(float z, float side) =>
+            Lines.Grade(z) >= 0.999f && (!Lines.LineNear(z, 45f, out var L) || L.side == -side);
 
         /// <summary>In (or within `margin` of) a feature line's stretch: asked of its window, which is the layout's, not of the lines laid in it.</summary>
         static bool LineStretch(float z, float margin)
@@ -333,7 +352,7 @@ namespace Summit
         /// <summary>No kicker, wall, crack or hamlet on the line (and `wide` metres either side of it) from zA to zB; or what there is.</summary>
         static string Unclean(in Site L, float zA, float zB, float wide, bool above = false)
         {
-            for (float z = zA; z <= zB; z += 3f)
+            for (float z = zA; z <= zB; z += 1.5f)
             {
                 float x = z < L.z0 ? Slope.Centre(z) + L.side * L.lane : L.x0 + L.dir.x / L.dir.y * (z - L.z0);
                 for (int i = -1; i <= 1; i++)
@@ -344,7 +363,7 @@ namespace Summit
                     if (Cliffs.WallCut(xx, z) < -0.01f) return "a wall";
                 }
                 if (Course.CrevasseNear(x, z, 9f)) return "a crack";
-                if (!above && JibBy(z, TrickClear)) return $"a box or a rail (z{z:0}, {x - Slope.Centre(z):0.0} from the middle)";
+                if (!above && JibBy(x, z, TrickClear)) return $"a box or a rail (z{z:0}, {x - Slope.Centre(z):0.0} from the middle)";
                 if (Slope.OnPad(x, z)) return "the pad";
                 if (above) continue;   // (above it: only what would be on its lane)
                 if (Hamlets.Taken(x + L.side * 2.5f, z) || Hamlets.Taken(x, z)) return "a hamlet";
@@ -352,20 +371,31 @@ namespace Summit
             return null;
         }
 
-        /// <summary>A box, a rail or a line's log within `clear` metres up or down the hill of z, on any lane.</summary>
-        public static bool JibBy(float z, float clear)
+        /// <summary>A box, a rail or a line's log within `clear` metres of (x, z), as the crow flies over the map; and how far the nearest is.</summary>
+        public static bool JibBy(float x, float z, float clear) => JibDistance(x, z) < clear;
+
+        public static float JibDistance(float x, float z)
         {
+            float best = float.MaxValue;
             int c = Course.CycleOf(z);
             for (int k = Mathf.Max(0, c - 1); k <= c + 1; k++)
                 foreach (var f in Course.FeaturesOf(k))
-                    if (!Is(f.id) && z > f.a.z - clear && z < f.b.z + clear) return true;
-            return false;
+                {
+                    if (Is(f.id)) continue;
+                    float zc = Mathf.Clamp(z, f.a.z, f.b.z);
+                    float fx = Mathf.Lerp(f.a.x, f.b.x, Mathf.Clamp01((zc - f.a.z) / Mathf.Max(0.01f, f.b.z - f.a.z)));
+                    best = Mathf.Min(best, new Vector2(x - fx, z - zc).magnitude - f.halfWidth);
+                }
+            return best;
         }
 
         static bool SiteAt(float z0, float side, float lane, out Site st, out string why)
         {
             st = default; why = null;
             for (float z = z0 - 40f; z < z0; z += 5f) if (Blind(z)) { why = "a blind roll just above it"; return false; }
+            // (its graded run-in: clear of a feature line's stretch, or wholly inside one's graded middle, on its clear side)
+            for (float z = z0 - GradeAbove; z < z0; z += 5f)
+                if (LineStretch(z, 45f) && !BesideLine(z, side)) { why = "a feature line's stretch above it"; return false; }
             st.z0 = z0; st.side = side;
             st.lane = lane;
             st.x0 = Slope.Centre(z0) + side * lane;
@@ -377,6 +407,10 @@ namespace Summit
             // (above it only its own lane: what flies off a kicker in the middle of the run comes down in the middle)
             why = Unclean(st, z0 - 80f, z0 - 6f, 2.5f, true) ?? Unclean(st, z0 - 6f, z0 + Reach, 4f);
             if (why != null) { why += " on its line"; return false; }
+            // by the trees: enough of the forest growing within TreeLine of the trunk (a few more than Live asks for:
+            // the trunk's own lane takes some)
+            var lowEnd = new Vector2(st.x0, z0);
+            if (TreesNear(lowEnd, lowEnd + st.dir * PlanLen, TreeLine, true) < TreesWanted + 4) { why = "no trees by it"; return false; }
             // (its flight stays on the piste, straight on from its line)
             for (float d = PlanLen; d <= Reach - RunOut + 12f; d += 8f)
             {
@@ -401,8 +435,10 @@ namespace Summit
             foreach (float off in new[] { 0f, 1.6f, -1.6f })
                 foreach (float v in new[] { Lines.SpeedLo, Lines.Speed, Lines.SpeedHi })
                 {
-                    if (!Lines.RideIn(L.lane + off, z0 - RunIn - 40f, z0 - 1f, v, float.NaN, out float takeZ, out float landZ, out _, out _)) { why = "run-in not ridden"; return false; }
-                    if (!float.IsNaN(takeZ) && takeZ < z0 - 1.5f && landZ > z0 - 14f) { why = $"flown over at {v:0} (z{takeZ:0}-{landZ:0})"; return false; }
+                    if (!Lines.RideIn(L.lane + off, z0 - RunIn - 40f, z0 - 1f, v, float.NaN, out float takeZ, out float landZ, out _, out float air)) { why = "run-in not ridden"; return false; }
+                    // (a real air that comes down at its entry or past it; a skip of a few metres off a ripple is nothing: a
+                    // board low over the entry is taken onto it as from the snow, RiderLockOn)
+                    if (!float.IsNaN(takeZ) && takeZ < z0 - 1.5f && landZ > z0 - 14f && air > 0.4f) { why = $"flown over at {v:0} (z{takeZ:0}-{landZ:0})"; return false; }
                 }
             // its top end: as high as its flights allow
             foreach (float rise in rises)
@@ -471,15 +507,85 @@ namespace Summit
         public static bool JibsOf(int cycle, List<Course.Feature> into)
         {
             if (!On) return true;
-            if (forSeed != Slope.Seed && !Ready) return false;
-            foreach (var L in All) if (L.cycle == cycle) into.Add(L.Feature);
+            var lv = Live;
+            if (liveSeed != Slope.Seed) return false;
+            foreach (var L in lv) if (L.cycle == cycle) into.Add(L.Feature);
             return true;
+        }
+
+        static Log[] live = none; static int liveSeed = int.MinValue;
+        [System.ThreadStatic] static bool living;
+
+        /// <summary>
+        /// The windfalls that are there to ride: All, less any with too few of the forest's trees by it (TreesNear) and any a lift crosses (its cable and chairs over the trunk, the
+        /// flight or the landing, a tower or a hill on them: LiftLine.Taken). The lifts are laid after the windfalls, round
+        /// their kept lanes (towers and hills keep off them through Course.Keep), but a cable may still span one: that one
+        /// is not built. None until today's lifts are laid.
+        /// </summary>
+        public static Log[] Live
+        {
+            get
+            {
+                if (!On) return none;
+                if (liveSeed == Slope.Seed) return live;
+                if (!Ready || !LiftLine.Laid || living) return none;   // (nor from inside its own working out: the forest asks what is kept)
+                var all = All;
+                if (forSeed != Slope.Seed) return none;
+                lock (gate)
+                {
+                    if (liveSeed == Slope.Seed) return live;
+                    int seed = Slope.Seed;
+                    var list = new List<Log>();
+                    living = true;
+                    try { foreach (var L in all) if (!Crossed(L) && TreesNear(L, TreeLine) >= TreesWanted) list.Add(L); }
+                    finally { living = false; }
+                    live = list.ToArray(); liveSeed = seed;
+                    return live;
+                }
+            }
+        }
+
+        /// <summary>A windfall lies by the trees: at least TreesWanted of the forest's own standing within TreeLine metres of its trunk (the forest stands back from the piste's edge: its first trees are 10 to 15 m out, 25 to 30 m from a trunk on the edge), or it is not built.</summary>
+        public const float TreeLine = 35f;
+        public const int TreesWanted = 3;
+
+        /// <summary>How many of the forest's trees stand within `within` metres of its trunk (over the map).</summary>
+        public static int TreesNear(in Log L, float within) => TreesNear(new Vector2(L.a.x, L.a.z), new Vector2(L.b.x, L.b.z), within, false);
+
+        /// <summary>...of a trunk from a to b on the map; `grows`: counting what would grow before the course's and the lifts' keeps (for the siting, which comes before them).</summary>
+        static int TreesNear(Vector2 a, Vector2 b, float within, bool grows)
+        {
+            float x0 = Mathf.Min(a.x, b.x) - within, x1 = Mathf.Max(a.x, b.x) + within;
+            int n = 0;
+            Vector2 ab = b - a;
+            for (int cz = Mathf.FloorToInt((a.y - within) / Forest.Cell); cz <= Mathf.FloorToInt((b.y + within) / Forest.Cell); cz++)
+                for (int cx = Mathf.FloorToInt(x0 / Forest.Cell); cx <= Mathf.FloorToInt(x1 / Forest.Cell); cx++)
+                {
+                    if (Forest.At(cx, cz, out var pos, out _, out _, grows) != Forest.Kind.Tree) continue;
+                    var p = new Vector2(pos.x, pos.z);
+                    float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude);
+                    if ((p - (a + ab * t)).magnitude <= within) n++;
+                }
+            return n;
+        }
+
+        /// <summary>A lift's swath, hill or unload on its lane from 15 m above it to its fast landing.</summary>
+        public static bool Crossed(in Log L)
+        {
+            for (float z = L.a.z - 15f; z <= L.landHi + 4f; z += 3f)
+            {
+                float x = L.LineX(z);
+                // (a hill or an unload wing on it; or a lift's own line, cable and chairs, within 5 m of it: one running by
+                // beside the piste is not over it)
+                if (LiftLine.OnHill(x, z, 2f) || LiftLine.InUnload(x, z, 2f) || LiftLine.Taken(x, z, -LiftLine.Swath + 5f)) return true;
+            }
+            return false;
         }
 
         /// <summary>One near z (for the rider, who looks for ride-on features only where there are some).</summary>
         public static bool Near(float z)
         {
-            var all = All;
+            var all = Live;
             for (int i = 0; i < all.Length; i++) if (z > all[i].a.z - 30f && z < all[i].b.z + 12f) return true;
             return false;
         }
@@ -502,8 +608,13 @@ namespace Summit
             {
                 ref var L = ref all[i];
                 if (z < L.keepFrom - margin || z > L.keepTo + margin) continue;
-                // (the standing tree's side of it a little wider: nothing grows into its crook)
-                if (Mathf.Abs(x - L.LineX(z)) < KeepHalf + margin) return true;
+                // (toward the piste the whole lane; toward the forest only as far as the standing tree and a board's width
+                // past it: the trees behind it stay)
+                float w = (x - L.LineX(z)) * L.side;
+                // (and wider there by the trunk's upper half and the first of the flight: no crown between the camera and the
+                // rider at the top and the launch)
+                float outTo = z > (L.a.z + L.b.z) * 0.5f && z < L.b.z + 16f ? KeepOutTop : KeepOut;
+                if (w > -KeepHalf - margin && w < outTo + margin) return true;
             }
             return false;
         }

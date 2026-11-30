@@ -185,6 +185,9 @@ namespace Summit
         /// </summary>
         public static bool Claims(int c)
         {
+            // (and the stretch the windfalls have for their own, another of the lower ones: open piste like a line's, with no
+            // ridge, band or blind roll, but no lines laid in it: Windfall.Claims, MakeWindow)
+            if (Windfall.Claims(c)) return true;
             if (!On || !Eligible(c)) return false;
             if (c == 1) return Slope.Hash01(7, 1, 133) < ClaimHigh;
             // (of the lower ones, the one whose draw is lowest)
@@ -263,7 +266,7 @@ namespace Summit
                 if (!f && a0 >= 0f) { if (z - a0 > to - from) { from = a0; to = z; } a0 = -1f; }
             }
             Told?.Invoke($"cycle {cycle}: free {from - zb:0}-{to - zb:0}, claimed {Claims(cycle)}");
-            if (from < 0f || to - from < 190f) return Vector3.zero;
+            if (from < 0f || to - from < 190f || Windfall.Claims(cycle)) return Vector3.zero;
             if (!Claims(cycle) && Slope.Hash01(cycle, 1, 131) > Chance(from)) return Vector3.zero;
             return new Vector3(from, to, open);
         }

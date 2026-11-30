@@ -72,7 +72,11 @@ namespace Summit
         public enum Kind { None, Tree, Rock }
 
         /// <summary>What stands in a cell, where, how big, and which model variant.</summary>
-        public static Kind At(int cx, int cz, out Vector3 pos, out float size, out int variant)
+        public static Kind At(int cx, int cz, out Vector3 pos, out float size, out int variant) => At(cx, cz, out pos, out size, out variant, false);
+
+        /// <summary>The same; or, `grows`, what would grow there before anything the course or the lifts keep clear is taken
+        /// out (for what is laid before them and wants to lie by the trees: Windfall).</summary>
+        public static Kind At(int cx, int cz, out Vector3 pos, out float size, out int variant, bool grows)
         {
             pos = Vector3.zero; size = 1f; variant = 0;
             float wx = (cx + 0.5f) * Cell, wz = (cz + 0.5f) * Cell;
@@ -102,6 +106,7 @@ namespace Summit
             // nothing to hit on a line), and the forest a little thicker away from them
             float lane = outcrop <= 0f && grove <= 0.05f && off > half - 3f ? LaneKeep(x, z) : 1f;   // (from the piste's edge out)
             if (Slope.Hash01(cx, cz, 1) >= density * grow * lane) return Kind.None;
+            if (grows) { pos = new Vector3(x, 0f, z); return rock ? Kind.Rock : Kind.Tree; }
             if (Course.Keep(wx, wz, 1f)) return Kind.None;   // pipe, crevasses, park features
             if (LiftLine.Taken(wx, wz, 3.5f)) return Kind.None;   // ski lifts (LiftLine.cs): the cleared swath under a line, and its stations
             if (Course.Keep(x, z, 0.5f)) return Kind.None;   // (where it really stands, too: the long park features)

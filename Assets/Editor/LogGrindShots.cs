@@ -53,7 +53,8 @@ public static class LogGrindShots
         var dress = Object.FindFirstObjectByType<CourseDressing>();
         if (dress != null) { dress.target = null; dress.Rebuild(); }
         Show(1, 1.4f);
-        var all = Windfall.All;
+        _ = LiftLine.Lifts;
+        var all = Windfall.Live;
         Debug.Log($"WSHOT seed{seed}: {all.Length} windfall(s)");
         if (all.Length == 0) { Leave(1); return; }
         var L = all[Mathf.Clamp(index, 0, all.Length - 1)];

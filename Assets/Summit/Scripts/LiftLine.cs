@@ -229,6 +229,9 @@ namespace Summit
         static readonly Lift[] NoLifts = new Lift[0];
         static Lift[] lifts;
         static int laidFor = int.MinValue;
+        /// <summary>The lifts are being laid just now; and: today's are laid and can be asked about.</summary>
+        public static bool Laying { get; private set; }
+        public static bool Laid => lifts != null && laidFor == Slope.Seed && !Laying;
 
         /// <summary>Every lift on today's mountain, from the summit down (laid out the first time it is asked for).</summary>
         public static Lift[] Lifts
@@ -238,6 +241,7 @@ namespace Summit
                 if (lifts == null || laidFor != Slope.Seed)
                 {
                     laidFor = Slope.Seed;
+                    Laying = true;   // (for what must not ask about the lifts while they are laid: Windfall.Live)
                     LiftTop.Warm();   // (the Summit top's ground laid out here, on the main thread, before anything else asks)
                     var watch = System.Diagnostics.Stopwatch.StartNew();
                     lifts = new Lift[0];   // (so nothing that asks about the ground while they are laid sees the old ones)
@@ -288,6 +292,7 @@ namespace Summit
                     PublishHills(lifts);
                     Cliffs.LedgesHidden = ledges;
                     LaidMs = watch.Elapsed.TotalMilliseconds;
+                    Laying = false;
                 }
                 return lifts;
             }

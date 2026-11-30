@@ -82,7 +82,8 @@ namespace Summit
             float reach = feat.halfWidth + LockSide;
             if (Mathf.Abs(w) > reach) return false;
             // (on the line it is riding it passes the entry by: aimed past it, it is left alone)
-            if (s < 0f && Mathf.Abs(w + Vector2.Dot(v2, right) / Mathf.Max(1f, flatAlong) * -s) > reach) return false;
+            // (with a metre to spare: a feature seldom lies dead along the lane a board comes down beside it)
+            if (s < 0f && Mathf.Abs(w + Vector2.Dot(v2, right) / Mathf.Max(1f, flatAlong) * -s) > reach + 1f) return false;
             // (steering away from it on purpose)
             if (Mathf.Abs(w) > feat.halfWidth + 0.4f && Steer * w > 0f && Mathf.Abs(Steer) > LockSteerOff) return false;
             // (its top within a hop of the board; or the board low over it, and not on its way up)
@@ -220,14 +221,14 @@ namespace Summit
             if (heldFor <= 0f) ReleaseSolids(); else Ignore(true);
         }
 
-        /// <summary>The board met one of this windfall's solids within the last second (rode into its side): it is not then taken onto it.</summary>
+        /// <summary>The board met one of this windfall's solids within the last three seconds (rode into its side): it is not then taken onto it.</summary>
         bool JustMet(Course.Feature feat)
         {
             if (!Windfall.Is(feat.id)) return false;
             var cols = Windfall.SolidsOf(feat.id);
             if (cols == null) return false;
             for (int i = 0; i < cols.Count; i++)
-                if (cols[i] != null && touched.TryGetValue(cols[i], out float at) && contactClock - at < 1f) return true;
+                if (cols[i] != null && touched.TryGetValue(cols[i], out float at) && contactClock - at < 3f) return true;
             return false;
         }
 

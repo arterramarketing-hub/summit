@@ -131,6 +131,8 @@ namespace Summit
             Vector3 top0 = beside + lean * above;
             float SnagR(float y) { float t = Mathf.InverseLerp(-below, above, y); return Mathf.Lerp(0.43f, 0.15f, t) * (1f + 0.4f * Mathf.Pow(Mathf.Clamp01(1f - t * 6f), 2f)); }
             Vector3 SnagAt(float y) => beside + lean * y + sv * (0.06f * Mathf.Sin(y * 0.8f + seed)) + flatDir * (0.05f * Mathf.Sin(y * 0.55f + seed * 1.7f));
+            // (always the bare dead tree built here: a forest fir's crown at the crook hid the trunk's top, the rider and the
+            // launch from the camera behind)
             {
                 var c = new List<Vector3>(); var r = new List<float>();
                 int n = Mathf.CeilToInt((below + above) / 0.55f);
@@ -138,6 +140,8 @@ namespace Summit
                 w.Tube(c, r, 12, seed + 5, 0.08f);
                 // (its top snapped off on a slant, the long side standing)
                 w.Snapped(c[c.Count - 1], (lean + sv * 0.35f).normalized, r[r.Count - 1], seed + 6, 0.55f, 3);
+            }
+            {
                 var g = new GameObject("WindfallSnag");
                 g.transform.SetParent(root.transform, false);
                 Vector3 mid = (beside - lean * (below - 0.7f) + top0) * 0.5f;
@@ -159,28 +163,30 @@ namespace Summit
                 s.Blob(p3 - (p3 - p2).normalized * 0.04f, 0.19f, 0.13f, seed + 9);
                 s.Blob(cAxis + sv * L.side * (rc + 0.02f) + nrm * (rc * 0.7f), 0.3f, 0.17f, seed + 12);   // (in the crook, against the standing trunk)
             }
-            // (the standing tree's own dead branches: in rough whorls, drooping, longest half way up, thin and pointed)
-            int branches = 0;
-            for (float y = -below + 2.4f; y < above - 0.25f; y += 0.42f, branches++)
             {
-                float h = H(branches, 341), h2 = H(branches, 342), h3 = H(branches, 343);
-                if (Mathf.Abs(y) < 0.95f) continue;                           // (none where the trunk lies against it)
-                // (round its far side from the line and the fallen trunk: the half turn that faces away)
-                float a = (L.side > 0f ? -75f : 105f) + 150f * h2;
-                if (y > 1.6f) a = 360f * h2;                                 // (above the trunk: all round)
-                Vector3 radial = Quaternion.AngleAxis(a, Vector3.up) * Vector3.right;
-                Vector3 o = SnagAt(y) + radial * (SnagR(y) * 0.6f);
-                float t = Mathf.InverseLerp(-below + 2.4f, above, y);
-                float bl = (0.5f + 1.5f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t * 0.9f + 0.1f))) * (0.55f + 0.6f * h3);
-                Vector3 d = (radial + Vector3.down * (0.1f + 0.35f * h)).normalized;
-                bool snapped = h3 < 0.3f;
-                if (snapped) bl *= 0.35f;
-                float r0 = 0.035f + 0.03f * h3 + 0.02f * (1f - t);
-                Vector3 end = o + d * bl + Vector3.down * (0.18f * bl) + Vector3.up * (0.1f * bl * h);
-                w.Limb(o, o + d * bl * 0.5f, end, r0, snapped ? r0 * 0.75f : 0.009f, 5, seed + 90 + branches, snapped ? r0 * 1.3f : 0f);
-            }
-            s.Blob(top0 - lean * 0.1f - sv * 0.03f, 0.15f, 0.13f, seed + 15);
+                // (the standing tree's own dead branches: in rough whorls, drooping, longest half way up, thin and pointed)
+                int branches = 0;
+                for (float y = -below + 2.4f; y < above - 0.25f; y += 0.42f, branches++)
+                {
+                    float h = H(branches, 341), h2 = H(branches, 342), h3 = H(branches, 343);
+                    if (Mathf.Abs(y) < 0.95f) continue;                           // (none where the trunk lies against it)
+                    // (round its far side from the line and the fallen trunk: the half turn that faces away)
+                    float a = (L.side > 0f ? -75f : 105f) + 150f * h2;
+                    if (y > 1.6f) a = 360f * h2;                                 // (above the trunk: all round)
+                    Vector3 radial = Quaternion.AngleAxis(a, Vector3.up) * Vector3.right;
+                    Vector3 o = SnagAt(y) + radial * (SnagR(y) * 0.6f);
+                    float t = Mathf.InverseLerp(-below + 2.4f, above, y);
+                    float bl = (0.5f + 1.5f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t * 0.9f + 0.1f))) * (0.55f + 0.6f * h3);
+                    Vector3 d = (radial + Vector3.down * (0.1f + 0.35f * h)).normalized;
+                    bool snapped = h3 < 0.3f;
+                    if (snapped) bl *= 0.35f;
+                    float r0 = 0.035f + 0.03f * h3 + 0.02f * (1f - t);
+                    Vector3 end = o + d * bl + Vector3.down * (0.18f * bl) + Vector3.up * (0.1f * bl * h);
+                    w.Limb(o, o + d * bl * 0.5f, end, r0, snapped ? r0 * 0.75f : 0.009f, 5, seed + 90 + branches, snapped ? r0 * 1.3f : 0f);
+                }
+                s.Blob(top0 - lean * 0.1f - sv * 0.03f, 0.15f, 0.13f, seed + 15);
 
+            }
             // ---- the snow along the top of the trunk
             {
                 float u0 = -0.9f, u1 = len - 0.3f;

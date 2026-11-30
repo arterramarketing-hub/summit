@@ -70,6 +70,7 @@ public static class LogGrindTest
     static void Mountain(int seed)
     {
         TestBoot.NewMountain(game, seed, terrain, props);
+        _ = LiftLine.Lifts;   // (the lifts laid: a windfall one of them crosses is not built, Windfall.Live)
         if (dress != null) { dress.target = null; dress.Rebuild(); dress.target = r.transform; }
     }
 
@@ -91,10 +92,13 @@ public static class LogGrindTest
 
     static int Describe(int seed)
     {
-        var all = Windfall.All;
-        Debug.Log($"LOG-PLAN seed{seed}: {all.Length} windfall(s) on {Windfall.Sites.Length} site(s), sited in {Windfall.SitedMs:0} ms, laid in {Windfall.LaidMs:0} ms");
+        var all = Windfall.Live;
+        string spread = ""; int left = 0, right = 0;
+        foreach (var L in all) { spread += $" {Slope.AltitudeFeet(L.a.z):0} ft {(L.side < 0f ? "left" : "right")} ({Course.At(L.a.z)}),"; if (L.side < 0f) left++; else right++; }
+        Debug.Log($"LOG-PLAN seed{seed}: {all.Length} windfall(s) ({left} left, {right} right; {Windfall.All.Length} laid on {Windfall.Sites.Length} site(s), {Windfall.All.Length - all.Length} under a lift or away from the trees and not built):{spread.TrimEnd(',')}; sited in {Windfall.SitedMs:0} ms, laid in {Windfall.LaidMs:0} ms");
         if (System.Environment.GetEnvironmentVariable("LOG_WHY") == "1")
         {
+            foreach (var L in Windfall.All) Debug.Log($"LOG-WHY seed{seed} laid z{L.a.z:0} side {L.side:+0;-0}: {Windfall.TreesNear(L, 25f)}/{Windfall.TreesNear(L, 35f)} trees within 25/35 m, lift across {Windfall.Crossed(L)}");
             // (the mountain below the glacier, 10 m at a time: where a line could go, and why not)
             string runs = ""; string last = "x"; float from = 0f;
             for (float z = Course.GlacierBottom + 60f; z < Course.ClearFrom; z += 10f)
@@ -126,9 +130,10 @@ public static class LogGrindTest
                 Mountain(seed); mountains++;
                 int n = Describe(seed);
                 perMountain.Add(n);
-                // (not a failure: kept off the trick sections, a mountain has room for one or for none: counted and told)
+                // (counted and told, not a failure: a windfall is only built by the forest's trees and clear of the lifts, and
+                // some mountains have no such place on open piste. The count of mountains without one is in the summary line.)
                 if (n == 0) { none++; Debug.Log($"LOG seed{seed}: no windfall on this mountain"); }
-                foreach (var L in Windfall.All) { logs++; OneLog(seed, L); }
+                foreach (var L in Windfall.Live) { logs++; OneLog(seed, L); }
             }
             // the features there already were, from the snow; and the rides
             foreach (int seed in new[] { 1000, 1308, 2131 })
@@ -237,7 +242,8 @@ public static class LogGrindTest
             for (int i = -1; i <= 1; i++)
             {
                 float x = L.LineX(z) + i * 4f;
-                if (!Course.Keep(x, z, 0.5f)) unkept++;
+                // (kept: its line, 4 m toward the piste, and 2.5 m toward the forest, where only the standing tree's room is)
+                if (!Course.Keep(i * L.side > 0f ? L.LineX(z) + L.side * 2.5f : x, z, 0.5f)) unkept++;
                 // (above it: no kicker's ramp on its lane; from its low end on: no kicker on its line at all, and 4 m either
                 // side of it no more than the low shoulder of one, a hand's height of snow)
                 // (past its fast landing the kept stretch follows the piste again: the shoulder's rule there too)
@@ -252,11 +258,16 @@ public static class LogGrindTest
         for (float z = L.a.z; z <= L.keepTo; z += 2f)
         {
             if (z <= L.b.z && Course.At(z) == Course.Section.Park) tricks++;
-            if (Windfall.JibBy(z, Windfall.TrickClear) || Lines.LineNear(z, 60f, out _)) tricks++;
+            // (a feature line may run down the other half of the piste: never this one's)
+            nearest = Mathf.Min(nearest, Windfall.JibDistance(L.LineX(z), z));
+            if (Windfall.JibBy(L.LineX(z), z, Windfall.TrickClear) || (Lines.LineNear(z, 30f, out var ln) && ln.side == L.side)) tricks++;
         }
-        for (int c = 0; c < 6; c++) foreach (var g in Course.FeaturesOf(c)) if (!Windfall.Is(g.id)) nearest = Mathf.Min(nearest, g.b.z < L.a.z ? L.a.z - g.b.z : g.a.z > L.keepTo ? g.a.z - L.keepTo : 0f);
-        Debug.Log($"LOG {id}: {Course.At(L.a.z)}, {Mathf.Abs(L.lane):0} m from the middle (piste edge {Slope.Half(L.a.z):0}); the nearest box, rail or line's log is {nearest:0} m up or down the hill");
+        Debug.Log($"LOG {id}: {Course.At(L.a.z)}, {Mathf.Abs(L.lane):0} m from the middle (piste edge {Slope.Half(L.a.z):0}); the nearest box, rail or line's log is {(nearest > 9999f ? "over 1000" : nearest.ToString("0"))} m away");
         if (tricks > 0) Fail($"{id}: in or beside a trick section ({tricks} spot(s))");
+        int trees = Windfall.TreesNear(L, Windfall.TreeLine);
+        Debug.Log($"LOG {id}: {trees} of the forest's trees within {Windfall.TreeLine:0} m of its trunk");
+        if (trees < Windfall.TreesWanted) Fail($"{id}: only {trees} tree(s) within {Windfall.TreeLine:0} m: not by the trees");
+        if (Windfall.Crossed(L)) Fail($"{id}: a lift's line, hill or unload over its lane, flight or landing");
         if (nearest < Windfall.TrickClear) Fail($"{id}: a box, a rail or a line's log {nearest:0} m from it");
 
         // from the snow: on its line and beside it, slow, typical and fast
@@ -303,7 +314,9 @@ public static class LogGrindTest
             r.Body.linearVelocity = Vector3.ProjectOnPlane(new Vector3(d.x, 0f, d.y), Slope.Normal(x0, z0)).normalized * 22f;
             rides++;
             bool locked = false, glanced = false, crashed = false; int met = 0; float still = 0f; bool wasStuck = false;
-            System.Action<Course.Feature> onLock = g => { if (g.id == f.id) locked = true; };
+            // (how far off the trunk's line it was going when taken on, if it was: knocked round along it by a tree first, say)
+            float lockAngle = 0f;
+            System.Action<Course.Feature> onLock = g => { if (g.id == f.id) { locked = true; var vv = r.Velocity; lockAngle = Vector2.Angle(new Vector2(vv.x, vv.z), L.dir); } };
             System.Action<float> onGlance = into => glanced = true;
             System.Action<Obstacle, Vector3, float> onHit = (ob, p, into) => met++;
             r.LockedOnto += onLock; r.Glanced += onGlance; r.HitObstacle += onHit;
@@ -321,9 +334,9 @@ public static class LogGrindTest
             }
             r.LockedOnto -= onLock; r.Glanced -= onGlance; r.HitObstacle -= onHit;
             float moved = new Vector2(r.X - x0, r.Z - z0).magnitude;
-            Debug.Log($"LOG {name}: {(crashed ? $"fell ('{lastCrash}')" : glanced ? "glanced off it" : met > 0 ? "met it" : "passed it")}, {(locked ? "TAKEN ONTO IT" : "not taken on")}, {moved:0} m on{(wasStuck ? ", STUCK" : "")}");
+            Debug.Log($"LOG {name}: {(crashed ? $"fell ('{lastCrash}')" : glanced ? "glanced off something" : met > 0 ? "met something" : "passed it")}, {(locked ? $"taken onto it going {lockAngle:0} deg off its line" : "not taken on")}, {moved:0} m on{(wasStuck ? ", STUCK" : "")}");
             if (wasStuck) { stuck++; Fail($"{name}: stuck against it"); }
-            if (locked && Mathf.Abs(deg) > 40f) Fail($"{name}: taken onto it from across it");
+            if (locked && lockAngle > Rider.LockAngle + 3f) Fail($"{name}: taken onto it going {lockAngle:0} deg across it");
             if (!crashed && moved < 20f) Fail($"{name}: went nowhere ({moved:0} m in 6 s)");
         }
         // and past it, five metres to the side: left alone
@@ -440,7 +453,7 @@ public static class LogGrindTest
     {
         Course.Feature box = default, rail = default; bool gotBox = false, gotRail = false;
         foreach (var f in Course.FeaturesOf(2)) { if (f.id % 16 >= 4 || Windfall.Is(f.id)) continue; if (f.kind == Course.Kind.Box && !gotBox) { box = f; gotBox = true; } if (f.kind == Course.Kind.Rail && !gotRail) { rail = f; gotRail = true; } }
-        var logs = Windfall.All;
+        var logs = Windfall.Live;
         if (!gotBox || !gotRail || logs.Length == 0) { Fail($"seed{seed}: no box, rail or windfall for the rides"); return; }
         var wind = logs[0].Feature;
         var kinds = new (string name, RideKind kind, bool tube)[] { ("snowboard", RideKind.Snowboard, false), ("skis", RideKind.Skis, false), ("toboggan", RideKind.Toboggan, false),
