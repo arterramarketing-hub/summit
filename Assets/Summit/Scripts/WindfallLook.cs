@@ -217,6 +217,20 @@ namespace Summit
                     }
             }
 
+            // ---- where the forest does not reach it, a stand of its own firs planted by it (Windfall.StandOf): grown and
+            //      buried as the forest grows them there, each solid at its trunk as a tree is
+            foreach (var t in Windfall.StandOf(L))
+            {
+                var g = Forest.PlantLike(root.transform, t.at, t.pick, t.yaw, "StandFir", out float vis, out _);
+                if (g == null) continue;
+                var hit = new GameObject("StandTrunk");
+                hit.transform.SetParent(root.transform, false);
+                hit.transform.position = t.at + Vector3.up * 2f;
+                hit.AddComponent<Obstacle>().label = "Tree";
+                var tc = hit.AddComponent<CapsuleCollider>();
+                tc.direction = 1; tc.radius = 0.38f; tc.height = Mathf.Min(5f, vis + 1f);
+            }
+
             var wr = Part(root.transform, "WindfallWood", w.Mesh("WindfallWood", false), bark, true);
             wr.sharedMaterials = new[] { bark, wood };
             Part(root.transform, "WindfallSnow", s.Mesh("WindfallSnow", true), snow, false);

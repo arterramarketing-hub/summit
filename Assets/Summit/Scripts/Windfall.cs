@@ -47,7 +47,7 @@ namespace Summit
         /// <summary>No box, rail or line's log within this far of it, its flight or its landing (over the map), and never in the park: it lies on its own, away from the trick sections.</summary>
         public const float TrickClear = 30f;
         /// <summary>The least run between two of them.</summary>
-        public const float Gap = 190f;
+        public const float Gap = 150f;
         /// <summary>The little lift off its top end (the park's features give 3.5: this one is high enough).</summary>
         public const float ExitPop = 1.2f;
         /// <summary>How high its top end may stand over the snow, tried from the highest down.</summary>
@@ -407,10 +407,6 @@ namespace Summit
             // (above it only its own lane: what flies off a kicker in the middle of the run comes down in the middle)
             why = Unclean(st, z0 - 80f, z0 - 6f, 2.5f, true) ?? Unclean(st, z0 - 6f, z0 + Reach, 4f);
             if (why != null) { why += " on its line"; return false; }
-            // by the trees: enough of the forest growing within TreeLine of the trunk (a few more than Live asks for:
-            // the trunk's own lane takes some)
-            var lowEnd = new Vector2(st.x0, z0);
-            if (TreesNear(lowEnd, lowEnd + st.dir * PlanLen, TreeLine, true) < TreesWanted + 4) { why = "no trees by it"; return false; }
             // (its flight stays on the piste, straight on from its line)
             for (float d = PlanLen; d <= Reach - RunOut + 12f; d += 8f)
             {
@@ -517,7 +513,7 @@ namespace Summit
         [System.ThreadStatic] static bool living;
 
         /// <summary>
-        /// The windfalls that are there to ride: All, less any with too few of the forest's trees by it (TreesNear) and any a lift crosses (its cable and chairs over the trunk, the
+        /// The windfalls that are there to ride: All, less any a lift crosses and any with neither the forest's trees by it nor room to plant a stand (TreesNear, StandOf) (its cable and chairs over the trunk, the
         /// flight or the landing, a tower or a hill on them: LiftLine.Taken). The lifts are laid after the windfalls, round
         /// their kept lanes (towers and hills keep off them through Course.Keep), but a cable may still span one: that one
         /// is not built. None until today's lifts are laid.
@@ -537,7 +533,7 @@ namespace Summit
                     int seed = Slope.Seed;
                     var list = new List<Log>();
                     living = true;
-                    try { foreach (var L in all) if (!Crossed(L) && TreesNear(L, TreeLine) >= TreesWanted) list.Add(L); }
+                    try { foreach (var L in all) if (!Crossed(L) && TreesNear(L, TreeLine) + StandOf(L).Count >= TreesWanted) list.Add(L); }
                     finally { living = false; }
                     live = list.ToArray(); liveSeed = seed;
                     return live;
@@ -550,6 +546,52 @@ namespace Summit
         public const int TreesWanted = 3;
 
         /// <summary>How many of the forest's trees stand within `within` metres of its trunk (over the map).</summary>
+        /// <summary>A tree of a planted stand: where it stands, its share of the forest's variety, its turn.</summary>
+        public struct StandTree { public Vector3 at; public float pick, yaw, rad; }
+
+        /// <summary>
+        /// The stand planted by a windfall the forest does not reach (fewer than TreesWanted of its trees within TreeLine):
+        /// four to seven of the forest's own firs, of mixed sizes, on the forest side of the trunk and out behind the
+        /// standing tree, off the piste and clear of the kept lane (their crowns out of the camera's way at the top and the
+        /// launch), of the lifts, the hamlets and the kickers. Empty where the forest is there already. A pure function of
+        /// the windfall (once the lifts are laid); WindfallLook plants them.
+        /// </summary>
+        public static List<StandTree> StandOf(in Log L)
+        {
+            var list = new List<StandTree>();
+            if (TreesNear(L, TreeLine) >= TreesWanted) return list;
+            int seed = L.id * 131 + Slope.Seed % 911;
+            int want = 4 + Mathf.FloorToInt(Slope.Hash01(seed, 0, 371) * 3.99f);
+            float len = PlanLen;
+            Vector2 d = L.dir, o = new Vector2(d.y, -d.x) * L.side;   // along it, and out toward the forest
+            for (int i = 0; i < 60 && list.Count < want; i++)
+            {
+                float h = Slope.Hash01(seed, i, 372), h2 = Slope.Hash01(seed, i, 373), pick = Slope.Hash01(seed, i, 374);
+                // (down its length and a little past each end; the first of them out behind the standing tree)
+                // (the last tries: tight in by its lower half, between the piste's edge and a lift's swath, where one runs close by)
+                bool tight = i >= 24;
+                // (and the very last: along the same edge just above it and just below its flight's first stretch, within TreeLine)
+                bool beyond = i >= 40;
+                float u = i == 0 ? len - 3f : beyond ? (i % 2 == 0 ? Mathf.Lerp(-33f, -14f, h) : Mathf.Lerp(len + 17f, len + 33f, h)) : tight ? Mathf.Lerp(-16f, len * 0.45f, h) : Mathf.Lerp(-10f, len + 12f, h);
+                float x0 = L.a.x + d.x * u, z0 = L.a.z + d.y * u;
+                Forest.Growth(x0, z0, pick, out float full, out float sink);
+                int v = RealFir.Pick(Forest.Low(z0), Mathf.Repeat(pick * 7.31f, 1f));
+                float rad = RealFir.Ready ? Mathf.Max(0.02f * full, 0.7f * RealFir.CrownRadius(v, sink / full) * full) : 2.5f;
+                // (close in behind the kept lane first; the later tries further out, past a lift's cleared swath if one runs by)
+                float w = beyond ? KeepOut + rad + 0.6f + 12f * h2 : tight ? KeepOut + rad + 0.6f + 2.5f * h2 : KeepOutTop + rad + 1f + (i < 12 ? 9f * h2 * h2 : 12f + 16f * h2);
+                float x = x0 + o.x * w, z = z0 + o.y * w;
+                if (Mathf.Abs(Slope.Across(x, z)) < Slope.Half(z) + 1.5f) continue;                 // off the piste
+                if (Keep(x, z, rad)) continue;                                                     // (this one's lane or another's)
+                if (LiftLine.Taken(x, z, tight || beyond ? 0.5f : 3.5f) || Hamlets.Taken(x, z) || Slope.OnPad(x, z)) continue;
+                if (Mathf.Abs(Slope.Kicker(x, z)) > 0.01f || Cliffs.WallCut(x, z) < -0.01f || Course.CrevasseNear(x, z, 4f)) continue;
+                bool crowded = false;
+                foreach (var t in list) if (new Vector2(t.at.x - x, t.at.z - z).magnitude < 3.5f) { crowded = true; break; }
+                if (crowded) continue;
+                list.Add(new StandTree { at = new Vector3(x, Slope.DrawnHeight(x, z), z), pick = pick, yaw = Slope.Hash01(seed, i, 375) * 360f, rad = rad });
+            }
+            return list;
+        }
+
         public static int TreesNear(in Log L, float within) => TreesNear(new Vector2(L.a.x, L.a.z), new Vector2(L.b.x, L.b.z), within, false);
 
         /// <summary>...of a trunk from a to b on the map; `grows`: counting what would grow before the course's and the lifts' keeps (for the siting, which comes before them).</summary>

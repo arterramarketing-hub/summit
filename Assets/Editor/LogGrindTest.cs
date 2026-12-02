@@ -36,7 +36,7 @@ public static class LogGrindTest
     const BindingFlags NP = BindingFlags.NonPublic | BindingFlags.Instance;
     const float Dt = 1f / 120f;
     static Rider r; static RiderBody body; static SlopeStreamer terrain; static Forest props; static SummitGame game; static CourseDressing dress;
-    static int fails, rides, stuck, fromSnow, fromAir;
+    static int fails, rides, stuck, fromSnow, fromAir, planted;
     static string lastCrash;
     static readonly string trace = System.Environment.GetEnvironmentVariable("LOG_TRACE") ?? "";
 
@@ -94,8 +94,9 @@ public static class LogGrindTest
     {
         var all = Windfall.Live;
         string spread = ""; int left = 0, right = 0;
+        int stands = 0; foreach (var L in all) if (Windfall.StandOf(L).Count > 0) stands++;
         foreach (var L in all) { spread += $" {Slope.AltitudeFeet(L.a.z):0} ft {(L.side < 0f ? "left" : "right")} ({Course.At(L.a.z)}),"; if (L.side < 0f) left++; else right++; }
-        Debug.Log($"LOG-PLAN seed{seed}: {all.Length} windfall(s) ({left} left, {right} right; {Windfall.All.Length} laid on {Windfall.Sites.Length} site(s), {Windfall.All.Length - all.Length} under a lift or away from the trees and not built):{spread.TrimEnd(',')}; sited in {Windfall.SitedMs:0} ms, laid in {Windfall.LaidMs:0} ms");
+        Debug.Log($"LOG-PLAN seed{seed}: {all.Length} windfall(s) ({left} left, {right} right, {stands} with a planted stand; {Windfall.All.Length} laid on {Windfall.Sites.Length} site(s), {Windfall.All.Length - all.Length} under a lift and not built):{spread.TrimEnd(',')}; sited in {Windfall.SitedMs:0} ms, laid in {Windfall.LaidMs:0} ms");
         if (System.Environment.GetEnvironmentVariable("LOG_WHY") == "1")
         {
             foreach (var L in Windfall.All) Debug.Log($"LOG-WHY seed{seed} laid z{L.a.z:0} side {L.side:+0;-0}: {Windfall.TreesNear(L, 25f)}/{Windfall.TreesNear(L, 35f)} trees within 25/35 m, lift across {Windfall.Crossed(L)}");
@@ -130,9 +131,7 @@ public static class LogGrindTest
                 Mountain(seed); mountains++;
                 int n = Describe(seed);
                 perMountain.Add(n);
-                // (counted and told, not a failure: a windfall is only built by the forest's trees and clear of the lifts, and
-                // some mountains have no such place on open piste. The count of mountains without one is in the summary line.)
-                if (n == 0) { none++; Debug.Log($"LOG seed{seed}: no windfall on this mountain"); }
+                if (n == 0) { none++; Fail($"seed{seed}: no windfall on this mountain"); }
                 foreach (var L in Windfall.Live) { logs++; OneLog(seed, L); }
             }
             // the features there already were, from the snow; and the rides
@@ -147,6 +146,7 @@ public static class LogGrindTest
         catch (System.Exception e) { Debug.LogError("LOG exception " + e); fails++; }
         perMountain.Sort();
         Debug.Log($"LOG windfalls: {logs} on {mountains} mountains ({logs / (float)Mathf.Max(1, mountains):0.0} a mountain, fewest {(perMountain.Count > 0 ? perMountain[0] : 0)}, most {(perMountain.Count > 0 ? perMountain[perMountain.Count - 1] : 0)}), {none} mountain(s) with none");
+        Debug.Log($"LOG windfalls with a planted stand: {planted} of {logs}");
         Debug.Log($"LOG windfall run-ins: {fromSnow} taken on from the snow, {fromAir} from low over it (the last of an air off a roll above)");
         Debug.Log($"LOG done: {rides} rides, {stuck} stuck, {fails} failure(s)");
         Done();
@@ -264,9 +264,17 @@ public static class LogGrindTest
         }
         Debug.Log($"LOG {id}: {Course.At(L.a.z)}, {Mathf.Abs(L.lane):0} m from the middle (piste edge {Slope.Half(L.a.z):0}); the nearest box, rail or line's log is {(nearest > 9999f ? "over 1000" : nearest.ToString("0"))} m away");
         if (tricks > 0) Fail($"{id}: in or beside a trick section ({tricks} spot(s))");
-        int trees = Windfall.TreesNear(L, Windfall.TreeLine);
-        Debug.Log($"LOG {id}: {trees} of the forest's trees within {Windfall.TreeLine:0} m of its trunk");
-        if (trees < Windfall.TreesWanted) Fail($"{id}: only {trees} tree(s) within {Windfall.TreeLine:0} m: not by the trees");
+        int trees = Windfall.TreesNear(L, Windfall.TreeLine), stand = Windfall.StandOf(L).Count;
+        if (stand > 0) planted++;
+        Debug.Log($"LOG {id}: {trees} of the forest's trees within {Windfall.TreeLine:0} m of its trunk{(stand > 0 ? $", and a stand of {stand} planted by it" : "")}");
+        if (trees + stand < Windfall.TreesWanted) Fail($"{id}: only {trees + stand} tree(s) by it: alone on open snow");
+        // (a planted stand: off the piste, and no nearer the trunk's upper half and the first of the flight than the kept lane)
+        foreach (var t in Windfall.StandOf(L))
+        {
+            if (Mathf.Abs(Slope.Across(t.at.x, t.at.z)) < Slope.Half(t.at.z)) Fail($"{id}: a planted tree on the piste");
+            float w = (t.at.x - L.LineX(t.at.z)) * L.side;
+            if (t.at.z > (L.a.z + L.b.z) * 0.5f && t.at.z < L.b.z + 16f && w - t.rad < Windfall.KeepOutTop - 0.01f) Fail($"{id}: a planted tree's crown {w - t.rad:0.0} m from its line by the top or the launch");
+        }
         if (Windfall.Crossed(L)) Fail($"{id}: a lift's line, hill or unload over its lane, flight or landing");
         if (nearest < Windfall.TrickClear) Fail($"{id}: a box, a rail or a line's log {nearest:0} m from it");
 
