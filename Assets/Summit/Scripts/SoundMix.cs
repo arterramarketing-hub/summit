@@ -318,6 +318,9 @@ namespace Summit
             return s;
         }
 
+        /// <summary>Birdsong and crows' cries played (the test tools: none while the birds are away, Wildlife.BirdsAway).</summary>
+        public static int BirdCalls;
+
         /// <summary>Follow the bear and the birds of this world.</summary>
         public void Track(Wildlife w)
         {
@@ -329,7 +332,7 @@ namespace Summit
             bearGrowl.transform.SetParent(bearSound, false);
             bearSteps.transform.SetParent(bearSound, false);
             w.BearSpotted += () => PlayAt(bearRoar, w.BearPosition + Vector3.up, 1f, Random.Range(0.92f, 1.05f), 25f);
-            w.CrowsTookOff += p => { PlayAt(crows[Random.Range(0, crows.Length)], p, 0.8f, Random.Range(0.9f, 1.1f), 10f); PlayAt(flap, p, 0.6f, Random.Range(0.9f, 1.1f), 6f); };
+            w.CrowsTookOff += p => { BirdCalls++; PlayAt(crows[Random.Range(0, crows.Length)], p, 0.8f, Random.Range(0.9f, 1.1f), 10f); PlayAt(flap, p, 0.6f, Random.Range(0.9f, 1.1f), 6f); };
         }
 
         static void Mix(Layer l, float want, float pitch, float up, float down, float dt)
@@ -444,7 +447,7 @@ namespace Summit
                 chirpClock = Random.Range(2.5f, 7f);
                 var lp = Camera.main != null ? Camera.main.transform.position : transform.position;
                 if (wild.NearestFlock(lp, 90f, out Vector3 fp))
-                    PlayAt(chirps[Random.Range(0, chirps.Length)], fp, 0.55f, Random.Range(0.9f, 1.15f), 8f);
+                    { BirdCalls++; PlayAt(chirps[Random.Range(0, chirps.Length)], fp, 0.55f, Random.Range(0.9f, 1.15f), 8f); }
             }
         }
 
@@ -493,6 +496,36 @@ namespace Summit
         }
         public void StopCue() { if (cue != null) cue.Stop(); }
 
+        // ---- (snowball) no voice from the rider when there is no rider: a snowball has no throat. While RiderSilent says
+        // so, none of the rider's cries start (screams, grunts, yelps, groans, the "nooo", the buddy's lines); the thuds,
+        // snow, wood and the rest play as ever, and so do the cries of people it bowls over (PlayPerson: theirs, not the ball's)
+        /// <summary>True while the rider has no voice (SummitGame: riding the snowball, not on foot in the camp).</summary>
+        public System.Func<bool> RiderSilent;
+        bool personNow;
+        /// <summary>The test tools: the rider's cries started, other people's cries started, and the rider's held back by RiderSilent.</summary>
+        public static int RiderVoices, PersonVoices, VoicesHeld;
+        public static string LastRiderVoice;
+        /// <summary>Is this one a human voice (the rider's, or a person's)?</summary>
+        public static bool IsVoice(Sfx k) => k == Sfx.Scream || k == Sfx.Grunt || k == Sfx.Yelp || k == Sfx.Groan || k == Sfx.Nooo || k == Sfx.BigScream
+                                            || (k >= Sfx.BuddyWoah && k <= Sfx.BuddyDeep);
+        bool Silent(string what)
+        {
+            if (personNow || RiderSilent == null || !RiderSilent()) return false;
+            VoicesHeld++;
+            return true;
+        }
+        void VoiceStarted(string what)
+        {
+            if (personNow) PersonVoices++;
+            else { RiderVoices++; LastRiderVoice = what; }
+        }
+        /// <summary>A person on the mountain crying out (bowled over, knocked off a lift's ramp): theirs, heard on any ride.</summary>
+        public void PlayPerson(Sfx kind, float amount = 1f)
+        {
+            personNow = true;
+            try { Play(kind, amount); } finally { personNow = false; }
+        }
+
         // ---- the player's voice lines (the Pjama Buddy recording): woahs on big air, a line on a close call, a whoop
         // on a big trick, an ouch on a hard landing. Each group is a shuffle bag (never the same line twice in a row);
         // they share the rider's one voice, never talk over a scream or the "nooo", and keep a few seconds apart
@@ -533,7 +566,7 @@ namespace Summit
             if (voice.isPlaying && Time.unscaledTime < voiceLock) return;               // nor talk over a cry still going
             var c = buddy[group].Next();
             if (c == null) return;
-            voice.clip = c; voice.pitch = 1f; voice.volume = 0.95f; voice.Play();
+            voice.clip = c; voice.pitch = 1f; voice.volume = 0.95f; voice.Play(); VoiceStarted("buddy " + c.name);
             voiceLock = Time.unscaledTime + c.length;
             nextBuddy = Time.unscaledTime + c.length + BuddyGap;
         }
@@ -555,7 +588,7 @@ namespace Summit
                 screamNext = 0;
             }
             voice.clip = bigScreams[screamBag[screamNext++]];
-            voice.pitch = Random.Range(0.97f, 1.03f); voice.volume = 1f; voice.Play();
+            voice.pitch = Random.Range(0.97f, 1.03f); voice.volume = 1f; voice.Play(); VoiceStarted("scream " + voice.clip.name);
             bigStart = Time.unscaledTime;
             voiceLock = Time.unscaledTime + voice.clip.length;
             screamFading = false;
@@ -564,7 +597,7 @@ namespace Summit
         /// <summary>Start screaming now (the impact), and keep it going clip after clip until StopScreaming.</summary>
         public void StartScreaming()
         {
-            if (voice == null || bigScreams == null || bigScreams.Length == 0) return;
+            if (voice == null || bigScreams == null || bigScreams.Length == 0 || Silent("scream")) return;
             screamOn = true;
             NextScream();
         }
@@ -591,7 +624,8 @@ namespace Summit
         float noooStart, noooFor = -1f, noooDepth;
         void PlayNooo(float seconds)
         {
-            voice.clip = nooo; voice.pitch = 1f; voice.volume = 1f; voice.Play();
+            if (Silent("nooo")) return;
+            voice.clip = nooo; voice.pitch = 1f; voice.volume = 1f; voice.Play(); VoiceStarted("nooo");
             screamOn = false; screamFading = false;
             noooStart = Time.unscaledTime; noooFor = seconds; noooDepth = 0f;
             voiceLock = Time.unscaledTime + (seconds > 0f ? seconds : nooo.length);
@@ -632,6 +666,7 @@ namespace Summit
 
         public void Play(Sfx kind, float amount = 1f)
         {
+            if (IsVoice(kind) && Silent(kind.ToString())) return;
             if (music != null) music.OnSfx(kind, amount);
             AudioClip c = null; float vol = 0.7f, pitch = Random.Range(0.96f, 1.04f);
             switch (kind)
@@ -733,7 +768,7 @@ namespace Summit
                 voice.clip = set[Random.Range(0, set.Length)];
                 voice.pitch = Random.Range(0.94f, 1.06f) * (kind == Sfx.Grunt ? 1f : 1f);
                 voice.volume = kind == Sfx.Scream ? 0.85f : kind == Sfx.Yelp ? 0.8f : kind == Sfx.Groan ? 0.5f : 0.4f + 0.4f * Mathf.Clamp01(amount);
-                voice.Play();
+                voice.Play(); VoiceStarted(kind + " " + voice.clip.name);
                 voiceLock = kind == Sfx.Scream ? Time.unscaledTime + Mathf.Min(1.2f, voice.clip.length) : 0f;
                 return;
             }

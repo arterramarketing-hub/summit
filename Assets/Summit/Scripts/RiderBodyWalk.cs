@@ -71,7 +71,7 @@ namespace Summit
         /// </summary>
         public bool GearAt(Vector3? at, Quaternion rot)
         {
-            bool skis = rideGear && Ride == RideKind.Skis, sledOn = sledGear && Ride == RideKind.Toboggan;
+            bool skis = rideGear && Ride == RideKind.Skis;
             if (at == null)
             {
                 if (!gearOut) return false;
@@ -81,7 +81,7 @@ namespace Summit
                 ShowRide();
                 return false;
             }
-            if (Tube || sledOn || (rideGear && Rides.Of(Ride).Vehicle)) { ShowRide(); return false; }   // (the toboggan and the fun rides go up on foot)
+            if (RidesUpOnFoot) { ShowRide(); return false; }   // (the toboggan and the fun rides go up on foot)
             if (!gearOut)
             {
                 gearOut = true;
@@ -94,6 +94,23 @@ namespace Summit
             for (int s = 0; s < 2; s++) if (pole[s] != null) pole[s].gameObject.SetActive(skis && !HandGone(s));
             g.SetPositionAndRotation(at.Value, rot);
             return true;
+        }
+
+        /// <summary>
+        /// (camproll) No gear of the ride's goes up a lift with the hero (the tube, the toboggan, the fun rides and the
+        /// snowball: GearAt shows none on the chair; the tube counted while on foot, when it is put away): they ride up on foot and walk off it on foot, and the ride itself
+        /// (the ball, the bike...) only shows once a run starts.
+        /// </summary>
+        public bool RidesUpOnFoot => Tube || (Walking && tubeBeforeWalk) || (sledGear && Ride == RideKind.Toboggan) || (rideGear && Rides.Of(Ride).Vehicle);
+
+        /// <summary>
+        /// (camproll) The snow tube picked or put away, wherever the hero is: on foot (the camp, the closet) it waits
+        /// with the rest of the gear and comes out when they ride (SetWalking); riding, at once (SetTube).
+        /// </summary>
+        public void PickTube(bool on)
+        {
+            if (Walking) tubeBeforeWalk = on;
+            else if (Tube != on) SetTube(on);
         }
 
         /// <summary>The ride is skis (their own stance: facing forward on them), not a board.</summary>
@@ -175,6 +192,8 @@ namespace Summit
         public bool Lower(Material m) => m != null && (m == pantsMat || m == boardMat || m == boardPaint || m == tubeBand);
         public Transform SkiGear => skiRoot;
         public Transform SledGear => sledRoot;
+        /// <summary>The snow tube as drawn (the test tools: CampRollTest).</summary>
+        public Transform TubeGear => tubeRoot;
 
         /// <summary>Put an outfit on (an item for each Wardrobe category; the ride is left to SetRide).</summary>
         public void Wear(int[] o)

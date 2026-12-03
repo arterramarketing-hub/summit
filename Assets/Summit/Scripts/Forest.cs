@@ -1100,6 +1100,7 @@ namespace Summit
 
         void PlaceColliders(Vector2Int c)
         {
+            bool placed = false;
             dropList.Clear();
             foreach (var kv in live)
                 if (kv.Key.x < c.x - sideCells || kv.Key.x > c.x + sideCells || kv.Key.y < c.y - behindCells || kv.Key.y > c.y + aheadCells)
@@ -1126,7 +1127,13 @@ namespace Summit
                     if (tree) TrunkBox(g, pl);
                     else RockBox(g, pl);
                     live[key] = g;
+                    placed = true;
                 }
+            // (camproll) a pooled collider moved to its new tree is where it was, for the physics' queries, until the
+            // next simulation step syncs it (autoSyncTransforms is off): a look ahead in between (the snowball's reach
+            // for what it meets, the test's line) missed the tree, or found it at the last place it stood, depending
+            // on what that collider was used for before. Synced at once, every query sees the trees as they stand.
+            if (placed) Physics.SyncTransforms();
         }
 
         /// <summary>

@@ -218,7 +218,7 @@ namespace Summit
                 }
                 // (snowball) each feature's pieces under a holder of its own, so a snowball can knock the whole thing down (SnowballWreck)
                 var holder = new GameObject("Feature " + f.id).transform;
-                holder.SetParent(holder, false);
+                holder.SetParent(root.transform, false);   // (under the cycle, so it goes with it: parented to itself it stayed behind, a copy of every rail and box for each mountain)
                 FeatureRoots[f.id] = holder.gameObject;
                 if (f.kind == Course.Kind.Log) { Log(holder, f); building = null; yield return true; building = b; continue; }
                 bool box = f.kind == Course.Kind.Box;

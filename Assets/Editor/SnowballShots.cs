@@ -55,9 +55,13 @@ public static class SnowballShots
             TopScores.Submit(TopScores.Slot(RideKind.Snowball, false), 184250); TopScores.Submit(0, 48210);
 
             string part = System.Environment.GetEnvironmentVariable("SNOWBALL_PART") ?? "";
-            if (part == "wreck") { SnowballTest.Mountain(seed); Summit.Progress.PickRide(RideKind.Snowball); }
-            else CleanRun(seed, part == "pad");
-            if (part != "pad" && part != "clean") WreckRun(seed);
+            if (part == "close") CloseRun(seed);
+            else
+            {
+                if (part == "wreck") { SnowballTest.Mountain(seed); Summit.Progress.PickRide(RideKind.Snowball); }
+                else CleanRun(seed, part == "pad");
+                if (part != "pad" && part != "clean") WreckRun(seed);
+            }
         }
         catch (System.Exception e) { Debug.LogError("SNOWBALLSHOT exception " + e); }
         ChaseCamera.TestDt = 0f; SnowballTest.OwnCamera = false; MountainRiders.TestNoDraw = false;
@@ -97,10 +101,23 @@ public static class SnowballShots
         step++; clock += Dt;
     }
 
-    static void Shot(string name)
+    static void Shot(string name) => Shot(name, false);
+
+    /// <summary>A still. close: the camera put a few metres behind the ball and a little over it, looking at its top
+    /// (what the owner saw: anything left of the rider over the ball), and the light placed for this moment.</summary>
+    static void Shot(string name, bool close)
     {
         body.Apply(Dt);
         late.Invoke(chase, null);
+        if (close)
+        {
+            game.dayNight.ApplyNow();   // (the headlamp and the chest torch placed where the rider is now)
+            Vector3 c = r.BallCentre; float rad = r.BallRadius;
+            float th = r.TravelHeading;
+            Vector3 fwd = new Vector3(Mathf.Sin(th), 0f, Mathf.Cos(th));
+            Vector3 eye = c - fwd * (rad + 2.2f) + Vector3.up * (rad + 0.9f);
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(c + Vector3.up * (rad + 0.4f) + fwd * 1.5f - eye));
+        }
         typeof(Atmosphere).GetMethod("LateUpdate", NP).Invoke(atmo, null);
         typeof(Forest).GetMethod("Draw", NP).Invoke(SnowballTest.props, null);
         CliffSpires.DrawNow();
@@ -164,6 +181,28 @@ public static class SnowballShots
             if (t >= 6.5f && t - Dt < 6.5f) Shot("07-end-breakdown");
         }
         hud.SetAlpha(1f); meta.SetEndAlpha(1f);
+    }
+
+    /// <summary>
+    /// (snowpolish) Close behind the ball, by day and at night (SNOWBALL_PART=close, SNOWBALL_TAG names them): a few
+    /// seconds into a clean run, where the owner saw a black dot over the ball (the chest torch, left at the rider's
+    /// chest height when the rider is not drawn).
+    /// </summary>
+    static void CloseRun(int seed)
+    {
+        string tag = System.Environment.GetEnvironmentVariable("SNOWBALL_TAG") ?? "after";
+        SnowballTest.StartRun(seed, true);
+        chase.Snap(); hud.Clear(); hud.SetAlpha(1f); meta.SetEndAlpha(0f);
+        bool day = false, night = false;
+        for (float t = 0f; t < 30f && !(day && night); t += Dt)
+        {
+            r.Steer = r.Crashed ? 0f : SnowballTest.Steer(SnowballTest.Line.Clean, t, r.Body.position);
+            Step();
+            if (t < 6f || r.Crashed || r.Airborne) continue;
+            if (!day) { TimeOfDay.TestClock = 1.4f; game.dayNight.ApplyNow(); Shot($"10-{tag}-close-day", true); Shot($"10-{tag}-chase-day"); day = true; }
+            else if (t > 7f && !night) { TimeOfDay.TestClock = 3.4f; game.dayNight.ApplyNow(); Shot($"10-{tag}-close-night", true); Shot($"10-{tag}-chase-night"); night = true; }
+        }
+        TimeOfDay.TestClock = 1.4f; game.dayNight.ApplyNow();
     }
 
     /// <summary>The wrecking line: a tree going down, a person bowled over, a snow gun or a rail in pieces if one comes.</summary>

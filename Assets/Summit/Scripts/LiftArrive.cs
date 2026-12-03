@@ -48,7 +48,11 @@ namespace Summit
         float glideLen, gs, speed, stopT, heading, glideT;
         Vector3 standAt, lookAhead, camVel;
         float camFace;
-        bool skis, gear;
+        bool skis, gear, onFoot;
+        /// <summary>(camproll) The jog off the deck on foot (m/s): the rides that go up on foot (RiderBody.RidesUpOnFoot).</summary>
+        public const float FootSpeed = 4f;
+        /// <summary>(camproll) Walking off on foot, not gliding off on the gear: the ball, the bike, the tube... wait at the start pad.</summary>
+        public bool OnFoot => onFoot;
         int idStand = -1;
 
         /// <summary>Start it. False if it can't (Why says why): the caller puts the hero in the camp the usual way.</summary>
@@ -89,6 +93,11 @@ namespace Summit
                 skis = body.OnSkis;
                 rider.Body.isKinematic = true;
                 body.SetWalking(true);
+                // (camproll) the tube, the toboggan, the fun rides and the snowball have nothing on the chair: the hero
+                // rode up on foot and walks off it on foot, into the camp. (Off the chair the ride's own stance would
+                // show the ride: the snowball's rider turned into the ball for the glide, a bike or a car appeared
+                // under them.) The ride shows once a run starts (SummitGame.ToReady).
+                onFoot = body.RidesUpOnFoot;
                 body.CampPose = this;
                 Now = Phase.Ride; T = 0f; camFace = float.NaN;
                 Place(0f);
@@ -161,7 +170,7 @@ namespace Summit
                 T += dt;
                 if (TestFailAt > 0f && T > TestFailAt) throw new System.Exception("a test's failure");
                 if (tapped && T > 0.15f) { Skipped = true; Finish(); return true; }
-                if (T > MaxTime) { Why = "too long"; Finish(); return true; }
+                if (T > MaxTime + (onFoot ? 4f : 0f)) { Why = "too long"; Finish(); return true; }
                 switch (Now)
                 {
                     case Phase.Ride:
@@ -170,20 +179,26 @@ namespace Summit
                     case Phase.Stand:
                         if (T >= rideFor)
                         {
-                            // up and off: on the gear now, gliding (the ride's own stance: RiderBody, as at the gate)
-                            Now = Phase.Glide; gs = 0f; glideT = 0f; speed = LiftLine.Speed * 0.9f;
+                            // up and off: on the gear now, gliding (the ride's own stance: RiderBody, as at the gate);
+                            // or (camproll) with no gear on the chair, on foot as they rode up, jogging off
+                            Now = Phase.Glide; gs = 0f; glideT = 0f; speed = onFoot ? FootSpeed : LiftLine.Speed * 0.9f;
                             body.CampPose = null;
-                            body.SetWalking(false);
-                            body.RideAfter = PushOff;   // (skating off on a board, the back foot out; pushing on the poles on skis)
+                            if (!onFoot)
+                            {
+                                body.SetWalking(false);
+                                body.RideAfter = PushOff;   // (skating off on a board, the back foot out; pushing on the poles on skis)
+                            }
                             var d0 = glide[Mathf.Min(1, glide.Count - 1)] - glide[0];
                             heading = Mathf.Atan2(d0.x, d0.z);
+                            if (onFoot) heading = rider.Heading;   // (on foot: as they stood up, facing on along the chair's way)
                         }
                         break;
                     case Phase.Glide:
                     {
                         // gliding at the chair's pace off the deck, then a skid to a stop over the last few metres
-                        float stopLen = 4f, cruise = Mathf.Max(0.1f, glideLen - stopLen);
-                        speed = gs < cruise ? Mathf.Lerp(LiftLine.Speed * 0.9f, 6f, gs / cruise) : Mathf.Max(0.35f, 6f * Mathf.Sqrt(Mathf.Max(0f, (glideLen - gs) / stopLen)));
+                        float stopLen = onFoot ? 2.5f : 4f, cruise = Mathf.Max(0.1f, glideLen - stopLen);
+                        if (onFoot) speed = gs < cruise ? FootSpeed : Mathf.Max(0.35f, FootSpeed * Mathf.Sqrt(Mathf.Max(0f, (glideLen - gs) / stopLen)));
+                        else speed = gs < cruise ? Mathf.Lerp(LiftLine.Speed * 0.9f, 6f, gs / cruise) : Mathf.Max(0.35f, 6f * Mathf.Sqrt(Mathf.Max(0f, (glideLen - gs) / stopLen)));
                         gs += speed * dt; glideT += dt;
                         if (gs >= glideLen) { gs = glideLen; Now = Phase.Stop; stopT = 0f; }
                         break;
@@ -252,6 +267,7 @@ namespace Summit
                 return;
             }
             HeroBar = -1f;   // (off it: the chair's own, up through the station)
+            if (onFoot) { PlaceOnFoot(dt); return; }
             // gliding: on the board (or the skis) along the way, the board's nose ahead; skidding round across it to stop
             Vector3 g = Along(gs, out Vector3 dir);
             float travel = Mathf.Atan2(dir.x, dir.z);
@@ -263,6 +279,29 @@ namespace Summit
             heading = dt > 0f ? Mathf.LerpAngle(heading * Mathf.Rad2Deg, want * Mathf.Rad2Deg, 1f - Mathf.Exp(-dt * 10f)) * Mathf.Deg2Rad : want;
             rider.Body.position = g + Vector3.up * Rider.R; rider.transform.position = g + Vector3.up * Rider.R;
             rider.Heading = heading;
+        }
+
+        /// <summary>
+        /// (camproll) Off the chair on foot, as in the camp (Camp.Place): along the way at a jog, slowing to a stop,
+        /// turning to face the camp. The model faces the board's toe edge: a quarter turn from where it walks.
+        /// </summary>
+        void PlaceOnFoot(float dt)
+        {
+            Vector3 g = Along(gs, out Vector3 dir);
+            float travel = Mathf.Atan2(dir.x, dir.z);
+            float stopK = Now == Phase.Stop ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(glideLen - 2.5f, glideLen, gs));
+            float want = Mathf.LerpAngle(travel * Mathf.Rad2Deg, EndYaw, stopK) * Mathf.Deg2Rad;
+            float face = heading + Mathf.PI * 0.5f;
+            face = dt > 0f ? Mathf.LerpAngle(face * Mathf.Rad2Deg, want * Mathf.Rad2Deg, 1f - Mathf.Exp(-dt * 10f)) * Mathf.Deg2Rad : want;
+            heading = face - Mathf.PI * 0.5f;
+            rider.Body.position = g + Vector3.up * Rider.R; rider.transform.position = g + Vector3.up * Rider.R;
+            rider.Heading = heading;
+            float v = Now == Phase.Stop ? 0f : speed;
+            body.WalkPace = Mathf.Clamp01(v / Summit.Camp.MaxSpeed);
+            body.RunBlend = Mathf.Clamp01((v - Summit.Camp.MaxSpeed) / (Summit.Camp.RunSpeed - Summit.Camp.MaxSpeed));
+            body.Cadence = v / (2f * Mathf.Lerp(1.0f, 1.8f, body.RunBlend));
+            body.FeetGround = g.y; body.FeetFacing = new Vector3(Mathf.Sin(face), 0f, Mathf.Cos(face));
+            body.Upright = false; body.PhaseLock = float.NaN;
         }
 
         Vector3 Along(float s, out Vector3 dir)
@@ -297,7 +336,7 @@ namespace Summit
             float w = Now == Phase.Stand ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((T - (rideFor - StandTime)) / StandTime)) : 0f;
             Vector3 standPos = model.position; Quaternion standRot = model.rotation;
             // (on a board the body comes round side-on as it stands, as it will ride)
-            var standFace = skis ? fwd : Quaternion.AngleAxis(90f, Vector3.up) * fwd;   // (side-on to the way, as the board's rider stands)
+            var standFace = skis || onFoot ? fwd : Quaternion.AngleAxis(90f, Vector3.up) * fwd;   // (side-on to the way, as the board's rider stands)
             CampPoses.Stand(h, model, new Vector3(seatTop.x, l.top.y, seatTop.z), Vector3.Slerp(fwd, standFace, w).normalized);
             standPos = model.position; standRot = model.rotation;
             CampPoses.Seat(h, model, seatTop, fwd);

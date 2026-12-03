@@ -125,12 +125,13 @@ namespace Summit
             wild = new GameObject("Wildlife").AddComponent<Wildlife>();
             wild.rider = rider;
             wild.Build(snow.shader);
+            wild.BirdsAway = () => Wildlife.NoBirds(dayNight != null ? dayNight.Darkness : 0f, Weather.Active);   // (no birds at night, in a storm or heavy snow: any ride)
             wild.BearSpotted += () => { };   // (the bear is there to see and hear: no caption)
             SkiLift.Create(rg.transform, snow.shader);   // ski lifts beside the run (SkiLift.cs): they stream, and follow a new mountain, by themselves
             MountainRiders.Create(null, rider, snow.shader);   // other people riding the run (MountainRiders.cs): the same, by themselves (not under the rider: their solids would ride along with him)
             // (ridercrash) into another rider: they go down; the first time a run you stay up, and know it without a word
             rider.PersonWarned += (ob, at) => FreeHit();
-            if (LiftEnds.Instance != null) LiftEnds.Instance.Grunted = (at, female) => { if (state == State.Riding) audioFx.Play(female ? Sfx.Yelp : Sfx.Grunt); };
+            if (LiftEnds.Instance != null) LiftEnds.Instance.Grunted = (at, female) => { if (state == State.Riding) audioFx.PlayPerson(female ? Sfx.Yelp : Sfx.Grunt); };   // (theirs: heard on a snowball too)
             // (rides2) the car and the bear run people down: the thud of it, the spray, and on you go
             rider.RanOver += (at, into, person) =>
             {
@@ -151,7 +152,7 @@ namespace Summit
                     hud.Flash("DENTED", left == 1 ? "one more tree and you're out" : left + " more trees and you're out", 1.1f);
                 }
             };
-            if (MountainRiders.Current != null) MountainRiders.Current.Grunted = (at, female) => { if (state == State.Riding) audioFx.Play(female ? Sfx.Yelp : Sfx.Grunt); };
+            if (MountainRiders.Current != null) MountainRiders.Current.Grunted = (at, female) => { if (state == State.Riding) audioFx.PlayPerson(female ? Sfx.Yelp : Sfx.Grunt); };   // (theirs: heard on a snowball too)
             rider.GrindStart += f => { if (state == State.Riding) audioFx.Play(f.kind == Course.Kind.Rail ? Sfx.GrindRail : Sfx.GrindBox); };
             // a numbered flag wherever a fall came to rest, for the rest of the run
             flags = new GameObject("FallFlags").AddComponent<FallFlags>();
@@ -309,6 +310,7 @@ namespace Summit
             var ag = new GameObject("Audio");
             audioFx = ag.AddComponent<SoundMix>();
             audioFx.Build();
+            audioFx.RiderSilent = () => body != null && body.IsSnowball;   // (snowball: nobody there to cry out; on foot in the camp, the rider's own voice)
             audioFx.Track(wild);
             HookPoints();
 
@@ -323,7 +325,7 @@ namespace Summit
             hud.PauseSettings.Clicked = () => audioFx.Play(Sfx.Click);
             ApplyCamera();
             ApplyLook();
-            bool tube = PlayerPrefs.GetInt("summit_tube", 0) == 1;
+            bool tube = Progress.Tube;
             rider.Tube = tube; body.SetTube(tube); ShowRider();
             BuildSnowball();   // (snowball: what it wrecks, its sounds, its tally: SummitGameSnowball)
             rider.Bounced += into => { if (state != State.Riding) return; audioFx.Play(Sfx.Thump, Mathf.Clamp01(into / 12f)); };

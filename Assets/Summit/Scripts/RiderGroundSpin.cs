@@ -129,7 +129,7 @@ namespace Summit
             gsHalves = 0; gsNow = 0f; gsRestore = false;
         }
 
-        void GroundSpinClear() { gsHalves = 0; gsNow = 0f; gsRestore = false; snapAt = -99f; }
+        void GroundSpinClear() { gsHalves = 0; gsNow = 0f; gsRestore = false; snapAt = -99f; gsClock = 0f; }   // (camproll: its clock too, from the run's start)
 
         /// <summary>What a flat spin on the snow is worth: three fifths of the same spin in the air.</summary>
         public static int GroundSpinPoints(int halves) => Mathf.RoundToInt(0.6f * SpinPoints(halves) / 5f) * 5;

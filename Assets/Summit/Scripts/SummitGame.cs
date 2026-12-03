@@ -87,9 +87,10 @@ namespace Summit
             int n = Rides.Count + 1, at = rider.Tube ? Rides.Count : (int)Progress.Ride;
             at = (at + (dir < 0 ? -1 : 1) + n) % n;
             bool tube = at == Rides.Count;
-            if (!tube) Progress.PickRide((RideKind)at);
-            rider.Tube = tube; body.SetTube(tube); ShowRider();
-            PlayerPrefs.SetInt("summit_tube", tube ? 1 : 0); PlayerPrefs.Save();
+            // (camproll) through Progress, as the closet's RIDE list picks: ApplyOutfit puts it on the rider
+            if (tube) Progress.PickTube(); else Progress.PickRide((RideKind)at);
+            PlayerPrefs.Save();
+            ShowRider();
             if (state == State.Ready) { rider.SetRide(body.Ride); body.ResetVisual(); ShowReadyHint(); }   // (standing on the pad: shown at once, with that ride's best; anywhere else the next start does it)
         }
         string RideName => rider.Tube ? "SNOW TUBE" : Rides.Of(rider.Ride).Name;
@@ -316,6 +317,9 @@ namespace Summit
             // and then whatever the rider is on stays as it is. (rides2: checked against the rider's own ride, a mission
             // done mid-grind put a toboggan back on the board: Boardslide and Noseslide on a sled)
             if (Progress.Ride != ridePicked) { ridePicked = Progress.Ride; body.SetRide(Progress.Ride); rider.SetRide(body.Ride); if (hud != null) ShowRider(); }
+            // (camproll) and the snow tube, picked or put away (the RIDE button, the pause RIDE row or the closet's RIDE
+            // list): on foot in the camp it waits with the rest of the gear (RiderBody.PickTube)
+            if (Progress.Tube != rider.Tube) { rider.Tube = Progress.Tube; body.PickTube(rider.Tube); if (hud != null) ShowRider(); }
         }
         RideKind? ridePicked;
 
@@ -481,6 +485,7 @@ namespace Summit
             power.ResetRun();
             wild.ResetRun();
             smasher.Clear(); aura.Clear(); treeBreak.Clear(); SnowballRunReset();
+            lastShaken = null;   // (a new run's first knock shakes its tree, whatever the last run's last one was)
             TreeWind.Avalanche(false, 0f, 0f);
             Breakable.RestoreAll();   // every sign and flag standing again
             terrain.Prewarm();

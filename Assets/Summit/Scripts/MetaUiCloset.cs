@@ -66,7 +66,7 @@ namespace Summit
             cats.Clear();
             foreach (var c in Wardrobe.Order) cats.Add(c);   // (who you are and the set of clothes first)
             BuildCloset();
-            if (Stage != null) { Stage.Show(Progress.Ride); }
+            if (Stage != null) { Stage.Show((RideKind)Progress.Worn(Wardrobe.Cat.Ride)); }   // (the tube: past the rides, ClosetStage.TubeSlot)
             SelectCat(Wardrobe.Cat.Jacket, false);
             Clicked?.Invoke();
         }
@@ -237,7 +237,7 @@ namespace Summit
             {
                 // (a graphic is printed on the board and the skis: on the toboggan, show it on the board)
                 bool art = c == Wardrobe.Cat.Graphic;
-                Stage.ShowRide(art && (Progress.Ride == RideKind.Toboggan || Rides.Of(Progress.Ride).Vehicle) ? RideKind.Snowboard : Progress.Ride, c == Wardrobe.Cat.Board || c == Wardrobe.Cat.Ride || art);
+                Stage.ShowRide(art && (Progress.Tube || Progress.Ride == RideKind.Toboggan || Rides.Of(Progress.Ride).Vehicle) ? RideKind.Snowboard : (RideKind)Progress.Worn(Wardrobe.Cat.Ride), c == Wardrobe.Cat.Board || c == Wardrobe.Cat.Ride || art);
                 Stage.SpinRide(art);
                 Stage.Face(c == Wardrobe.Cat.Pack ? 160f : -22f);   // the pack is on their back: turn them round for it
             }
@@ -363,7 +363,8 @@ namespace Summit
             if (cat == Wardrobe.Cat.Ride)
             {
                 if (hi == Progress.Worn(cat)) return;
-                Progress.PickRide((RideKind)hi); Clicked?.Invoke();
+                if (hi >= Rides.Count) Progress.PickTube(); else Progress.PickRide((RideKind)hi);
+                Clicked?.Invoke();
                 Say(it.name + " at the gate", true);
             }
             else if (hi == Progress.Worn(cat) && !(cat == Wardrobe.Cat.Board && Progress.Worn(Wardrobe.Cat.Graphic) != 0)) return;

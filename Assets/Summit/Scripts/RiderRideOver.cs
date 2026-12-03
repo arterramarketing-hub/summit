@@ -64,6 +64,7 @@ namespace Summit
         // how far each collider stands out of the snow, worked out once for where it is (Forest moves its pooled
         // colliders from tree to tree and rock to rock: a new box, worked out again)
         static readonly Dictionary<Collider, (Bounds b, float h)> standing = new Dictionary<Collider, (Bounds, float)>();
+        static int standingSeed = int.MinValue;
 
         /// <summary>
         /// How far a collider stands out of the snow at its highest, square to the snow (straight up, on a steep slope,
@@ -74,7 +75,7 @@ namespace Summit
         {
             var b = c.bounds;
             if (standing.TryGetValue(c, out var known) && known.b == b) return known.h;
-            if (standing.Count > 4096) standing.Clear();
+            if (standing.Count > 4096 || standingSeed != Slope.Seed) { standing.Clear(); standingSeed = Slope.Seed; }   // (camproll: another mountain's snow is another answer)
             float lowSnow = float.PositiveInfinity, highSnow = float.NegativeInfinity;
             for (int i = 0; i < 5; i++)
             {
@@ -221,6 +222,10 @@ namespace Summit
         {
             if (ownCol != null) for (int i = 0; i < over.Count; i++) if (over[i] != null) Physics.IgnoreCollision(ownCol, over[i], false);
             over.Clear(); overNow.Clear(); touched.Clear(); overLift = 0f; overLiftVel = 0f; overRiding = false;
+            // (camproll) the clock the meetings are timed by starts again with the run: carried on from run to run it
+            // grew without end, and the same meeting's sums came out a hair differently (a float's precision) after
+            // every run before it, so the same line on the same mountain did not come out the same twice
+            contactClock = 0f; lastPersonId = -1; lastPersonAt = -99f; lastV = Vector3.zero;
         }
 
         // the tall things the board is in touch with, and when it last was (a touch is one meeting: its first step

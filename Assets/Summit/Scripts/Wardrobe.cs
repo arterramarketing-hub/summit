@@ -238,8 +238,9 @@ namespace Summit
         static Item[] RideItems()
         {
             if (rides != null) return rides;
-            rides = new Item[Rides.Count];
-            for (int k = 0; k < rides.Length; k++) rides[k] = I(Rides.Of((RideKind)k).Name, 0, Color.white);   // all free, all there from the start
+            rides = new Item[Rides.Count + 1];
+            for (int k = 0; k < Rides.Count; k++) rides[k] = I(Rides.Of((RideKind)k).Name, 0, Color.white);   // all free, all there from the start
+            rides[Rides.Count] = I(TopScores.Name(Rides.Count), 0, Color.white);   // (camproll) and the snow tube, last, as the RIDE button steps round them
             return rides;
         }
 

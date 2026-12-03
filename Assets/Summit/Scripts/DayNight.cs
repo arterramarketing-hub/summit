@@ -481,7 +481,8 @@ namespace Summit
             if (headlamp == null || rider == null) return;
             bool on = k > 0.01f && (camp == null || !camp.Active) && !HeadlampOff && FlashlightOn;
             headlamp.enabled = on;
-            bool beamOn = on && !rider.Crashed;   // (the lamp tumbles with the body after a fall: no beam then)
+            bool ball = body != null && body.IsSnowball;   // (snowball: no jacket to strap it to, nobody holding it)
+            bool beamOn = on && !rider.Crashed && !ball;   // (the lamp tumbles with the body after a fall: no beam then; a ball has no lamp to see)
             if (beam != null) beam.gameObject.SetActive(beamOn);
             // the signs shine this lamp's light back (Resources/SignLit.shader): where it is, where it points, how strong
             Shader.SetGlobalVector("_LampPos", new Vector4(0f, 0f, 0f, on ? 1f : 0f));
@@ -492,14 +493,15 @@ namespace Summit
             // swings with the carves out ahead on the snow
             float th = rider.TravelHeading;
             Vector3 fwd = new Vector3(Mathf.Sin(th), 0f, Mathf.Cos(th));
-            Vector3 torchAt = torch != null ? torch.position : rider.transform.position + Vector3.up * 1.25f + fwd * 0.2f;
+            Vector3 torchAt = ball ? rider.BallCentre + Vector3.up * (rider.BallRadius + 0.15f)   // (snowball: the light alone, from just over the ball, so the snow ahead is still lit at night)
+                            : torch != null ? torch.position : rider.transform.position + Vector3.up * 1.25f + fwd * 0.2f;
             // aimed at the snow a few metres ahead (the slope falls away at ~36 degrees, so a fixed tilt would
             // light the hill far below): a pool of light right in front of the rider
             Vector3 spot = rider.transform.position + fwd * 7f;
             spot.y = Slope.DrawnHeight(spot.x, spot.z);
             Vector3 aim = spot - torchAt;
             if (aim.sqrMagnitude < 0.01f || rider.Airborne) aim = fwd - Vector3.up * 0.9f;
-            if (rider.Crashed && torch != null) aim = torch.forward;   // strapped to the tumbling body: it points where the chest does
+            if (rider.Crashed && torch != null && !ball) aim = torch.forward;   // strapped to the tumbling body: it points where the chest does
             Quaternion aimRot = Quaternion.LookRotation(aim.normalized);
             // the light itself sits a little out along the beam, past the rider's own arms and board: from right at
             // the jacket it would blaze the hands and helmet white (light falls off with the square of distance)
@@ -603,7 +605,8 @@ namespace Summit
         {
             if (torch == null) return;
             var chest = body != null ? body.ChestBone : null;
-            bool show = chest != null && body.gameObject.activeInHierarchy;
+            // (not on a snowball: the rider is not drawn, and the torch left at chest height floated over the ball as a black dot)
+            bool show = chest != null && body.gameObject.activeInHierarchy && !body.IsSnowball;
             if (torch.gameObject.activeSelf != show) torch.gameObject.SetActive(show);
             if (!show) return;
             if (rider != null && rider.Crashed)

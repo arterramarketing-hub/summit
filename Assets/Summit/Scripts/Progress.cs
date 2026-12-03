@@ -81,6 +81,7 @@ namespace Summit
             lifetime = PlayerPrefs.GetInt("summit_points_life", 0);
             for (int i = 0; i < levels.Length; i++) levels[i] = PlayerPrefs.GetInt("summit_up_" + (Up)i, 0);
             ride = Mathf.Clamp(PlayerPrefs.GetInt("summit_ride", 0), 0, Rides.Count - 1);
+            if (Tube) ride = (int)RideKind.Snowboard;   // (camproll: the tube goes over the board; see PickTube)
             for (int c = 0; c < Wardrobe.Count; c++)
             {
                 var cat = (Wardrobe.Cat)c;
@@ -163,7 +164,7 @@ namespace Summit
         public static bool PickJacket(int i) => Wear(Wardrobe.Cat.Jacket, i);
 
         /// <summary>The item worn in a closet category (the ride: what you ride).</summary>
-        public static int Worn(Wardrobe.Cat c) { Load(); return c == Wardrobe.Cat.Ride ? ride : worn[(int)c]; }
+        public static int Worn(Wardrobe.Cat c) { Load(); return c == Wardrobe.Cat.Ride ? (Tube ? Rides.Count : ride) : worn[(int)c]; }   // (the RIDE list's last row is the snow tube)
         /// <summary>Who is riding and in which clothes, as the one number the rider's model is built from (Wardrobe.Look).</summary>
         public static int RiderLook => Wardrobe.Look(Wardrobe.Worn());
 
@@ -230,6 +231,22 @@ namespace Summit
         {
             Load();
             ride = Mathf.Clamp((int)k, 0, Rides.Count - 1);
+            // (camproll) a ride picked is the ride ridden: not the snow tube any more. (It stayed on: the toboggan picked
+            // in the closet with the tube on was ridden as the tube, and no toboggan showed before the run)
+            PlayerPrefs.SetInt(TubeKey, 0);
+            Save(); Changed?.Invoke();
+        }
+
+        /// <summary>(camproll) The snow tube: a way of riding over the ride picked (Rider.Tube), the RIDE list's last row.</summary>
+        public const string TubeKey = "summit_tube";
+        public static bool Tube => PlayerPrefs.GetInt(TubeKey, 0) == 1;
+        /// <summary>The tube picked. The ride under it is the snowboard's: stepped to from the snowball (the RIDE button's
+        /// last ride), the tube was put on over the ball, which drew the ball and rolled as one, and no tube showed.</summary>
+        public static void PickTube()
+        {
+            Load();
+            ride = (int)RideKind.Snowboard;
+            PlayerPrefs.SetInt(TubeKey, 1);
             Save(); Changed?.Invoke();
         }
 
@@ -281,7 +298,7 @@ namespace Summit
             Load();
             points = lifetime = 0;
             for (int i = 0; i < levels.Length; i++) levels[i] = 0;
-            ride = 0;
+            ride = 0; PlayerPrefs.SetInt(TubeKey, 0);
             for (int c = 0; c < Wardrobe.Count; c++) { worn[c] = 0; owned[c] = 1; }
             System.Array.Clear(kept, 0, kept.Length);
             System.Array.Clear(graphicBy, 0, graphicBy.Length);

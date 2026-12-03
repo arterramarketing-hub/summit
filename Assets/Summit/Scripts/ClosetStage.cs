@@ -29,7 +29,9 @@ namespace Summit
         RiderBody body;
         Camera cam;
         Transform stage, spin, holder, copy;
-        readonly Transform[] gear = new Transform[8];   // copies of the board, the skis, the toboggan, the kayak, the car, the bear, the bike, and a snowball (as RideKind)
+        readonly Transform[] gear = new Transform[9];   // copies of the board, the skis, the toboggan, the kayak, the car, the bear, the bike, and a snowball (as RideKind), and the snow tube (TubeSlot)
+        /// <summary>(camproll) The snow tube's place in the RIDE list and here: after every RideKind (Progress.Worn's).</summary>
+        public static RideKind TubeSlot => (RideKind)Rides.Count;
         RideKind showRide;
         HeroRig rig;
         int idStand = -1;
@@ -308,6 +310,31 @@ namespace Summit
                 g.SetParent(pv, true);
                 SetLayer(pv);
                 gear[(int)RideKind.Snowball] = pv;
+            }
+
+            // (camproll) the snow tube: the rider's own (its cover, handles and band as made: RiderBodyTubeLook), stood on its
+            // edge on the floor beside the hero, leaning back, its top to the camera. It had no place here
+            // (the tube is a way of riding, not a RideKind): nothing of it showed before a run but on the pad
+            var tubeSrc = body.TubeGear;
+            if (tubeSrc != null && (int)TubeSlot < gear.Length)
+            {
+                var g = Instantiate(tubeSrc.gameObject).transform;
+                g.name = "ClosetTube";
+                g.gameObject.SetActive(true);
+                Strip(g.gameObject);
+                g.localScale = tubeSrc.lossyScale;
+                g.rotation = Quaternion.Euler(-58f, 15f, 0f);   // (up on its edge, leaning back: its top to the camera)
+                var b = Bounds(g);
+                Vector3 spot = At + new Vector3(0.45f, 0f, -0.55f);
+                g.position += new Vector3(spot.x - b.center.x, At.y - b.min.y, spot.z - b.center.z);
+                g.SetParent(stage, true);
+                b = Bounds(g);
+                var pv = new GameObject("TurnTube").transform;
+                pv.SetPositionAndRotation(new Vector3(b.center.x, At.y, b.center.z), Quaternion.identity);
+                pv.SetParent(stage, true);
+                g.SetParent(pv, true);
+                SetLayer(pv);
+                gear[(int)TubeSlot] = pv;
             }
         }
 
