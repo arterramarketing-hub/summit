@@ -8,7 +8,7 @@ namespace Summit
     /// Picked in the closet's RIDE list or the pause menu's RIDE row (Progress.Ride); the rider's own copy is Rider.Ride.
     /// (Saved by number: new ones go on the end.)
     /// </summary>
-    public enum RideKind { Snowboard, Skis, Toboggan, Kayak, Car, Bear, Bike }
+    public enum RideKind { Snowboard, Skis, Toboggan, Kayak, Car, Bear, Bike, Snowball }
 
     /// <summary>
     /// How one ride feels: a handful of multipliers on the rider's carving model (RiderMove.cs), so every ride goes
@@ -205,6 +205,18 @@ namespace Summit
                 Grabs = BikeTricks.Names, GrabCountsAs = BikeTricks.CountsAs, GrabBonus = BikeTricks.Bonus, GrabTier = BikeTricks.Tier, GrabEachTap = true,
                 BoxTrick = "Manual", RailTrick = "Rail Bonk", Spin = 0.75f, Flip = 0.7f, Tweak = "Big", SwitchStep = 2, Presses = false,
                 GroundSpin = null,   // (no flat spin on the snow on two wheels: its braking skid is its own: groundspin)
+            },
+            // The snowball (snowball): no rider and no board, a ball of snow that rolls. It grows as it rolls over snow and
+            // loses snow to whatever it knocks down (Snowball.cs, RiderSnowball.cs); these numbers are only where it starts:
+            // each step they are set again from its size (Rider.BallFeel), light and quick small, heavy and wide big.
+            new RideFeel
+            {
+                Name = "SNOWBALL", Vehicle = true,
+                TurnResponse = 1.3f, TurnRate = 1.05f, Grip = 0.85f, TopSpeed = 0.92f, Pop = 1f, AirControl = 0.8f,
+                JumpAssist = 0f,   // (lipalign: none. A ball grows on the snow and not in the air: whether to take a jump is the line being chosen)
+                Rails = false,
+                Grabs = new[] { "Roll" }, GrabBonus = new[] { 0 }, GrabCountsAs = new[] { "" },
+                BoxTrick = "Box Smash", RailTrick = "Rail Smash", Spin = 1f, Flip = 1f, Tweak = "Big", SwitchStep = 2, Presses = false, GroundSpin = null,
             },
         };
 

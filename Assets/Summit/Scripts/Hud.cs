@@ -13,7 +13,8 @@ namespace Summit
         RectTransform playBtn, restartBtn, modeBtn, riderBtn;
         Text riderLabel;
         /// <summary>The start pad's RIDER label: what is being ridden, by name ("SNOWBOARD", "SKIS", "TOBOGGAN", "SNOW TUBE").</summary>
-        public void SetRider(string ride) { riderLabel.text = "RIDE   " + ride; }
+        /// <summary>The start pad's RIDE button: what is ridden, and that ride's own best score beside it (none yet: only the name).</summary>
+        public void SetRider(string ride, int best = 0) { riderLabel.text = "RIDE   " + ride + (best > 0 ? "   ·   " + best.ToString("N0") : ""); }
         public bool OnRider(Vector2 p) => Inside(riderBtn, p);
         Text modeLabel;
         Text playLabel;
@@ -419,6 +420,15 @@ namespace Summit
 
         // ---------------------------------------------------------------- API
 
+        /// <summary>(snowball) The ball's size, to a tenth of a metre, on the altitude's line (0: no ball, nothing shown). Before SetAltitude.</summary>
+        public void SetBall(float diameter)
+        {
+            int b = diameter > 0f ? Mathf.RoundToInt(diameter * 10f) : -1;
+            if (b == lastBall) return;
+            lastBall = b; ballSuffix = b > 0 ? (b / 10f).ToString("0.0") + " m ball   ·   " : ""; lastAlt = -2;
+        }
+        int lastBall = -1; string ballSuffix = "";
+
         public void SetRun(float kmh, int points, float mult, float gap, float gapMax, bool showRun)
         {
             // only touch the Text objects when the number changes: rebuilding them every frame causes hitches
@@ -514,7 +524,7 @@ namespace Summit
             int a = show ? Mathf.RoundToInt(feet / 10f) * 10 : -1;
             if (a == lastAlt) return;
             lastAlt = a;
-            altitude.text = show ? a.ToString("N0") + " ft" : "";
+            altitude.text = show ? ballSuffix + a.ToString("N0") + " ft" : "";
         }
 
         public static string FormatTime(float seconds)
@@ -542,6 +552,7 @@ namespace Summit
             big.text = line;
             small.text = sub;
             hint.text = bottom;
+            hint.color = Brand.Snow;
             // (the hint is the one long line here: fitted to the screen, where it used to run off both sides)
             // (a portrait phone is narrower than the 1080 the layout is drawn on: about 980 across)
             float room = safe.rect.width > 200f ? safe.rect.width - 70f - 48f : 860f;
@@ -553,6 +564,9 @@ namespace Summit
             big.color = Color.white;
             small.color = Color.white;
         }
+
+        /// <summary>The end screen's best line when the run beat its ride's best: in gold (until the next Show).</summary>
+        public void NewBest() { hint.color = new Color(1f, 0.82f, 0.25f); small.color = new Color(1f, 0.82f, 0.25f); }
 
         Image hintPlate, smallPlate;
         /// <summary>A dark plate just bigger than a line of type (none under no type).</summary>

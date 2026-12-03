@@ -1012,8 +1012,12 @@ namespace Summit
             return (int)(r.carve > 0.35f ? Pose.BoardToe : r.carve < -0.35f ? Pose.BoardHeel : Pose.BoardRide);
         }
 
+        /// <summary>The shot tools: step the people without drawing them (in batch mode what is drawn waits for the next render, and piles up).</summary>
+        public static bool TestNoDraw;
+
         void Draw()
         {
+            if (TestNoDraw) return;
             // the nearest drawn, as people
             byDistance.Clear();
             foreach (var r in riders) if (r.drawn && r.d < SimpleRange && r.down == null) byDistance.Add(r);

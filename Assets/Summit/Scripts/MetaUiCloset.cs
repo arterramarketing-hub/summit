@@ -310,7 +310,7 @@ namespace Summit
                 sh = r.stat.GetComponent<Shadow>(); if (sh != null) sh.enabled = !sel;
                 bool price = !owns;
                 r.coin.gameObject.SetActive(price);
-                if (cat == Wardrobe.Cat.Ride) r.stat.text = isWorn ? "RIDING" : "FREE";
+                if (cat == Wardrobe.Cat.Ride) { int top = TopScores.Best(r.item); r.stat.text = top > 0 ? top.ToString("N0") : isWorn ? "RIDING" : "FREE"; }   // (snowball: each ride's own best score beside it)
                 else if (cat == Wardrobe.Cat.Rider) r.stat.text = isWorn ? "YOU" : "FREE";
                 else if (cat == Wardrobe.Cat.Outfit) r.stat.text = isWorn ? "WORN" : "FREE";
                 else r.stat.text = isWorn ? "WORN" : owns ? "OWNED" : it.cost.ToString("N0");

@@ -29,7 +29,7 @@ namespace Summit
         RiderBody body;
         Camera cam;
         Transform stage, spin, holder, copy;
-        readonly Transform[] gear = new Transform[7];   // copies of the board, the skis, the toboggan, the kayak, the car, the bear, the bike (as RideKind)
+        readonly Transform[] gear = new Transform[8];   // copies of the board, the skis, the toboggan, the kayak, the car, the bear, the bike, and a snowball (as RideKind)
         RideKind showRide;
         HeroRig rig;
         int idStand = -1;
@@ -289,6 +289,25 @@ namespace Summit
                 g.SetParent(pv, true);
                 SetLayer(pv);
                 gear[3 + k] = pv;
+            }
+
+            // (snowball) the snowball: a ball of snow on the floor at the hero's feet
+            {
+                const float d = 0.5f;   // (as it starts a run: knee-high)
+                var g = new GameObject("ClosetSnowball").transform;
+                g.gameObject.AddComponent<MeshFilter>().sharedMesh = SnowballWreck.BallMesh(28, 18, 0.07f, 3);
+                var mr = g.gameObject.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = body.BallMaterial();
+                g.localScale = Vector3.one * d;
+                Vector3 spot = At + new Vector3(-0.1f, 0f, 0.4f);   // (at the hero's feet, on the side away from the list)
+                g.position = spot + Vector3.up * d * 0.47f;
+                g.SetParent(stage, true);
+                var pv = new GameObject("TurnSnowball").transform;
+                pv.SetPositionAndRotation(spot, Quaternion.identity);
+                pv.SetParent(stage, true);
+                g.SetParent(pv, true);
+                SetLayer(pv);
+                gear[(int)RideKind.Snowball] = pv;
             }
         }
 

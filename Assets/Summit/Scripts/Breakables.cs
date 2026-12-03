@@ -49,6 +49,23 @@ namespace Summit
             Breakable.Landed = (at, v) => fx?.Puff(at, Mathf.Clamp(v, 2f, 9f));
         }
 
+        /// <summary>
+        /// (snowball) A snowball through a sign, a fence, a banner or a pole: it breaks as it does for anyone, nothing
+        /// hurts and nothing is billed; what it pays and costs the ball is the ball's own rule (Rider.BallBreaks).
+        /// </summary>
+        void BallThrough(Breakable b, Vector3 at, Vector3 v)
+        {
+            Vector3 mid = b.Break(at, v);
+            Vector3 flat = new Vector3(v.x, 0f, v.z);
+            Vector3 dir = flat.sqrMagnitude > 0.01f ? flat.normalized : b.transform.forward;
+            if (b.kind == Breakable.Kind.Sign) { fx?.Impact(mid, 8f, flat * 0.2f); smasher?.Splinters(mid, dir, 70, flat.magnitude); }
+            else if (b.kind == Breakable.Kind.Fence) { fx?.Puff(mid, 4f + flat.magnitude * 0.15f); smasher?.Splinters(mid, dir, 35, flat.magnitude); }
+            else fx?.Puff(mid, 3f + flat.magnitude * 0.12f);
+            rider.Breakthrough(b.kind == Breakable.Kind.Sign ? 0.96f : 0.985f, 0f, 0f, float.MaxValue, "");
+            rider.BallBreaks(b.kind, mid);
+            Broke?.Invoke(b, false, false, false);
+        }
+
         void OnDestroy()
         {
             if (Breakable.Touched == (System.Action<Breakable, Collider>)OnTouched) Breakable.Touched = null;
@@ -81,6 +98,7 @@ namespace Summit
             }
             else return;
 
+            if (!body && rider.Snowball) { BallThrough(b, at, v); return; }   // (snowball: any ball takes it down, for points and a little of itself)
             bool invincible = !body && rider.InvincibleTime > 0f;
             bool crashed = false;
             // (what was struck, before it breaks and its pieces move)

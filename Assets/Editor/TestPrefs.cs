@@ -42,6 +42,7 @@ public static class TestPrefs
         foreach (var k in Tuning.Keys()) keys[k] = Kind.Float;   // (steerB: the pause menu's TUNE sliders)
         keys[Tuning.VersionKey] = Kind.Int;   // (steerfeel: which set of knobs the saved numbers belong to)
         keys["summit_missions"] = Kind.String;
+        foreach (var k in TopScores.Keys()) keys[k] = Kind.Int;   // (snowball: each ride's own best score)
     }
 
     /// <summary>Remember the player's settings, then run as a fresh player (plus any SUMMIT_PREFS overrides).</summary>

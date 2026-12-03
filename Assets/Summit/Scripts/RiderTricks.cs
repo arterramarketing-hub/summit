@@ -264,6 +264,7 @@ namespace Summit
         void PlanTrick(Vector3 p, Vector3 v)
         {
             ClearTrick();
+            if (Snowball) return;   // (a ball has no tricks: its airs pay by its size, LandTrick)
             float T = 0f; const float h = 1f / 30f;
             Vector3 q = p, u = v;
             for (int i = 0; i < 180; i++)
@@ -559,6 +560,7 @@ namespace Summit
             if (!onto && Peak > 0.8f && AirTime > 0.45f)
             {
                 int airPts = AirPoints(AirTime, Peak, out string air);
+                if (Snowball) airPts = Mathf.RoundToInt(airPts * Snowballs.SizeFactor(BallDiameter) / 5f) * 5;   // (snowball: a big ball's air pays more)
                 if (name == null || air != "Air") Emit(air, airPts, LinkKind.Air);   // (a small air with a trick in it is the trick)
             }
             if (name != null) Emit(sketchy ? "Sketchy " + name : name, pts, LinkKind.Trick, sketchy);

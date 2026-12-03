@@ -90,6 +90,10 @@ namespace Summit
         public static float ClearSlow = 2.0f, ClearFast = 3.2f;
         public static float HeldUpAim = 0.25f, HeldUpAimMax = 1.8f;   // share of that hold-up the aim rises with, and its most (m)
 
+        /// <summary>(snowball) Per metre of the ball's radius: how much further back the chase view sits (a share of its distance),
+        /// how much higher (a share of its height), and how far up the ball it looks (m).</summary>
+        public static float BallPull = 0.22f, BallLift = 0.4f, BallLookUp = 0.8f;
+        float ballSeen;
         Camera cam;
         float speedCam = 5f, yaw, height, fov = 62f, focusVy, camDist = 6f, lookDrop, roll;
         float yawVel, heightVel, distVel, dropVel;   // (the springs' own speeds)
@@ -210,7 +214,10 @@ namespace Summit
             if (cam == null) cam = GetComponent<Camera>();
             float dt = TestDt > 0f ? TestDt : Time.deltaTime;
             float s01 = Mathf.Clamp01(rider.Speed / 40f);
-            Vector3 raw = rider.transform.position + Vector3.up * 1.1f;
+            // (snowball) a ball that has grown is looked at from further back and higher, by its size (eased: it grows
+            // slowly and shrinks at a hit), so the ball and what is ahead of it both stay in the frame
+            ballSeen = first ? rider.BallRadius : Mathf.Lerp(ballSeen, rider.BallRadius, 1f - Mathf.Exp(-dt * 2.5f));
+            Vector3 raw = rider.transform.position + Vector3.up * (1.1f + BallLookUp * ballSeen);
             // follow sideways and forwards exactly, but spring the height: the snow is made of flat
             // facets, and following every kink is what made the whole view shudder
             if (first) { focus = raw; focusVy = 0f; }
@@ -237,7 +244,7 @@ namespace Summit
             // (and in tight trees a frond brushing the lens is not drawn: the near plane pushed out a little)
             if (nearBase < 0f) nearBase = cam.nearClipPlane;
             if (!povOn && povBlend <= 0f) cam.nearClipPlane = Mathf.Lerp(nearBase, Mathf.Max(nearBase, TightNearClip), TightOn ? tk : 0f);
-            float speedDist = Mathf.Lerp(4.4f, 10.5f, Mathf.SmoothStep(0f, 1f, s01)) * distScale;
+            float speedDist = Mathf.Lerp(4.4f, 10.5f, Mathf.SmoothStep(0f, 1f, s01)) * distScale * (1f + BallPull * ballSeen);
             speedCam = first ? speedDist : Mathf.Lerp(speedCam, speedDist, 1f - Mathf.Exp(-dt * 1.8f));
             // (in tight trees, in closer: on top of the speed's own distance, eased by Tight itself)
             float dist = Mathf.Min(speedCam, Mathf.Max(TightNear, speedCam * Mathf.Lerp(1f, TightDist, tk)));
@@ -265,9 +272,10 @@ namespace Summit
                 else crownDist = Mathf.SmoothDamp(crownDist, clearTo, ref crownVel, clearTo < crownDist ? CrownIn : CrownOut, Mathf.Infinity, Mathf.Max(dt, 1e-4f));
                 dist = Mathf.Min(dist, crownDist);
             }
+            if (ballSeen > 0.3f) dist = Mathf.Max(dist, 2.4f + 2.6f * ballSeen);   // (never in on top of a big ball, in the tightest trees)
             Vector3 pos = focus - f * dist;
             float hs = Mathf.SmoothStep(0f, 1f, s01);
-            float lift = Mathf.Lerp(LiftSlow, LiftFast, hs) * heightScale * Mathf.Lerp(1f, distScale, 0.7f) * Mathf.Lerp(1f, TightLift, tk);
+            float lift = Mathf.Lerp(LiftSlow, LiftFast, hs) * heightScale * Mathf.Lerp(1f, distScale, 0.7f) * Mathf.Lerp(1f, TightLift, tk) * (1f + BallLift * ballSeen);
             float wantH = focus.y + lift;
             // On a steep pitch at speed the camera is far enough back up the hill that the snow under it is higher than
             // the rider-relative height above. It used to sit on a fixed floor there (1.3 m, or the 2.4 m debris floor),
@@ -363,7 +371,7 @@ namespace Summit
         void StepPov(float dt, float s01, ref Vector3 pos, ref Quaternion rot, ref float view)
         {
             bool flipping = PovFlipsInChase && rider.Airborne && rider.TrickName != null && Mathf.Abs(rider.TrickFlip) > 0.01f;
-            bool want = pov && rider.Running && !rider.Crashed && !flipping && peek <= 0.001f && hold <= 0.001f;
+            bool want = pov && rider.Running && !rider.Crashed && !flipping && peek <= 0.001f && hold <= 0.001f && !rider.Snowball;   // (a snowball has no head to look out of: the chase view)
             // the hand-over runs on the real clock: it still glides through a crash's slow motion, and a change made
             // in the pause menu shows behind it
             float rdt = TestDt > 0f ? TestDt : Mathf.Min(Time.unscaledDeltaTime, 0.05f);

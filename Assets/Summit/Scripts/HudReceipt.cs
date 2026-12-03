@@ -194,7 +194,7 @@ namespace Summit
             if (rmode != RMode.Live)
             {
                 // a fresh slip, top right
-                ClearReceiptRows();
+                ClearReceiptRows(); rUnit = "$";
                 rEdgeTop.color = new Color(Paper.r, Paper.g, Paper.b, 0f);
                 rmode = RMode.Live; rT = 0f; rMoveT = -1f;
                 rMaxRows = 9;
@@ -229,7 +229,7 @@ namespace Summit
             ClearReceiptRows();
             rRowsH = keepH;
             rmode = RMode.End; rT = 0f;
-            rHeader.text = "MT. VERTIGO  MEDICAL  ·  ITEMIZED";
+            rHeader.text = "MT. VERTIGO  MEDICAL  ·  ITEMIZED"; rUnit = "$";
             foreach (var it in items)
                 rQueue.Enqueue(new Pending { name = it.Name(gore) + (it.count > 1 ? "  x" + it.count : ""), cost = it.cost, grade = it.grade, service = it.service, count = it.count });
             // room: from near the top of the screen down to just above the title
@@ -246,11 +246,39 @@ namespace Summit
             rPrintClock = carried ? 0.35f : 0.2f; rHold = 0f; rScrollDir = 0;
         }
 
+        /// <summary>
+        /// (snowball) The end screen's slip as a run's score, row by row (what the points were for), in place of the
+        /// medical bill: the same paper, the same count-up, points and no dollar signs. `good` rows are the ones to be
+        /// proud of (drawn in the slip's service colour). Nothing is shown for a run that made nothing.
+        /// </summary>
+        public void ScoreEnd(string header, List<(string name, int points, bool good)> rows, int total)
+        {
+            billOn = false;
+            ClearReceiptRows();
+            if (rows == null || rows.Count == 0 || total <= 0) { rmode = RMode.Off; rGroup.alpha = 0f; rUnit = "$"; return; }
+            rUnit = "";
+            rRowsH = 0f;
+            rmode = RMode.End; rT = 0f;
+            rHeader.text = header;
+            foreach (var r in rows) rQueue.Enqueue(new Pending { name = r.name, cost = r.points, grade = 0, service = r.good, count = 1 });
+            float h = pts.rect.height > 1f ? pts.rect.height : 1920f, w = pts.rect.width > 1f ? pts.rect.width : 1080f;
+            float topY = -70f, bottomY = -(h * 0.5f - 350f);
+            rMaxRows = Mathf.Clamp(Mathf.FloorToInt((topY - bottomY - RHead - RTotal - REdge) / RRow), 3, 12);
+            int vis = Mathf.Min(rows.Count, rMaxRows);
+            float full = RHead + vis * RRow + RTotal + REdge;
+            rPos = new Vector2(-(w - RW) * 0.5f, Mathf.Min(topY, bottomY + full));
+            rMoveT = -1f; rcpt.anchoredPosition = rPos; rGroup.alpha = 0f;
+            rcpt.localScale = Vector3.one; rcpt.localRotation = Quaternion.identity;
+            rPrintClock = 0.2f; rHold = 0f; rScrollDir = 0;
+        }
+        /// <summary>What the slip's amounts are in: dollars (the bill), or nothing (a score's points).</summary>
+        string rUnit = "$";
+
         void PrintRow(Pending p, bool quiet = false)
         {
             var row = TakeRow();
             row.grade = p.grade; row.service = p.service; row.age = quiet ? 9f : 0f;
-            SetRow(row, p.name, "$" + p.cost.ToString("N0"), GradeCol(p.grade, p.service), RW - RPadX * 2f, !quiet);
+            SetRow(row, p.name, rUnit + p.cost.ToString("N0"), GradeCol(p.grade, p.service), RW - RPadX * 2f, !quiet);
             row.rt.anchoredPosition = new Vector2(-RPadX, -(rLines.Count * RRow + RRow * 0.5f));
             rLines.Add(row);
             rTotalTarget += p.cost;
@@ -370,7 +398,7 @@ namespace Summit
             rTotalShown = Approach(rTotalShown, rTotalTarget, dt, 900f);
             if (rTotalShown != before && tickClock <= 0f) { tickClock = 0.06f; BillTick?.Invoke(); }
             int shown = Mathf.RoundToInt(rTotalShown);
-            if (shown != rTotalShownInt && (texts || Mathf.Abs(rTotalShown - rTotalTarget) < 0.5f)) { rTotalShownInt = shown; rTotal.text = "$" + shown.ToString("N0"); rTotalWide = Wide(rTotal); }
+            if (shown != rTotalShownInt && (texts || Mathf.Abs(rTotalShown - rTotalTarget) < 0.5f)) { rTotalShownInt = shown; rTotal.text = rUnit + shown.ToString("N0"); rTotalWide = Wide(rTotal); }
             int bt = TierOf(rTotalTarget, BillAt);
             Color tc = BillColor[bt];
             rTotal.color = Color.Lerp(tc, Color.white, Mathf.Clamp01(rTotalPunch * 0.9f));

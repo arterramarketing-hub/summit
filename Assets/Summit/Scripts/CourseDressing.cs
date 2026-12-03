@@ -18,6 +18,8 @@ namespace Summit
         Material metal, boxSide, railMat, post, ice, lipBand, lipDark, lipMid, hairDark, poleOrange, poleBlack, signPark, signDanger, signBack, snow, signRidge, signGorge, signLedge,
             bark, barkEnd, dye, poleBlue, signFreeride, signJumpLine, windBark, windWood;
         readonly Dictionary<int, GameObject> built = new Dictionary<int, GameObject>();
+        /// <summary>(snowball) Each park feature's own pieces, by its id (a box, a rail, a line's log): what SnowballWreck hides when a snowball knocks one down.</summary>
+        public static readonly Dictionary<int, GameObject> FeatureRoots = new Dictionary<int, GameObject>();
         readonly List<int> drop = new List<int>();
         /// <summary>The main thread's time each frame for building the cycle ahead (ms).</summary>
         public float frameBudgetMs = 1f;
@@ -214,7 +216,11 @@ namespace Summit
                         foreach (float s in new[] { -1f, 1f }) { float pz = wl.a.z - 20f; Pole(root.transform, wl.LineX(pz) + s * 3.6f, pz, poleOrange); }   // (wider than it takes a rider on from: a board it will take never clips one)
                     building = null; yield return true; building = b; continue;
                 }
-                if (f.kind == Course.Kind.Log) { Log(root.transform, f); building = null; yield return true; building = b; continue; }
+                // (snowball) each feature's pieces under a holder of its own, so a snowball can knock the whole thing down (SnowballWreck)
+                var holder = new GameObject("Feature " + f.id).transform;
+                holder.SetParent(holder, false);
+                FeatureRoots[f.id] = holder.gameObject;
+                if (f.kind == Course.Kind.Log) { Log(holder, f); building = null; yield return true; building = b; continue; }
                 bool box = f.kind == Course.Kind.Box;
                 float len = f.Length;
                 int n = Mathf.CeilToInt(len / (box ? 2f : 2.5f));
@@ -228,22 +234,22 @@ namespace Summit
                     {
                         // a metal top the width of the box over a block that runs down into the snow
                         float w = 2f * f.halfWidth, hgt = f.height + 0.25f;
-                        Block(PrimitiveType.Cube, root.transform, mid - Vector3.up * 0.05f, rot, new Vector3(w + 0.06f, 0.1f, seg + 0.03f), metal);
-                        Block(PrimitiveType.Cube, root.transform, mid - Vector3.up * (0.1f + hgt * 0.5f), rot, new Vector3(w, hgt, seg + 0.03f), boxSide);
-                        var bc = BodyCollider(root.transform, "BoxCollider", mid, rot).AddComponent<BoxCollider>();
+                        Block(PrimitiveType.Cube, holder, mid - Vector3.up * 0.05f, rot, new Vector3(w + 0.06f, 0.1f, seg + 0.03f), metal);
+                        Block(PrimitiveType.Cube, holder, mid - Vector3.up * (0.1f + hgt * 0.5f), rot, new Vector3(w, hgt, seg + 0.03f), boxSide);
+                        var bc = BodyCollider(holder, "BoxCollider", mid, rot).AddComponent<BoxCollider>();
                         bc.center = new Vector3(0f, -0.5f, 0f); bc.size = new Vector3(w, 1f, seg); bc.sharedMaterial = metalFeel;
                     }
                     else
                     {
                         // a thick round rail (the pieces overlap a little at the bends), on a post every other piece
-                        Block(PrimitiveType.Cylinder, root.transform, mid, Quaternion.FromToRotation(Vector3.up, d / seg), new Vector3(0.16f, seg * 0.5f + 0.04f, 0.16f), railMat);
-                        var cc = BodyCollider(root.transform, "RailCollider", mid, rot).AddComponent<CapsuleCollider>();
+                        Block(PrimitiveType.Cylinder, holder, mid, Quaternion.FromToRotation(Vector3.up, d / seg), new Vector3(0.16f, seg * 0.5f + 0.04f, 0.16f), railMat);
+                        var cc = BodyCollider(holder, "RailCollider", mid, rot).AddComponent<CapsuleCollider>();
                         cc.direction = 2; cc.height = seg + 0.16f; cc.radius = 0.08f; cc.sharedMaterial = metalFeel;
                         if (i % 2 == 0 || i == n - 1)
                         {
                             Vector3 top = i == n - 1 ? Vector3.Lerp(p0, p1, 0.85f) : Vector3.Lerp(p0, p1, 0.15f);
                             float ground = Slope.Height(top.x, top.z) - 0.1f, hgt = top.y - ground;
-                            Block(PrimitiveType.Cylinder, root.transform, new Vector3(top.x, ground + hgt * 0.5f - 0.05f, top.z), Quaternion.identity, new Vector3(0.1f, hgt * 0.5f, 0.1f), post);
+                            Block(PrimitiveType.Cylinder, holder, new Vector3(top.x, ground + hgt * 0.5f - 0.05f, top.z), Quaternion.identity, new Vector3(0.1f, hgt * 0.5f, 0.1f), post);
                         }
                     }
                 }

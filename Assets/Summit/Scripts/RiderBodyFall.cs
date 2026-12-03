@@ -69,7 +69,13 @@ namespace Summit
                 stuckOnRock = ragdoll.Speed < 1f ? stuckOnRock + Time.fixedDeltaTime : 0f;
                 float fell = fallTopY - c.y - Slope.Fall * Mathf.Max(0f, c.z - fallTopZ);
                 if (stuckOnRock > 0.8f && fell >= Rider.DeathFall) { DieOnRock(c, n, fell); return; }
-                FallPending = fell >= PendingDrop;
+                // (snowfix) ... or it is still well up in the air and moving, however little it has dropped beyond the
+                // mountain's line yet: thrown off a lip onto a pitch as steep as the mountain's own, the body is metres over
+                // the snow for a second before that count reaches PendingDrop. A tap in that second used to be taken as
+                // "can get up" and then held after all, a dozen frames, once the count caught up (the bike, spilled at the
+                // start pad's lip: RideModeTest). Now the whole flight is one wait, and a tap after it lands is at once
+                float over = c.y - Slope.DrawnHeight(c.x, c.z);
+                FallPending = fell >= PendingDrop || (over >= PendingDrop && ragdoll.Speed > 2f);
             }
             fallVel = v;
         }

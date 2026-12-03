@@ -113,7 +113,7 @@ namespace Summit
             s.AddRow(game, "JUMP", () => JumpName, StepJump);
             s.AddRow(game, "INVERT TILT", () => OnOff(input.invertTilt), d => ToggleInvert(), true, () => input.useTilt);
             // (not mid-run: what you ride is changed on the start pad, or before you go)
-            s.AddRow(game, "RIDE", () => RideName, StepRide, false, () => state != State.Riding);
+            s.AddRow(game, "RIDE", () => RideName + (TopScores.Best(rider.Ride, rider.Tube) > 0 ? "  ·  " + TopScores.Best(rider.Ride, rider.Tube).ToString("N0") : ""), StepRide, false, () => state != State.Riding);
             s.AddRow(game, "TREES", () => props.IsRealistic ? "REALISTIC" : "ORIGINAL", d => ToggleTrees(), true);
             s.AddRow(game, "FLASHLIGHT", () => OnOff(DayNight.FlashlightOn), d => ToggleFlashlight(), true);
             s.AddRow(game, "BLOOD", () => OnOff(blood.On), d => ToggleBlood(), true);

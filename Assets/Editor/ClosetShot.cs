@@ -166,6 +166,42 @@ public static class ClosetShot
         TestHarness.Exit(0);
     }
 
+    /// <summary>
+    /// (snowball) The closet's RIDE list with each ride's own best score beside it: -executeMethod ClosetShot.Rides,
+    /// SNOWBALL_OUT=dir. (The bests shown are made up for the picture; the player's own are put back.)
+    /// </summary>
+    public static void Rides()
+    {
+        SummitImport.EnsureSky(); SummitImport.EnsureBackdrop();
+        string dir = System.Environment.GetEnvironmentVariable("SNOWBALL_OUT") ?? ".";
+        Directory.CreateDirectory(dir);
+        TestPrefs.Pin();
+        try
+        {
+            int[] bests = { 48210, 31540, 0, 12905, 22310, 0, 61775, 284380, 9120 };
+            for (int i = 0; i < TopScores.Count && i < bests.Length; i++) if (bests[i] > 0) PlayerPrefs.SetInt(TopScores.Key(i), bests[i]);
+            PlayerPrefs.SetInt(TopScores.SplitKey, 1);
+            TopScores.Forget();
+            Boot();
+            Progress.PickRide(RideKind.Snowball);
+            meta.ShowShop(1);
+            Settle(30);
+            for (int i = 0; i < 3; i++) Shoot("Closet_warmup.png");
+            File.Delete("Closet_warmup.png");
+            TapTab(Wardrobe.Cat.Ride);
+            Settle(20);
+            // (the list scrolled to its end: the snowball is the last ride)
+            Drag(new Vector2(0.3f, 0.30f), new Vector2(0.3f, 0.62f), 8);
+            Settle(40);
+            Shoot(dir + "/06-picker-closet-rides.png");
+            Debug.Log($"SNOWBALLSHOT wrote {dir}/06-picker-closet-rides.png (cat {meta.ClosetCat})");
+        }
+        catch (System.Exception e) { Debug.LogError("SNOWBALLSHOT exception " + e); }
+        Progress.PickRide(RideKind.Snowboard);
+        TestPrefs.Restore();
+        TestHarness.Exit(0);
+    }
+
     static IEnumerable<string> AllKeys()
     {
         foreach (var k in Keys) yield return k;

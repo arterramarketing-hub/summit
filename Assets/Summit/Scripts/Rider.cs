@@ -62,7 +62,7 @@ namespace Summit
         /// <summary>That ride's numbers (Ride.cs): all ones on the snowboard.</summary>
         public RideFeel Feel => feel;
         RideFeel feel = Rides.Of(RideKind.Snowboard);
-        public void SetRide(RideKind k) { Ride = k; feel = Rides.Of(k); }
+        public void SetRide(RideKind k) { bool same = Ride == k; Ride = k; feel = Rides.Of(k); if (!same) BallReset(); }
         /// <summary>The snowboard tricks a daily mission would take the trick in hand as (its grab's namesakes), or null.</summary>
         public string TrickAlias { get; private set; }
 
@@ -257,7 +257,7 @@ namespace Summit
             // (and the clocks behind the wobble and the churn: carried over, the same landing swung the board a
             // different way depending on every wobble before it, so a ride never came out the same twice)
             churnT = 0f; OnRock = false; rockScrapeT = 0f; popHold = 0f; missClock = 0f; lastMiss = 0;
-            RoofReset(); RideOverReset(); LineReset(); VehicleReset(); LipReset();
+            RoofReset(); RideOverReset(); LineReset(); VehicleReset(); LipReset(); BallReset();
         }
 
         public void Begin()
@@ -337,13 +337,16 @@ namespace Summit
             // knocked off balance (a sign, a hard landing, rock): the body chatters for a moment as you find your
             // feet (EdgeStep). The board keeps its line and the finger keeps the edge
             if (wobble > 0f && !Crashed) { wobble = Mathf.Max(0f, wobble - dt); churnT += dt; }
-            if (InvincibleTime > 0f && !Crashed) v = SmashAhead(dt, p, v);
+            // (snowball) a snowball meets everything by its own rules, with its own size (RiderSnowball): none of the
+            // board's smashing, branches or crashes below
+            if (Snowball && !Crashed) v = BallStep(dt, p, v);
+            if (InvincibleTime > 0f && !Crashed && !Snowball) v = SmashAhead(dt, p, v);
             // the trees, from what is drawn (TreeBreak): branches are brushed through and thin trunks (small trees,
             // treetops) snap, both ridden on through; a young tree or a dead snag hit fast enough snaps, and you go
             // down, but on through where it stood. Invincible, the trunks are smashed above and the branches still break
-            if (!Crashed && TreeBreak.Instance != null) v = TreeBreak.Instance.RiderAhead(this, p, v, dt);
+            if (!Crashed && !Snowball && TreeBreak.Instance != null) v = TreeBreak.Instance.RiderAhead(this, p, v, dt);
             // a sign or a flag where you are about to be, board to shoulders (see Breakables)
-            if (!Crashed) Breakable.Probe(p, p + v * dt + Vector3.up * 1.2f, 0.45f, ownCol);
+            if (!Crashed) Breakable.Probe(p, p + v * dt + Vector3.up * Mathf.Max(1.2f, BallDiameter), Mathf.Max(0.45f, BallRadius * 0.9f), ownCol);   // (a snowball: as wide and as tall as it is)
             // low things in the way are ridden over, not into (RiderRideOver)
             if (!Crashed) OverStep(p, v);
             LockStep(dt);   // (a windfall's solids, let go of while the board is on it: RiderLockOn)
@@ -558,7 +561,13 @@ namespace Summit
             // air, and the board rides away (slowed, and wobbling as you find your feet)
             // (onto rock a little sooner: it gives nothing)
             // (the car comes down on its springs, however hard: a hard landing, never out through the windscreen: rides2)
-            if (impact > SlamImpact * (rock ? RockSlam : 1f) && LastLandAngle > MaxLandAngle - (rock ? 10f : 0f) && Ride != RideKind.Car) { DoCrash("Slammed!"); return v; }
+            if (impact > SlamImpact * (rock ? RockSlam : 1f) && LastLandAngle > MaxLandAngle - (rock ? 10f : 0f) && Ride != RideKind.Car)
+            {
+                // (snowball) a ball does not fall over: a slam knocks a quarter of it off (and bursts a small one)
+                if (!Snowball) { DoCrash("Slammed!"); return v; }
+                BallShed?.Invoke(0.25f); BallLose(0.25f);
+                if (Crashed) return v;
+            }
             bool hard = impact > 18f;
             float keep = Mathf.Max(0.5f, 1f - Mathf.Clamp01((impact - 8f) * 0.012f));
             if (hard)
@@ -577,6 +586,8 @@ namespace Summit
             easeFor = Mathf.Min(easeFor, 0f);   // (down across the fall line with no finger: it eases back from here, as if just let go)
             overLift = onTop ? Mathf.Max(0f, topY - Slope.DrawnHeight(p.x, p.z)) : 0f;   // (down on a rock: on its top, RiderRideOver)
             Landed?.Invoke(impact);
+            BallLanded(impact);   // (snowball: a hard landing shakes snow off it)
+            if (Crashed) return v;
             // onto the snow's own line from here, and back up out of it if the board had come down into it (kept apart:
             // see fixVy)
             float hereY = roof != null ? gyNext : (onTop ? topY : Slope.DrawnHeight(p.x, p.z)) + R + Lift;
@@ -600,7 +611,7 @@ namespace Summit
 
         bool TryGrind(Vector3 p, Vector3 v)
         {
-            if (Tube) return false;
+            if (Tube || Snowball) return false;   // (a snowball knocks them down, or is knocked aside: RiderSnowball)
             // the park's boxes and rails, or a chalet's ridge (a box along the top of the roof: Roofs)
             bool park = Course.At(p.z) == Course.Section.Park || Course.At(p.z + 10f) == Course.Section.Park || Lines.JibNear(p.z) || Windfall.Near(p.z);
             if (!park && !Roofs.Near(p, 2f)) return false;
@@ -762,7 +773,7 @@ namespace Summit
             missClock -= dt;
             if (missClock > 0f || Airborne || Speed < 14f) return;
             missClock = 0.1f;
-            int k = Physics.OverlapSphereNonAlloc(p, 1.9f, near, ~0, QueryTriggerInteraction.Ignore);
+            int k = Physics.OverlapSphereNonAlloc(p, 1.9f + BallRadius, near, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < k; i++)
             {
                 if (near[i].attachedRigidbody == rb) continue;
@@ -839,6 +850,7 @@ namespace Summit
             RequestUp = false;
             rb.detectCollisions = true;
             invulnerable = Mathf.Max(invulnerable, 1.5f);   // a moment to get going before anything can knock you down again
+            if (Snowball) BallReform();   // (a new small ball)
             Heading = 0f;
             // climb out of a crevasse onto its nearer rim
             if (Course.CrevasseNear(p.x, p.z, 0.5f, out var cv)) p = Course.CrevasseRim(cv, p, 1.6f);

@@ -17,7 +17,7 @@ namespace Summit
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Screen.orientation = ScreenOrientation.Portrait;
             Slope.Init(Slope.TodaysSeed());
-            best = PlayerPrefs.GetInt("summit_best", 0);
+            best = TopScores.Overall;   // (the best on anything; each ride's own is TopScores')
             SteerPrefs.Apply();   // (the TURN setting)
             MakeMissingMaterials();
             SetUpWorld();
@@ -226,7 +226,7 @@ namespace Summit
                 else audioFx.Play(ob.label == "Rock" ? Sfx.SmashRock : Sfx.SmashWood);
                 if (ob.always) audioFx.Play(Sfx.BearRoar);
                 hurtShake = Mathf.Max(hurtShake, 0.35f);
-                Link(ob.always ? "BEAR BOWLED" : ob.label == "Rock" ? "ROCK SMASH" : "TIMBER!", ob.always ? 500 : 100, LinkKind.Smash);
+                if (!rider.Snowball) Link(ob.always ? "BEAR BOWLED" : ob.label == "Rock" ? "ROCK SMASH" : "TIMBER!", ob.always ? 500 : 100, LinkKind.Smash);   // (a snowball's are paid by its own table: RiderSnowball)
             };
             // young trees and dead snags hit fast enough snap: the top falls, you go down but carry on (TreeBreak)
             treeBreak = new GameObject("TreeBreak").AddComponent<TreeBreak>();
@@ -325,6 +325,7 @@ namespace Summit
             ApplyLook();
             bool tube = PlayerPrefs.GetInt("summit_tube", 0) == 1;
             rider.Tube = tube; body.SetTube(tube); ShowRider();
+            BuildSnowball();   // (snowball: what it wrecks, its sounds, its tally: SummitGameSnowball)
             rider.Bounced += into => { if (state != State.Riding) return; audioFx.Play(Sfx.Thump, Mathf.Clamp01(into / 12f)); };
             // (tube) bounced off something: the ring gives, spins, tips and hops (RiderBodyTube), with its rubbery bounce
             rider.TubeHit += (n, into) =>

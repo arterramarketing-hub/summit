@@ -110,7 +110,7 @@ namespace Summit
                 float c = (p.x - l.top.x) * l.across.x + (p.z - l.top.z) * l.across.z;
                 float down = (v.x * l.dir.x + v.z * l.dir.z);
 
-                if (r.Tube || flatSpeed < CableTune.CatchMinSpeed) continue;
+                if (r.Tube || r.Snowball || flatSpeed < CableTune.CatchMinSpeed) continue;
                 if (down < CableTune.CatchAlign * flatSpeed) continue;   // across the line, or up it
                 if (Mathf.Abs(c) > LiftLine.Half + CableTune.CatchSide + 0.5f) continue;
 

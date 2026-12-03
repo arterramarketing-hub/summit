@@ -103,13 +103,28 @@ public static class RideModeTest
     }
 
     /// <summary>A tap, as the player gives one: down for a few frames, then up.</summary>
+    static string tapTrace = "";
+    /// <summary>Where the thrown body is: how high over the snow, how steep the snow under it, how fast and which way.</summary>
+    static string Where()
+    {
+        var rd = body.RagdollForTest;
+        if (rd == null || !rd.Active) return "no body";
+        Vector3 c = rd.Centre, v = rd.Velocity;
+        return $"z {c.z:0.0} over {c.y - Slope.DrawnHeight(c.x, c.z):0.00} m, snow n.y {Slope.Normal(c.x, c.z).y:0.00}, v ({v.x:0.0}, {v.y:0.0}, {v.z:0.0})";
+    }
     static int TapUp()
     {
         // (a tap waits while the fall isn't decided yet, as the game's does: the player taps once it can get up)
         for (int i = 0; i < 600 && rider.Crashed && !rider.CanGetUp; i++) Frame(0f, 0);
         for (int i = 0; i < 4; i++) Frame(0f, 1);
         int n = 0;
-        for (; n < 30 && rider.Crashed; n++) Frame(0f, 0);
+        tapTrace = "";
+        for (; n < 30 && rider.Crashed; n++)
+        {
+            Frame(0f, 0);
+            // (why it is still down, frame by frame: said with the check if it takes long)
+            tapTrace += $" [{n}: can {rider.CanGetUp} hold {rider.HoldCrash} pending {body.FallPending} below {body.RagdollBelowSnow:0.00} moving {body.RagdollMoving} speed {body.RagdollSpeed:0.0} queued {game.CrashTapQueued} asked {rider.RequestUp}, {Where()}]";
+        }
         return n;
     }
 
@@ -207,6 +222,7 @@ public static class RideModeTest
         for (int i = 0; i < 360 && rider.Speed < 15f; i++) Frame(Pilot(i * Dt));
         for (int i = 0; i < 30; i++) Frame(0f);
         Vector3 before = rider.Body.position;
+        Debug.Log($"RIDES {n}: spilled at {before.x:0.000}, {before.y:0.000}, {before.z:0.000}, going {rider.Body.linearVelocity.x:0.000}, {rider.Body.linearVelocity.y:0.000}, {rider.Body.linearVelocity.z:0.000}, the shared random numbers at {Random.state.GetHashCode()}");
         rider.DoCrash("Test spill!");
         for (int i = 0; i < 12; i++) Frame(0f);
         var g0 = Gear(k);
@@ -223,11 +239,13 @@ public static class RideModeTest
             Vector3 b1 = body.BearAt;
             Check("BEAR: thrown off, it runs on, on the snow, and stops", (b1 - b0).magnitude > 2f && Mathf.Abs(b1.y - Slope.DrawnHeight(b1.x, b1.z)) < 0.2f, $"ran {(b1 - b0).magnitude:0.0} m, {b1.y - Slope.DrawnHeight(b1.x, b1.z):0.00} m off the snow");
         }
-        for (int i = 0; i < 60; i++) Frame(0f);
+        string fallTrace = "";
+        for (int i = 0; i < 60; i++) { Frame(0f); if (i % 10 == 0) fallTrace += $" [{i}: pending {body.FallPending}, {Where()}]"; }
         int took = TapUp();
+        if (took > 4) Debug.Log($"RIDES {n}: the fall before the tap (crashed at {before}):{fallTrace}");
         for (int i = 0; i < 3; i++) Frame(0f);
         bool home = k == RideKind.Bear ? !body.BearLoose && body.BearGear.parent == body.RollFrame : FindChild(Gear(k), GearPart(k)) != null;
-        Check($"{n}: a tap, and up within a few frames", !rider.Crashed && took < 12, $"{took} frames");
+        Check($"{n}: a tap, and up within a few frames", !rider.Crashed && took < 12, $"{took} frames" + (took > 4 ? ":" + tapTrace : ""));
         Check($"{n}: everything back under the rider", home && Shown(Gear(k)));
         float z0 = rider.Z;
         for (int i = 0; i < 180; i++) Frame(Pilot(i * Dt));

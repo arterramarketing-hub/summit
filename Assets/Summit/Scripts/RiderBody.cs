@@ -216,7 +216,7 @@ namespace Summit
                 if (why.StartsWith("Crevasse")) lastVel = Course.CrevasseDrop(transform.position, lastVel);   // a drop, not a throw
                 lastVel *= rider.CrashCarry;   // through a snapped tree: on, a little slower (TreeBreak)
                 crashSpin = 0f;
-                ragdollPending = rig != null;   // thrown on the next physics step, not inside the collision
+                ragdollPending = rig != null && Ride != RideKind.Snowball;   // thrown on the next physics step, not inside the collision (a snowball has nobody to throw: it bursts, RiderBodySnowball)
                 if (rig == null) craters.Add(transform.position + Vector3.down * Rider.R, lastVel, 1.0f, 0.2f);   // a thrown body digs its own (SnowLayer)
                 crashAxis = new Vector3(Random.Range(-1f, 1f), 0.2f, Random.Range(0.4f, 1f)).normalized;
             };
@@ -611,6 +611,7 @@ namespace Summit
             normal = dt <= 0f ? n : Vector3.Slerp(normal, n, 1f - Mathf.Exp(-dt * 14f));
 
             if (!rider.Crashed) lastVel = rider.Velocity;
+            if (SnowballApply(p, dt)) return;   // (snowball: no rider and no board to draw, only the ball: RiderBodySnowball)
             if (ragdoll != null && ragdoll.Active)
             {
                 if (rider.Crashed)

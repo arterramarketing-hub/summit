@@ -226,7 +226,7 @@ namespace Summit
         /// <summary>Snowboard, skis or toboggan (without the gear, always the snowboard).</summary>
         public void SetRide(RideKind k)
         {
-            if (!rideGear || !HasRide(k)) k = RideKind.Snowboard;
+            if (k != RideKind.Snowball && (!rideGear || !HasRide(k))) k = RideKind.Snowboard;   // (the snowball needs none of the gear's files)
             if (Ride == k && rideSet) return;
             rideSet = true;
             Ride = k;

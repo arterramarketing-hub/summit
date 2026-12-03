@@ -240,6 +240,7 @@ namespace Summit
         {
             contactClock += dt;
             if (!Running || Crashed || rb == null || !rb.detectCollisions) return false;
+            if (Snowball) return false;   // (a snowball meets things as a ball its own size: RiderSnowball.BallStep)
             // (the test tools' rides of the bare mountain: as ever, only a tool that asks for what the board meets,
             // by TestContacts before the step, has anything in its way)
             if (Application.isBatchMode && !contactsAsked) return false;
@@ -541,7 +542,7 @@ namespace Summit
         /// </summary>
         public void Hit(Obstacle ob, Collider col, Vector3 normal, Vector3 at)
         {
-            if (!Running || Crashed || ob == null || RidesOver(col) || Held(col)) return;
+            if (!Running || Crashed || ob == null || RidesOver(col) || Held(col) || Snowball) return;
             if (touched.TryGetValue(col, out float last) && contactClock - last <= TouchGap) return;   // (met already: Contact)
             Vector3 v = lastV.sqrMagnitude > 1e-4f ? lastV : rb.linearVelocity;
             v = Meet(ob, col, normal, at, v);

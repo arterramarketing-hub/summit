@@ -663,6 +663,7 @@ namespace Summit
                     g.transform.SetParent(root, false);
                     g.transform.position = it.foot;
                     g.AddComponent<Obstacle>().label = it.size < 0f ? "Hydrant" : "Snow Gun";
+                    solidIds[g] = it.id; current = this;   // (snowball: Knock)
                     if (it.size < 0f)
                     {
                         var cc = g.AddComponent<CapsuleCollider>();
@@ -694,6 +695,22 @@ namespace Summit
                     break;
                 }
             }
+        }
+
+        static readonly Dictionary<GameObject, int> solidIds = new Dictionary<GameObject, int>();
+        static PisteKit current;
+
+        /// <summary>
+        /// (snowball) A snow gun or a hydrant knocked down by a snowball (down), or put back for a new run: out of its
+        /// stretch's mesh, or into it again. False if this solid is not one of them. Its colliders are the caller's.
+        /// </summary>
+        public static bool Knock(GameObject solid, bool down)
+        {
+            if (current == null || solid == null || !solidIds.TryGetValue(solid, out int id)) return false;
+            var b = current.BinOf(solid.transform.position.z);
+            if (b == null || !b.range.TryGetValue(id, out var r)) return false;
+            if (down) Hide(b, r); else Show(b, r);
+            return true;
         }
 
         /// <summary>Struck: out of the stretch's mesh, and pieces of its own on the holder to fall (Breakable.Flag).</summary>

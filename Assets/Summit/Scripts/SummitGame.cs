@@ -90,11 +90,11 @@ namespace Summit
             if (!tube) Progress.PickRide((RideKind)at);
             rider.Tube = tube; body.SetTube(tube); ShowRider();
             PlayerPrefs.SetInt("summit_tube", tube ? 1 : 0); PlayerPrefs.Save();
-            if (state == State.Ready) body.ResetVisual();   // (standing on the pad: shown at once; anywhere else the next start does it)
+            if (state == State.Ready) { rider.SetRide(body.Ride); body.ResetVisual(); ShowReadyHint(); }   // (standing on the pad: shown at once, with that ride's best; anywhere else the next start does it)
         }
         string RideName => rider.Tube ? "SNOW TUBE" : Rides.Of(rider.Ride).Name;
         /// <summary>The start pad's RIDER label: the ride's own name, or the tube.</summary>
-        void ShowRider() => hud.SetRider(RideName);
+        void ShowRider() => hud.SetRider(RideName, TopScores.Best(rider.Ride, rider.Tube));   // (snowball: each ride's own best beside its name)
         // ---------------------------------------------------------------- the start page
 
         /// <summary>Make the start page (its settings are the HUD's: they open from the camp and the start pad).</summary>
@@ -480,7 +480,7 @@ namespace Summit
             trickPoints = 0; combo.Reset(); liveSteps = 0; downBefore = false; hud.ClearPoints(); runTime = 0f;
             power.ResetRun();
             wild.ResetRun();
-            smasher.Clear(); aura.Clear(); treeBreak.Clear();
+            smasher.Clear(); aura.Clear(); treeBreak.Clear(); SnowballRunReset();
             TreeWind.Avalanche(false, 0f, 0f);
             Breakable.RestoreAll();   // every sign and flag standing again
             terrain.Prewarm();
@@ -507,9 +507,11 @@ namespace Summit
         void ShowReadyHint()
         {
             string jump = JumpWords;
-            hud.Show("", "Best " + Mathf.RoundToInt(best).ToString("N0"),
-                Application.isMobilePlatform ? (input.useTilt ? "Tilt to steer" : "Drag to steer") + "  ·  " + jump + " to jump\nIn the air: push a direction to spin or flip  ·  tap to grab"
-                              : "A / D to steer  ·  tap Space to jump, hold it to tuck\nIn the air: A / D spin  ·  W / S flip  ·  Space grabs");
+            // (snowball: a ball has no tricks in the air, so only the first line of it)
+            string how = Application.isMobilePlatform ? (input.useTilt ? "Tilt to steer" : "Drag to steer") + "  ·  " + jump + " to jump\nIn the air: push a direction to spin or flip  ·  tap to grab"
+                              : "A / D to steer  ·  tap Space to jump, hold it to tuck\nIn the air: A / D spin  ·  W / S flip  ·  Space grabs";
+            if (rider.Snowball) how = how.Substring(0, how.IndexOf('\n'));
+            hud.Show("", RideName + " best " + TopScores.Best(rider.Ride, rider.Tube).ToString("N0"), how);
         }
 
         void ToRiding()
@@ -543,15 +545,23 @@ namespace Summit
             if (rollOn) { rider.input = null; rider.Steer = 0f; }   // hands off: the board runs on out through the finish and slows on the flat
             else rider.Stop();
             endFade = 0f; hud.SetAlpha(0f); meta.SetEndAlpha(0f);   // the end screen fades in
+            if (rider.Snowball && title == "YOU SURVIVED") trickPoints += ballScore.Finished(rider.BallDiameter);   // (snowball: the finish pays by the ball that crosses the line)
             int s = Score;
-            bool record = s > best;
-            if (record) { best = s; PlayerPrefs.SetInt("summit_best", s); PlayerPrefs.Save(); }
+            // each ride keeps its own best (TopScores: "summit_best_" and the ride), and the best on anything is kept as it always was
+            int slot = TopScores.Slot(rider.Ride, rider.Tube);
+            bool record = TopScores.Submit(slot, s);
+            int rideBest = TopScores.Best(slot);
+            if (s > best) best = s;
+            LastRecord = record;
             hud.Show(title, (title == "YOU SURVIVED" ? "MT. VERTIGO  ·  " : "") + "Score " + s.ToString("N0"),
-                     (record ? "NEW BEST  " : "Best ") + Mathf.RoundToInt(best).ToString("N0") +
+                     (record ? "NEW " + RideName + " BEST  " : RideName + " best ") + rideBest.ToString("N0") +
                      "   ·   " + Mathf.RoundToInt(rider.Distance) + " m   ·   " + Hud.FormatTime(runTime));
+            if (record) { hud.NewBest(); audioFx.Play(Sfx.Bank, 4); audioFx.Play(Sfx.BuddyCheer); }
+            ShowRider();
             // the bill: the last fall's slip carries up to the top of the screen as the run's whole receipt (HudReceipt)
             if (receipt.Open) { if (buried) receipt.Avalanche(); receipt.Rest(); receipt.Close(); }
-            hud.BillEnd(receipt.Merged(blood == null || blood.On), receipt.RunTotal, blood == null || blood.On);
+            if (rider.Snowball) SnowballEnd(s);   // (snowball: the slip is the run's score, row by row: nobody to bill)
+            else hud.BillEnd(receipt.Merged(blood == null || blood.On), receipt.RunTotal, blood == null || blood.On);
             hud.SetButtons(true, false, "TO CAMP");
             // points for the run (mission rewards were paid as they happened); the score mission sees the final
             // score, finish bonus and all
@@ -734,6 +744,7 @@ namespace Summit
 
             float gap = state == State.Ready || state == State.Hub || state == State.Title ? 120f : !slide.Released ? 9999f : Mathf.Max(0f, slide.Gap(rider));   // 9999: still holding, no slide to show
             float close = Mathf.Clamp01(1f - gap / 45f);
+            hud.SetBall(rider.Snowball && state == State.Riding ? rider.BallDiameter : 0f);   // (snowball: its size, on the altitude's line)
             hud.SetRun(rider.Speed * 3.6f, Score, 1f, gap, 160f, state == State.Riding);
             // the combo and the bill, as they run up (held while paused; real time, so a crash's slow motion does not slow them)
             if (!paused) { hud.ComboShow(state == State.Riding ? combo : null); hud.StepPoints(Time.unscaledDeltaTime); }
@@ -763,7 +774,7 @@ namespace Summit
             var snowNow = rider.Underfoot;
             audioFx.Set(new RideSound
             {
-                speed = rider.Speed / 36f, carve = rider.Tube ? 0f : Mathf.Max(rider.Carve, rider.Bite), skid = rider.Tube ? 0.15f * Mathf.Clamp01(rider.Speed / 20f) : rider.Skid,
+                speed = rider.Speed / 36f, carve = rider.Tube || rider.Snowball ? 0f : Mathf.Max(rider.Carve, rider.Bite), skid = rider.Tube || rider.Snowball ? 0.15f * Mathf.Clamp01(rider.Speed / 20f) : rider.Skid,   // (no edge on a tube or a snowball: the glide and a little hiss)
                 rough = Mathf.Clamp01(snowNow.powder + 0.6f * snowNow.slush), ice = snowNow.ice, chatter = rider.SnowFeel.chatter, slush = snowNow.slush,
                 avalanche = riding ? slide.Closeness(rider) : 0f, pan = rider.Steer,
                 muffle = state == State.Buried ? (endBuried ? 1f : 0.45f) : rider.Crashed ? 0.3f : 0f,
@@ -848,6 +859,7 @@ namespace Summit
         void OnLink(TrickLink l)
         {
             if (state != State.Riding) return;
+            if (rider.Snowball) ballScore.Linked(l);   // (snowball: what the points were for, for the end screen)
             combo.Add(l);
             liveSteps = 0;
             if (l.kind == LinkKind.CloseCall) { audioFx.Play(Sfx.CloseCall); audioFx.Play(Sfx.BuddyClose); }
@@ -1022,7 +1034,7 @@ namespace Summit
                 crashTapQueued = false;
                 rider.RequestUp = true;
                 input.SwallowCurrentPress();
-                audioFx.Play(Sfx.Groan);
+                if (!rider.Snowball) audioFx.Play(Sfx.Groan);
             }
             // (otherwise the fall isn't decided yet: the tap waits for it to land, or for the end)
             return false;
@@ -1044,6 +1056,7 @@ namespace Summit
 #endif
                 return;
             }
+            if (rider.Snowball) { SnowballCrash(why); return; }   // (snowball: it bursts; nobody is thrown, hurt or billed)
             combo.Drop();   // whatever was in hand is gone
             falls++;
             int left = Progress.Falls(MaxFalls) - falls;   // a spare helmet from the camp adds one
