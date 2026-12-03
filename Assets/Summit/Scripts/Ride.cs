@@ -31,6 +31,9 @@ namespace Summit
         public float Pop = 1f;
         /// <summary>How far the finger drifts the flight in the air (on Rider.AirSideMost; on Rider.AirDrift by its root).</summary>
         public float AirControl = 1f;
+        /// <summary>(lipalign) How much of the jump assist it has (on Rider.LipStrength: RiderLipAlign): 1 on every ride
+        /// as it ships, 0 none. The one number a ride has for it.</summary>
+        public float JumpAssist = 1f;
         /// <summary>How much of a landing's speed into the snow throws it back up again (0: the legs soak it all up).</summary>
         public float Bounce = 0f;
         /// <summary>Can it slide a rail? (If not it is knocked off the end of one: see Rider.TryGrind.)</summary>

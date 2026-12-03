@@ -47,6 +47,7 @@ namespace Summit
         /// Which set of knobs and defaults the saved numbers belong to (PlayerPrefs VersionKey). Bump it whenever the
         /// defaults change enough that old saved values should not ride over them: Load then drops everything saved
         /// under an older number, once. 2: steerfeel's carving model.
+        /// (lipalign added the JUMP ASSIST knobs under keys of their own: nothing saved is made wrong by them, so it stands at 2.)
         /// </summary>
         public const int Version = 2;
         public const string VersionKey = "summit_tune_ver";
@@ -84,6 +85,12 @@ namespace Summit
             K("AIR CONTROL", "air", 0f, 30f, 0.5f, "", () => Rider.AirDrift, v => Rider.AirDrift = v);
             K("AIR BUDGET", "airbudget", 0f, 12f, 0.1f, " m/s", () => Rider.AirSideMost, v => Rider.AirSideMost = v);
             K("AIR NOSE TURN", "airnose", 0f, 45f, 1f, "°", () => Rider.AirTurnMost * Mathf.Rad2Deg, v => Rider.AirTurnMost = v * Mathf.Deg2Rad);
+            // ---- the jumps (lipalign: RiderLipAlign.cs): how much of the help onto a jump's line, from how long before its
+            //      lip, how far outside the lip's own width, and within what angle of its line
+            K("JUMP ASSIST", "lipassist", 0f, 2f, 0.05f, "", () => Rider.LipStrength, v => Rider.LipStrength = v);
+            K("JUMP ASSIST REACH", "lipreach", 0.3f, 2f, 0.05f, " s", () => Rider.LipLead, v => Rider.LipLead = v);
+            K("JUMP ASSIST WIDTH", "lipside", 0f, 4f, 0.1f, " m", () => Rider.LipSide, v => Rider.LipSide = v);
+            K("JUMP ASSIST ANGLE", "lipangle", 5f, 40f, 1f, "°", () => Rider.LipAngle, v => Rider.LipAngle = v);
             // ---- the run
             K("PACE", "speed", 0.6f, 1.6f, 0.01f, "", () => Rider.Pace, v => Rider.Pace = v);
         }

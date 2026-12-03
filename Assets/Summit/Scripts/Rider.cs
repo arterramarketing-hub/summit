@@ -257,7 +257,7 @@ namespace Summit
             // (and the clocks behind the wobble and the churn: carried over, the same landing swung the board a
             // different way depending on every wobble before it, so a ride never came out the same twice)
             churnT = 0f; OnRock = false; rockScrapeT = 0f; popHold = 0f; missClock = 0f; lastMiss = 0;
-            RoofReset(); RideOverReset(); LineReset(); VehicleReset();
+            RoofReset(); RideOverReset(); LineReset(); VehicleReset(); LipReset();
         }
 
         public void Begin()

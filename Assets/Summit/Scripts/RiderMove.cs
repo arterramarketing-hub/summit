@@ -357,7 +357,7 @@ namespace Summit
             //      and the finger's push across the fall line against the snow's resistance to the slide
             float sinL = Mathf.Sin(line), cosL = Mathf.Cos(line);
             float sideSlope = G * Pace * n.y * (n.x * cosL - n.z * sinL);
-            float sideEdge = 0f, brake = 0f, yaw, thrown = 0f;
+            float sideEdge = 0f, brake = 0f, yaw, thrown = 0f, fingerTurn;
             float across = Mathf.Max(flat, 2f);
             float headWas = Heading;
             if (Tube)
@@ -367,6 +367,7 @@ namespace Summit
                 // down the snow's own fall line, and the way it slides follows the nose a moment behind
                 float nose = Heading;
                 yaw = Steer * 0.75f - Mathf.Sin(nose - FallLine) * 1.1f * Mathf.Clamp01(sp / 5f);
+                fingerTurn = Steer * 0.75f;
                 nose = Mathf.Clamp(nose + yaw * dt, -MaxHeading, MaxHeading);
                 line = Mathf.Lerp(line, nose, 1f - Mathf.Exp(-2.5f * dt));
                 Heading = nose;
@@ -399,6 +400,7 @@ namespace Summit
                 float lineWas = line;
                 float nose = Mathf.Clamp(Heading, line - SkidSlip, line + SkidSlip);
                 nose += ask * turnFull * dt;
+                fingerTurn = ask * turnFull;
                 if (feel.Vehicle) nose += VehiclePull(dt, Mathf.Clamp(asked, -1f, 1f), sp) / across * dt;   // (a paddle stroke: RiderVehicle)
                 nose = Mathf.Clamp(nose, line - SkidSlip, line + SkidSlip);
                 // ---- the snow turns the way the board goes after its nose: a moment behind (GripLag), and no faster than
@@ -441,6 +443,16 @@ namespace Summit
                 latSmooth = Mathf.Lerp(latSmooth, sideEdge, 1f - Mathf.Exp(-dt / 0.05f));
                 float biteTo = Mathf.Clamp01(Mathf.Abs(latSmooth) / Mathf.Max(1f, grip));
                 biteNow = Mathf.Lerp(biteNow, biteTo, 1f - Mathf.Exp(-dt / (biteTo > biteNow ? 0.06f : 0.25f)));
+            }
+            // ---- coming into a jump it is aimed at, the thumb light: the way it goes and its nose are eased, together,
+            //      onto the jump's line (RiderLipAlign: a help, never a hold; the finger's own turn above is untouched)
+            {
+                float eased = LipAlignTurn(dt, p, line, sp, fingerTurn);
+                if (eased != 0f)
+                {
+                    float to = Mathf.Clamp(line + eased, -MaxHeading, MaxHeading);
+                    Heading = Mathf.Clamp(Heading + (to - line), -MaxHeading, MaxHeading); line = to;
+                }
             }
             // the body onto its edge (the look)
             EdgeStep(dt);
