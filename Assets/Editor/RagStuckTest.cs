@@ -12,8 +12,16 @@ using Summit;
 /// and reports for each throw how long until the player can get up (a fall with falls left) and until the run ends
 /// (the last fall: the game's own wipeout timer), whether the body jittered on the spot, and how far it sank into
 /// what it hit. Every throw must end.
+/// Then the same for bystanders (the lift's people, LiftEnds: the cheaper bystander body, Ragdoll.MakeBystander): stood
+/// in front of each kind of thing and thrown into it (as run into by the rider or run down by the car), into the gap
+/// between two things, and a crowd of them at once into a chalet, past Ragdoll.BystanderCap, through the game's own
+/// LiftEnds.Down: each must lie still and get up before the game's 25 s timer stands them up anyway, never jitter, never
+/// be left inside anything, and never more than the cap tumbling at once.
+/// Fails (exit 1) on any throw stuck, jittering more than a second or left more than 0.15 m inside something; any
+/// bystander up only by the timer; the cap exceeded; any exception; or no throws at all (hero or bystander).
+/// The last line: "RAGSTUCK done: ... N failure(s)".
 /// Run: Unity -batchmode -nographics -projectPath . -executeMethod RagStuckTest.Run
-///   RAG_SEEDS (default 3), RAG_PER (throws per kind and way per mountain, default 3), RAG_KINDS (comma list to limit)
+///   RAG_SEEDS (default 3), RAG_PER (throws per kind and way per mountain, default 2), RAG_KINDS (comma list to limit)
 /// </summary>
 public static class RagStuckTest
 {
@@ -26,7 +34,7 @@ public static class RagStuckTest
     static Hamlets hamlets; static SkiLift lifts; static CourseDressing dress;
     static MethodInfo hamUpd, liftUpd;
 
-    class Result { public string kind, way, where; public float up, end, jitter, pen, penEnd, restSpeed, latePelvis, lateBoard; public bool stuck, frozen, dead; public int unwedged; public float shift, beginShift; public bool atThrow; }
+    class Result { public string kind, way, where; public float up, end, jitter, pen, penEnd, restSpeed, latePelvis, lateBoard; public bool stuck, frozen, dead, nan; public float stoodIn; public int unwedged; public string stoodNear; public float shift, beginShift; public bool atThrow; }
     /// <summary>A thing found in the census: streamed things come and go, so it is found again, by place, when thrown at.</summary>
     struct Spot { public Vector3 at; public string name; }
     static readonly List<Result> results = new List<Result>();
@@ -68,12 +76,15 @@ public static class RagStuckTest
         Ragdoll.Unstick = System.Environment.GetEnvironmentVariable("RAG_UNSTICK") != "0";   // 0: the game as it was, for the before numbers
         Debug.Log($"RAGSTUCK unstick {(Ragdoll.Unstick ? "on" : "off")}");
         var sw = System.Diagnostics.Stopwatch.StartNew();
+        failures = 0;
+        Application.logMessageReceived += Logged;
         try
         {
             for (int seed = 0; seed < seeds; seed++)
             {
                 NewMountain(seed);
                 var targets = Census(seed);
+                if (targets.Count == 0) { Debug.LogError($"RAGSTUCK seed{seed}: nothing solid found to throw at"); failures++; }
                 foreach (var kv in targets)
                 {
                     if (!string.IsNullOrEmpty(only) && !only.Contains(kv.Key)) continue;
@@ -104,15 +115,29 @@ public static class RagStuckTest
                         Wedge(kv.Key, col, mid, seed); w++;
                     }
                 }
+                if (!getUpMode) Bystanders(seed, targets, only, per);
             }
         }
-        catch (System.Exception e) { Debug.LogError("RAGSTUCK exception " + e); }
-        Summary();
+        catch (System.Exception e) { Debug.LogError("RAGSTUCK exception " + e); failures++; }
+        Application.logMessageReceived -= Logged;
+        failures += Summary();
         Debug.Log($"RAGSTUCK took {sw.Elapsed.TotalSeconds:0} s");
+        Debug.Log($"RAGSTUCK done: {results.Count} throws, {byResults.Count} bystander throws, {failures} failure(s)");
         Physics.simulationMode = SimulationMode.FixedUpdate;
         Ragdoll.Unstick = true;
         TestPrefs.Restore();
-        TestHarness.Exit(0);
+        TestHarness.Exit(failures == 0);
+    }
+
+    /// <summary>Everything that must fail the run: stuck, jittering or sunk throws, an exception anywhere, no throws.</summary>
+    static int failures;
+
+    /// <summary>An exception logged by anything during the run (game code the test calls into catches nothing of its own, but a callback might).</summary>
+    static void Logged(string msg, string stack, LogType type)
+    {
+        if (type != LogType.Exception) return;
+        failures++;
+        Debug.Log("RAGSTUCK FAIL exception logged during the run: " + msg);
     }
 
     static T F<T>(string name) => (T)typeof(SummitGame).GetField(name, NP).GetValue(game);
@@ -160,12 +185,10 @@ public static class RagStuckTest
                 keep.Add((GameObject)b.GetType().GetField("root").GetValue(b));
             foreach (Transform t in Children(hamlets.transform)) if (t.name.StartsWith("Hamlet ") && !keep.Contains(t.gameObject)) Object.DestroyImmediate(t.gameObject);
         }
-        if (dress != null)
-        {
-            keep.Clear();
-            foreach (GameObject g in ((System.Collections.IDictionary)typeof(CourseDressing).GetField("built", NP).GetValue(dress)).Values) keep.Add(g);
-            foreach (Transform t in Children(dress.transform)) if (t.name.StartsWith("Course ") && !keep.Contains(t.gameObject)) Object.DestroyImmediate(t.gameObject);
-        }
+        // (not the course's cycles: CourseDressing puts its own away with DestroyImmediate outside play mode, and a
+        // "Course N" not yet in its built list is the cycle it is building a piece at a time, not a stale one; swept
+        // here, its next piece was built on a destroyed root: the MissingReferenceException that ended every run
+        // before the first throw)
     }
 
     static List<Transform> Children(Transform t) { var l = new List<Transform>(); foreach (Transform c in t) l.Add(c); return l; }
@@ -187,6 +210,7 @@ public static class RagStuckTest
         var brk = c.GetComponentInParent<Breakable>();
         if (brk != null) return brk.kind == Breakable.Kind.Fence ? "fence" : brk.kind == Breakable.Kind.Sign ? "sign" : null;
         var ob = c.GetComponentInParent<Obstacle>();
+        if (ob != null && ob.person != null) return null;   // (a person's own capsule: they are what is thrown here, not what it is thrown at)
         string nm = c.gameObject.name;
         if (ob == null) return nm.StartsWith("COL_") ? "cabin " + nm.Substring(4) : null;
         switch (ob.label)
@@ -342,7 +366,7 @@ public static class RagStuckTest
             var rag = body.RagdollForTest;
             if (rag == null || !rag.Active) break;
             Vector3 c = rag.Centre;
-            if (float.IsNaN(c.x)) { res.where = "NaN"; break; }
+            if (float.IsNaN(c.x)) { res.nan = true; break; }
             // the game's two endings: tap to get up (a fall with falls left), and the last fall's timer
             if (res.up < 0f && r.CanGetUp) res.up = t;
             if (rag.Frozen) res.frozen = true;
@@ -411,14 +435,15 @@ public static class RagStuckTest
             if (res.up >= 0f && res.end >= 0f && t > Mathf.Max(res.up, res.end) + 2f) break;
         }
         res.dead = body.Dead;
-        res.stuck = (res.up < 0f && !res.dead) || res.end < 0f;   // (a fatal fall ends the run: there is no getting up from it)
+        res.stuck = (res.up < 0f && !res.dead) || res.end < 0f || res.nan;   // (a fatal fall ends the run: there is no getting up from it)
         res.unwedged = Ragdoll.Unwedged - unwedged0;
         res.restSpeed = body.RagdollSpeed;
         Vector3 cc = body.RagdollCentre;
         res.where = $"seed{seed} at ({cc.x:0.0},{cc.z:0.0}) x-c={cc.x - Slope.Centre(cc.z):0.0} {col.name}";
         results.Add(res);
         if (res.penEnd > 0.15f) Debug.Log($"RAGSTUCK-PEN {kind} | {way}: last deepest {deepNote}; dead={body.Dead}");
-        Debug.Log($"RAGSTUCK {kind} | {way} v{v:0}: up {Fmt(res.up)} end {Fmt(res.end)} jitter {res.jitter:0.0}s pen {res.pen:0.00}m (end {res.penEnd:0.00}) unwedged {res.unwedged} (at the throw {res.beginShift:0.00} m, later {res.shift:0.00} m) frozen {res.frozen} dead {res.dead} speed-at-stop {res.restSpeed:0.0} m/s late pelvis {res.latePelvis:0.0} board {res.lateBoard:0.0}{(res.stuck ? "  STUCK" : "")}  {res.where}");
+        if (res.stuck) Debug.Log($"RAGSTUCK-WHY {kind} | {way}: crashed={r.Crashed} stayDown={r.StayDown} holdCrash={r.HoldCrash} fallPending={body.FallPending} belowSnow={body.RagdollBelowSnow:0.00} over snow {cc.y - Slope.DrawnHeight(cc.x, cc.z):0.00} m, normal.y {Slope.Normal(cc.x, cc.z).y:0.00}, moving={body.RagdollMoving}");
+        Debug.Log($"RAGSTUCK {kind} | {way} v{v:0}: up {Fmt(res.up)} end {Fmt(res.end)} jitter {res.jitter:0.0}s pen {res.pen:0.00}m (end {res.penEnd:0.00}) unwedged {res.unwedged} (at the throw {res.beginShift:0.00} m, later {res.shift:0.00} m) frozen {res.frozen} dead {res.dead} speed-at-stop {res.restSpeed:0.0} m/s late pelvis {res.latePelvis:0.0} board {res.lateBoard:0.0}{(res.stuck ? "  STUCK" : "")}  {res.where}{(res.nan ? " NaN" : "")}");
         // put the body away before the next throw
         lastRest = body.RagdollCentre;
         r.RequestUp = true; r.StayDown = false; r.HoldCrash = false;
@@ -660,10 +685,317 @@ public static class RagStuckTest
         Debug.Log("RAGSHOT wrote " + file);
     }
 
+    // ---------------------------------------------------------------- bystanders
+
+    static LiftEnds ends;
+    static MethodInfo endsDown, endsUp, endsLate;
+    static readonly List<LiftEnds.Agent> crowd = new List<LiftEnds.Agent>();
+    static int crowdAt;
+    static readonly List<Result> byResults = new List<Result>();
+    static int burstMax, bursts, capFails;
+    const float ByTimer = 25f;   // LiftEnds.Down (and MountainRiders.Down): stood up after this however they lie
+    const float ByMaxT = 30f;    // s: still down after this, the game's own timer did not end it either
+    const int BurstSize = 9;     // thrown at once: more than Ragdoll.BystanderCap
+
+    /// <summary>
+    /// The lift's people thrown into what the rider was: each kind's spots from the census, from close in front of it
+    /// (stood against it), from a few metres back, and run down (harder, up off their feet); the gaps between two
+    /// things; and once a mountain, a crowd at once into one thing, past the cap.
+    /// </summary>
+    static void Bystanders(int seed, SortedDictionary<string, List<Spot>> targets, string only, int per)
+    {
+        if (!Crowd(seed)) { Debug.LogError($"RAGSTUCK seed{seed}: no lift people to throw (LiftEnds)"); failures++; return; }
+        string burstKind = null; Spot burstSpot = default;
+        foreach (var kv in targets)
+        {
+            if (!string.IsNullOrEmpty(only) && !only.Contains(kv.Key)) continue;
+            var list = kv.Value;
+            var rng = new System.Random(seed * 37 + kv.Key.Length + 5);
+            for (int i = 0; i < Mathf.Min(per, list.Count); i++)
+            {
+                var spot = list[rng.Next(list.Count)];
+                float side = rng.Next(2) == 0 ? 1f : -1f;
+                if (burstKind == null || (kv.Key == "cabin body" && burstKind != "cabin body")) { burstKind = kv.Key; burstSpot = spot; }
+                foreach (var (way, yaw, v, upV, back) in new[] { ("stood against", 0f, 14f, 0f, 0.45f), ("glancing", 35f * side, 14f, 0f, 2.5f),
+                                                                  ("head-on", 0f, 12f, 0f, 4f), ("run down", 0f, 18f, 5f, 3f) })
+                {
+                    var col = Find(kv.Key, spot);
+                    if (col == null) { Debug.Log($"RAGSTUCK bystander {kv.Key}: {spot.name} at {spot.at} not there again"); continue; }
+                    Vector3 bc = col.bounds.center, d = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                    Vector3 probe = new Vector3(bc.x, Slope.DrawnHeight(bc.x, bc.z) + 0.9f, bc.z) - d * (col.bounds.extents.magnitude + 4f);
+                    Vector3 hit = col.ClosestPoint(probe);
+                    ByThrow(kv.Key, way, hit, d, v, upV, back, seed);
+                }
+            }
+            int w = 0;
+            for (int i = 0; i < list.Count && w < 1; i++)
+            {
+                var spot = list[(i * 7919) % list.Count];
+                var col = Find(kv.Key, spot);
+                if (col == null || !Gap(col, out var mid)) continue;
+                ByThrow(kv.Key, "wedged", mid, Vector3.forward, 8f, 0f, 1.5f, seed); w++;
+            }
+        }
+        if (burstKind != null) Burst(burstKind, burstSpot, seed);
+    }
+
+    /// <summary>The people at the busiest bottom station of this mountain, put by to be thrown one at a time.</summary>
+    static bool Crowd(int seed)
+    {
+        crowd.Clear(); crowdAt = 0;
+        ends = LiftEnds.Instance;
+        if (ends == null) return false;
+        endsDown = typeof(LiftEnds).GetMethod("Down", NP); endsUp = typeof(LiftEnds).GetMethod("Up", NP); endsLate = typeof(LiftEnds).GetMethod("LateUpdate", NP);
+        LiftEnds.End best = null; int most = -1; Vector3 eye = default;
+        foreach (var e in ends.Ends)
+        {
+            if (e.top) continue;
+            var at = e.st + e.side * 14f + Vector3.up * 3f;
+            r.ResetAt(e.st.x, e.st.z);
+            ends.Prewarm(at, 1f);
+            if (e.root == null) continue;
+            int n = 0;
+            foreach (var a in ends.Shown()) if (a.end == e && Usable(a)) n++;
+            if (n > most) { most = n; best = e; eye = at; }
+        }
+        if (best == null) return false;
+        r.ResetAt(best.st.x, best.st.z); ends.Prewarm(eye, 1f);
+        foreach (var a in ends.Shown()) if (a.end == best && Usable(a)) crowd.Add(a);
+        // (put by: not stood about the station as solids while the rest are thrown; LiftEnds is not stepped from here on)
+        foreach (var a in crowd) PutBy(a);
+        Debug.Log($"RAGSTUCK seed{seed} bystanders: {crowd.Count} people from lift {best.lift.id}'s bottom");
+        return crowd.Count > 0;
+    }
+
+    static bool Usable(LiftEnds.Agent a) => a.p != null && a.hit != null && a.down == null && a.end != null && a.job != LiftEnds.Job.Camp;
+    static void PutBy(LiftEnds.Agent a) { if (a.hit != null) a.hit.enabled = false; if (a.p != null) a.p.gameObject.SetActive(false); }
+
+    /// <summary>Who is thrown: picked by the throw itself (from), so a kind run on its own (RAG_KINDS) throws the same person; -1: the next.</summary>
+    static LiftEnds.Agent NextAgent(int from = -1)
+    {
+        if (crowd.Count == 0) return null;
+        int start = from >= 0 ? from % crowd.Count : crowdAt;
+        for (int i = 0; i < crowd.Count; i++)
+        {
+            var a = crowd[(start + i) % crowd.Count];
+            if (Usable(a)) { crowdAt = (start + i + 1) % crowd.Count; return a; }
+        }
+        return null;
+    }
+
+    /// <summary>Stood at s on the snow facing d, solid (their capsule on, as when the rider meets them), then thrown.</summary>
+    static bool Knock(LiftEnds.Agent a, Vector3 s, Vector3 d, Vector3 vel)
+    {
+        a.job = LiftEnds.Job.Queue; a.speed = 0f; a.t = 0f; a.until = 0f;
+        a.pos = new Vector3(s.x, Slope.DrawnHeight(s.x, s.z), s.z);
+        a.yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+        a.p.gameObject.SetActive(true); a.hit.enabled = true;
+        a.p.transform.SetPositionAndRotation(a.pos, Quaternion.Euler(0f, a.yaw, 0f));
+        Physics.SyncTransforms();
+        return ends.Knock(a.hit, vel, a.pos + Vector3.up) && a.down != null;
+    }
+
+    class Watch
+    {
+        public LiftEnds.Agent a; public Ragdoll rag; public Result res; public List<Rigidbody> rbs; public bool done;
+        public readonly Queue<Vector3> hist = new Queue<Vector3>(); public float jitterRun; public string deepNote = "";
+    }
+
+    static void ByThrow(string kind, string way, Vector3 at, Vector3 d, float v, float upV, float back, int seed)
+    {
+        int h = 5151 + seed * 7919 + Mathf.RoundToInt(at.x * 10f) * 31 + Mathf.RoundToInt(at.z * 10f) * 17;
+        foreach (char ch in kind + way) h = h * 31 + ch;
+        var a = NextAgent(h & 0x7fffffff);
+        if (a == null) { Debug.LogError($"RAGSTUCK bystander {kind} | {way}: nobody left to throw"); failures++; return; }
+        Vector3 s = at - d * back;
+        // something in the way of standing there: closer in
+        if (back > 0.6f && Physics.CheckCapsule(new Vector3(s.x, Slope.DrawnHeight(s.x, s.z) + 0.35f, s.z), new Vector3(s.x, Slope.DrawnHeight(s.x, s.z) + 1.5f, s.z), 0.35f, ~0, QueryTriggerInteraction.Ignore))
+            s = at - d * 0.6f;
+        r.ResetAt(s.x, s.z - 8f); Stream(4);
+        var cam = Camera.main; if (cam != null) cam.transform.SetPositionAndRotation(s + new Vector3(0f, 3f, -8f), Quaternion.LookRotation(new Vector3(0f, -3f, 8f)));
+        Random.InitState(h);
+        int unw0 = Ragdoll.Unwedged;
+        if (!Knock(a, s, d, Vector3.ProjectOnPlane(d, Slope.Normal(s.x, s.z)).normalized * v + Vector3.up * upV))
+        { Debug.LogError($"RAGSTUCK bystander {kind} | {way}: not knocked over"); failures++; return; }
+        var w = Begin(a, kind, "bystander " + way, unw0);
+        Tumble(new List<Watch> { w }, seed);
+        Report(w, v);
+        PutBy(a);
+    }
+
+    static Watch Begin(LiftEnds.Agent a, string kind, string way, int unw0)
+    {
+        var w = new Watch { a = a, rag = a.down, res = new Result { kind = kind, way = way, up = -1f, end = -1f }, rbs = new List<Rigidbody>() };
+        foreach (var rb in w.rag.Bodies) if (rb != null) w.rbs.Add(rb);
+        if (Ragdoll.Unwedged != unw0) { w.res.atThrow = true; w.res.beginShift = Ragdoll.LastUnwedge; w.res.unwedged = Ragdoll.Unwedged - unw0; }
+        return w;
+    }
+
+    /// <summary>The thrown people, as the game steps them (FixedUpdate, then Update's LiftEnds.Down, then LateUpdate), until all are up.</summary>
+    static void Tumble(List<Watch> ws, int seed)
+    {
+        int window = Mathf.RoundToInt(0.5f / Dt);
+        float t = 0f;
+        for (int n = 0; t < ByMaxT; n++, t += Dt)
+        {
+            bool any = false;
+            foreach (var w in ws) if (!w.done) any = true;
+            if (!any) break;
+            ends.PhysicsStep(); Physics.Simulate(Dt);
+            foreach (var w in ws) if (!w.done && w.a.down != null) endsDown.Invoke(ends, new object[] { w.a, Dt });
+            endsLate.Invoke(ends, null);
+            if (n % 24 == 0) Stream(1);
+            burstMax = Mathf.Max(burstMax, Ragdoll.BystandersTumbling);
+            foreach (var w in ws)
+            {
+                if (w.done) continue;
+                var res = w.res;
+                if (w.a.down != w.rag)
+                {
+                    // up: lay still long enough (LiftEnds.Down), or stood up by the timer however they lay
+                    w.done = true;
+                    res.up = res.end = w.a.downT;
+                    res.stuck = w.a.downT >= ByTimer - 0.01f;
+                    res.stoodIn = StoodInside(w.a, out res.stoodNear);
+                    PutBy(w.a);   // (up: put by at once, not left stood about as a solid where the test last posed them)
+                    continue;
+                }
+                var rag = w.rag;
+                Vector3 c = rag.Centre;
+                if (float.IsNaN(c.x)) { res.nan = true; continue; }
+                // (still down long after any slide should have stopped: how it is going, every two seconds)
+                if (w.a.downT > 8f && n % 240 == 0) Debug.Log($"RAGSLOW bystander {res.kind} | {res.way} t={w.a.downT:0.0}: speed {rag.Speed:0.00} still {w.a.downStill:0.0}s at ({c.x:0.0},{c.y - Slope.DrawnHeight(c.x, c.z):0.00} over the snow,{c.z:0.0}) slope normal.y {Slope.Normal(c.x, c.z).y:0.00} frozen {rag.Frozen}");
+                if (rag.Frozen) res.frozen = true;
+                w.hist.Enqueue(c); if (w.hist.Count > window) w.hist.Dequeue();
+                bool nowhere = w.hist.Count == window && (c - w.hist.Peek()).magnitude < 0.3f;
+                float limbs = 0f;
+                foreach (var rb in w.rbs) if (rb != null && rb != rag.Pelvis) limbs = Mathf.Max(limbs, rb.linearVelocity.magnitude);
+                bool twitch = nowhere && !rag.Frozen && (rag.Velocity.magnitude > 1.2f || limbs > 4f);
+                if (t > 1f && twitch) { w.jitterRun += Dt; res.jitter = Mathf.Max(res.jitter, w.jitterRun); } else w.jitterRun = 0f;
+                if (t > 1f && n % 6 == 0)
+                {
+                    float deepest = 0f;
+                    foreach (var rb in w.rbs)
+                    {
+                        if (rb == null) continue;
+                        var pc = rb.GetComponent<Collider>();
+                        if (pc == null || !pc.enabled) continue;
+                        foreach (var o in Physics.OverlapSphere(rb.position, 1f, ~0, QueryTriggerInteraction.Ignore))
+                        {
+                            if (o == w.a.hit || KindOf(o) == null) continue;
+                            if (Physics.ComputePenetration(pc, pc.transform.position, pc.transform.rotation, o, o.transform.position, o.transform.rotation, out _, out float depth))
+                            {
+                                if (depth > deepest) w.deepNote = $"{rb.name} {depth:0.00} m into {o.name} v={rb.linearVelocity.magnitude:0.0} t={t:0.0} frozen={rag.Frozen}";
+                                deepest = Mathf.Max(deepest, depth);
+                            }
+                        }
+                    }
+                    res.penEnd = deepest; res.pen = Mathf.Max(res.pen, deepest);
+                }
+            }
+        }
+        foreach (var w in ws)
+        {
+            if (w.done) continue;
+            w.res.stuck = true;
+            if (w.a.down != null) endsUp.Invoke(ends, new object[] { w.a });   // (put away)
+        }
+    }
+
+    /// <summary>Stood up where the body lay (LiftEnds.Down: at the pelvis, on the snow): how far is their capsule inside something solid?</summary>
+    static float StoodInside(LiftEnds.Agent a, out string near)
+    {
+        near = "";
+        if (a.hit == null) return 0f;
+        a.p.gameObject.SetActive(true); a.hit.enabled = true;
+        a.p.transform.position = a.pos;
+        Physics.SyncTransforms();
+        float deepest = 0f;
+        var h = a.hit;
+        foreach (var c in Physics.OverlapSphere(a.pos + Vector3.up * 0.9f, 1.5f, ~0, QueryTriggerInteraction.Ignore))
+            if (c != h && KindOf(c) != null && Physics.ComputePenetration(h, h.transform.position, h.transform.rotation, c, c.transform.position, c.transform.rotation, out _, out float d) && d > deepest) { deepest = d; near = c.name; }
+        return deepest;
+    }
+
+    static void Report(Watch w, float v)
+    {
+        var res = w.res; var c = w.a.pos;
+        res.where = $"at ({c.x:0.0},{c.z:0.0}) x-c={c.x - Slope.Centre(c.z):0.0}";
+        if (res.nan) res.stuck = true;
+        byResults.Add(res);
+        if (res.penEnd > 0.15f) Debug.Log($"RAGSTUCK-PEN bystander {res.kind} | {res.way}: last deepest {w.deepNote}");
+        Debug.Log($"RAGSTUCK bystander {res.kind} | {res.way} v{v:0}: up {Fmt(res.up)} jitter {res.jitter:0.0}s pen {res.pen:0.00}m (end {res.penEnd:0.00}) lifted clear as thrown {res.beginShift:0.00} m frozen {res.frozen}{(res.stoodIn > 0.05f ? $" stood up {res.stoodIn:0.00} m inside {res.stoodNear}" : "")}{(res.nan ? " NaN" : "")}{(res.stuck ? "  STUCK" : "")}  {res.where}");
+    }
+
+    /// <summary>A crowd thrown at once into one thing, more than the cap: never more than the cap tumbling, and every one up.</summary>
+    static void Burst(string kind, Spot spot, int seed)
+    {
+        var col = Find(kind, spot);
+        if (col == null) { Debug.LogError($"RAGSTUCK burst: {spot.name} not there again"); failures++; return; }
+        Vector3 bc = col.bounds.center;
+        var cam = Camera.main; if (cam != null) cam.transform.SetPositionAndRotation(bc + new Vector3(0f, 4f, -14f), Quaternion.LookRotation(new Vector3(0f, -4f, 14f)));
+        Random.InitState(9090 + seed);
+        var ws = new List<Watch>();
+        burstMax = 0;
+        for (int i = 0; i < BurstSize; i++)
+        {
+            var a = NextAgent();
+            if (a == null) break;
+            // round the uphill side of it, 2.5 to 5 m out, each thrown straight at it
+            float ang = Mathf.Lerp(-70f, 70f, i / (BurstSize - 1f)) * Mathf.Deg2Rad;
+            Vector3 d = new Vector3(-Mathf.Sin(ang), 0f, Mathf.Cos(ang));
+            Vector3 hit = col.ClosestPoint(new Vector3(bc.x, Slope.DrawnHeight(bc.x, bc.z) + 0.9f, bc.z) - d * (col.bounds.extents.magnitude + 4f));
+            Vector3 s = hit - d * (2.5f + (i % 3) * 1.2f);
+            if (Physics.CheckCapsule(new Vector3(s.x, Slope.DrawnHeight(s.x, s.z) + 0.35f, s.z), new Vector3(s.x, Slope.DrawnHeight(s.x, s.z) + 1.5f, s.z), 0.35f, ~0, QueryTriggerInteraction.Ignore)) s = hit - d * 0.6f;
+            int unw0 = Ragdoll.Unwedged;
+            if (!Knock(a, s, d, d * 12f + Vector3.up * 2f)) { Debug.LogError($"RAGSTUCK burst: person {i} not knocked over"); failures++; continue; }
+            ws.Add(Begin(a, kind, "bystander crowd", unw0));
+            burstMax = Mathf.Max(burstMax, Ragdoll.BystandersTumbling);
+        }
+        Tumble(ws, seed);
+        bursts++;
+        bool over = burstMax > Ragdoll.BystanderCap;
+        if (over) capFails++;
+        Debug.Log($"RAGSTUCK burst seed{seed}: {ws.Count} people into {kind} {col.name} at once: at most {burstMax} tumbling (cap {Ragdoll.BystanderCap}){(over ? "  OVER THE CAP" : "")}");
+        foreach (var w in ws) { Report(w, 12f); PutBy(w.a); }
+        if (ws.Count <= Ragdoll.BystanderCap) { Debug.Log($"RAGSTUCK FAIL burst seed{seed}: only {ws.Count} people, not past the cap"); failures++; }
+    }
+
+    static int ByTable()
+    {
+        int fails = 0;
+        var kinds = new SortedDictionary<string, List<Result>>();
+        foreach (var x in byResults) { if (!kinds.TryGetValue(x.kind, out var l)) kinds[x.kind] = l = new List<Result>(); l.Add(x); }
+        int stuck = 0, jit = 0, sunk = 0, stood = 0, laid = 0, lifted = 0;
+        Debug.Log("RAGSTUCK-BY kind | throws | stuck (up by the timer) | jittered>1s | left inside>0.15m | stood up >0.15m inside (not failed) | lifted clear as thrown | laid still | up mean/max");
+        foreach (var kv in kinds)
+        {
+            int s = 0, j = 0, k = 0, si = 0, fz = 0, uw = 0, un = 0; float um = 0f, ux = 0f;
+            foreach (var x in kv.Value)
+            {
+                if (x.stuck) s++;
+                if (x.jitter > 1f) j++;
+                if (x.penEnd > 0.15f) k++;
+                if (x.stoodIn > 0.15f) si++;
+                if (x.frozen) fz++;
+                if (x.atThrow) uw++;
+                if (x.up >= 0f) { um += x.up; ux = Mathf.Max(ux, x.up); un++; }
+            }
+            stuck += s; jit += j; sunk += k; stood += si; laid += fz; lifted += uw;
+            Debug.Log($"RAGSTUCK-BY {kv.Key} | {kv.Value.Count} | {s} | {j} | {k} | {si} | {uw} | {fz} | {(un > 0 ? um / un : 0f):0.0}/{ux:0.0}s");
+        }
+        Debug.Log($"RAGSTUCK bystanders: {byResults.Count} throws, {stuck} stuck, {jit} jittered, {sunk} left inside something, {stood} stood up more than 0.15 m inside something (reported, not failed), {lifted} lifted clear as thrown, {laid} laid still; {bursts} crowd(s), {capFails} over the cap");
+        fails += stuck + jit + sunk + capFails;
+        if (byResults.Count == 0) { Debug.Log("RAGSTUCK FAIL no bystander throws: the bystander body was not tested"); fails++; }
+        return fails;
+    }
+
     static string Fmt(float t) => t < 0f ? "NEVER" : t.ToString("0.0") + "s";
 
-    static void Summary()
+    /// <summary>The tables, and how many failures they hold.</summary>
+    static int Summary()
     {
+        int fails = 0;
         if (getUpMode)
         {
             var upKinds = new SortedDictionary<string, List<Up>>();
@@ -718,6 +1050,11 @@ public static class RagStuckTest
             shifts.Sort();
             if (shifts.Count > 0) Debug.Log($"RAGSTUCK lifted clear {(begin ? "as thrown" : "later, pinned")}: {shifts.Count} throws, by median {shifts[shifts.Count / 2]:0.00} m, 90% {shifts[(int)(shifts.Count * 0.9f)]:0.00} m, most {shifts[shifts.Count - 1]:0.00} m");
         }
-        Debug.Log($"RAGSTUCK done: {results.Count} throws, {stuck} stuck, {jit} jittered, {sunk} left inside something, {unw} lifted clear, {froze} laid still");
+        Debug.Log($"RAGSTUCK hero: {results.Count} throws, {stuck} stuck, {jit} jittered, {sunk} left inside something, {unw} lifted clear, {froze} laid still");
+        fails += stuck + jit + sunk;
+        if (results.Count == 0) { Debug.Log("RAGSTUCK FAIL no throws at all: nothing was tested"); fails++; }
+        if (getUpMode) return fails;
+        fails += ByTable();
+        return fails;
     }
 }

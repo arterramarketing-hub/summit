@@ -69,6 +69,11 @@ namespace Summit
                 stuckOnRock = ragdoll.Speed < 1f ? stuckOnRock + Time.fixedDeltaTime : 0f;
                 float fell = fallTopY - c.y - Slope.Fall * Mathf.Max(0f, c.z - fallTopZ);
                 if (stuckOnRock > 0.8f && fell >= Rider.DeathFall) { DieOnRock(c, n, fell); return; }
+                // (ragstuck) ... or lying still on a face too steep to count as the snow, or caught on rock, after a drop
+                // that does not kill: the fall is over. Left pending, HoldCrash never let go and, with falls left, the tap
+                // to get up never came (thrown into a crag beside a cliff, at rest 0.4 m over a 55-degree pitch). The fall
+                // still counts from its top: slid off again, it is pending again, and a long enough one still kills
+                if (stuckOnRock > 0.8f) { FallPending = false; fallVel = v; return; }
                 // (snowfix) ... or it is still well up in the air and moving, however little it has dropped beyond the
                 // mountain's line yet: thrown off a lip onto a pitch as steep as the mountain's own, the body is metres over
                 // the snow for a second before that count reaches PendingDrop. A tap in that second used to be taken as

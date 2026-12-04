@@ -1153,10 +1153,12 @@ namespace Summit
             PoseFor(r, 0f); r.near.Apply(0f);
             r.near.SetLod(0); r.lod = 0;
             for (int i = 0; i < 2; i++) { if (r.near.Skis[i] != null) r.near.Skis[i].enabled = false; if (r.near.Poles[i] != null) r.near.Poles[i].enabled = false; }
+            // (their own capsule off first: Begin looks for anything solid the body starts inside, and found this one
+            // round every body thrown, shoving each 0.45-0.6 m back toward the rider before it flew: RagStuckTest)
+            if (r.solid != null) { r.solid.gameObject.SetActive(false); r.solid = null; }
             rag.Begin(throwVelocity);
             r.down = rag; r.downT = 0f; r.downStill = 0f;
             r.act = Act.Fall; r.t = 0f; r.until = 0f; r.speed = 0f; r.sitW = 0f;
-            if (r.solid != null) { r.solid.gameObject.SetActive(false); r.solid = null; }
             return true;
         }
 
@@ -1198,7 +1200,7 @@ namespace Summit
             r.downT += dt;
             Vector3 c = rag.Centre;
             r.pos = new Vector3(c.x, Slope.DrawnHeight(c.x, c.z), c.z); r.ground = r.pos.y;
-            if (rag.Speed < 0.7f) r.downStill += dt; else r.downStill = 0f;
+            if (rag.Speed < 0.7f || rag.Overdue(r.downT)) r.downStill += dt; else r.downStill = 0f;   // (or still creeping long after: Ragdoll.Overdue)
             if (r.downStill > 1.2f) rag.Settle(dt, r.downStill > 2.4f);
             PeopleBlood.Body(rag, dt);
             bool seen = Seen(r.pos, 4f);

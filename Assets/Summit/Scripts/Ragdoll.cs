@@ -982,6 +982,19 @@ namespace Summit
         public Rigidbody Pelvis => parts.Count > 0 ? parts[0].rb : null;
         int stepsSinceLook;
 
+        /// <summary>
+        /// A bystander down `downT` seconds and still creeping along the snow (under RiderBody.CreepMax, not in the air)
+        /// long after any slide would have stopped (RiderBody.SettleAfter): to be counted as lying still, and laid to rest,
+        /// as the hero's body is (RiderBodySettle). Their Down only counted under 0.7 m/s as still, and on a 36-degree
+        /// pitch a body crept down at 1.5-3 m/s until the 25 s timer stood it up wherever it had got to (RagStuckTest).
+        /// </summary>
+        public bool Overdue(float downT)
+        {
+            if (!Active || Frozen || CarriedFor > 0f || downT <= RiderBody.SettleAfter) return false;
+            Vector3 c = Centre;
+            return Speed < RiderBody.CreepMax && c.y - Slope.DrawnHeight(c.x, c.z) < 1.5f;
+        }
+
         /// <summary>A bystander thrown: counted, smoothed or not by distance, and the farthest laid down if too many.</summary>
         void Up()
         {
@@ -1096,7 +1109,11 @@ namespace Summit
                 var t = p.rb.transform;
                 deepest = Mathf.Max(deepest, Inside(p.col, posed ? t.position : p.rb.position, posed ? t.rotation : p.rb.rotation, offset, ref ignore, what));
             }
-            if (theBoard && boardRb != null)
+            // the board: on its own, or, once thrown, with the body while the bindings hold it (Shift moves it with the
+            // body then, and Unwedge never moves a held board on its own: a strapped board 0.18 m into a chalet's deck,
+            // the body clear of it, was never lifted, RagStuckTest). (Not at Begin: the posed board there is the thing
+            // that touched what was hit, and is judged on its own when it is not strapped)
+            if ((theBoard || (!posed && Held)) && boardRb != null)
                 deepest = Mathf.Max(deepest, Inside(boardCol, posed ? board.position : boardRb.position, posed ? board.rotation : boardRb.rotation, offset, ref ignore, what));
             return deepest;
         }

@@ -889,9 +889,11 @@ namespace Summit
             a.p.gameObject.SetActive(true); a.p.SetLod(0); Pose(a, 0f); a.p.Apply(0f);
             for (int i = 0; i < 2; i++) { if (a.p.Skis[i] != null) a.p.Skis[i].enabled = false; if (a.p.Poles[i] != null) a.p.Poles[i].enabled = false; }
             if (a.p.Board != null) a.p.Board.enabled = false;
+            // (their own capsule off first: Begin looks for anything solid the body starts inside, and found this one
+            // round every body thrown, shoving each 0.45-0.6 m back toward the rider before it flew: RagStuckTest)
+            if (a.hit != null) a.hit.enabled = false;
             rag.Begin(throwVelocity);
             a.down = rag; a.downT = 0f; a.downStill = 0f; a.speed = 0f;
-            if (a.hit != null) a.hit.enabled = false;
             return true;
         }
 
@@ -919,7 +921,7 @@ namespace Summit
             a.downT += dt;
             Vector3 c = rag.Centre;
             a.pos = Snow(c);
-            if (rag.Speed < 0.7f) a.downStill += dt; else a.downStill = 0f;
+            if (rag.Speed < 0.7f || rag.Overdue(a.downT)) a.downStill += dt; else a.downStill = 0f;   // (or still creeping long after: Ragdoll.Overdue)
             if (a.downStill > 1.2f) rag.Settle(dt, a.downStill > 2.4f);
             PeopleBlood.Body(rag, dt);
             if (a.downStill > 3.2f || a.downT > 25f)
