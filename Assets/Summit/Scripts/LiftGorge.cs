@@ -29,7 +29,6 @@ namespace Summit
     /// </summary>
     public static partial class LiftLine
     {
-        public static bool Gorges = true;   // (static: the tools switch it off to compare)
         public const float GorgeSpanMax = 560.5f;     // the span over the canyon (a chairlift's are 40 to 140 m; aerial lifts span 500 m and more)
         public const float HMaxGorge = 60f;           // a tower beside the gorge (aerial lifts' run to 60 and more)
         public const float GorgeFloor = 55f;          // the deepest canyon floor a tower may stand up from
@@ -52,7 +51,7 @@ namespace Summit
         /// </summary>
         static Lift LayGorge(int k, IList<Lift> laid, Lift plain)
         {
-            if (!Gorges || k < 1 || !Range(k, out _, out float zb0)) return null;
+            if (k < 1 || !Range(k, out _, out float zb0)) return null;
             int g = k - 1;
             if (!Ridge.Built(g)) return null;
             float b = Course.First + g * Course.Cycle, bk = Course.First + k * Course.Cycle;
@@ -122,17 +121,6 @@ namespace Summit
             float gx = (Slope.Height(x + 3f, z) - Slope.Height(x - 3f, z)) / 6f;
             float gz = (Slope.Height(x, z + 3f) - Slope.Height(x, z - 3f)) / 6f;
             return Mathf.Abs(gx) <= 0.55f && gz <= 0.3f && gz >= -1.25f;
-        }
-
-        /// <summary>Is the canyon deep somewhere between sa and sb along l (a span there may be a gorge span)?</summary>
-        static bool OverGorge(Lift l, float sa, float sb)
-        {
-            for (float s = sa; s <= sb; s += 10f)
-            {
-                Vector3 p = l.At(s, 0f, 0f);
-                if (Ridge.Depth(p.z) > 0.3f) return true;
-            }
-            return false;
         }
 
         /// <summary>Along the straight line between two stations, nowhere longer than GorgeSpanMax without ground for a tower.</summary>

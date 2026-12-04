@@ -138,9 +138,8 @@ namespace Summit
         /// <summary>The edge the board is on now, as the turn it asks for: 1 is all the snow holds on corduroy (the test tools).</summary>
         public float EdgeNow => ask;
 
-        /// <summary>What the edge holds here, for the ride it is (m/s^2 across the way it goes): corduroy's CarveG, less
+        /// <summary>What the edge holds at this speed, for the ride it is (m/s^2 across the way it goes): corduroy's CarveG, less
         /// on softer snow and ice, more with SHARP EDGES, next to none on the avalanche's debris.</summary>
-        public float GripNow => GripAt(Speed);
         public float GripAt(float sp) => CarveG * AtSpeed(sp) * Mathf.Max(0.5f, SideGrip) * Mathf.Lerp(1f, Mathf.Max(0.2f, snowFeel.grip), SnowGrip) * Mathf.Pow(Mathf.Max(0.05f, feel.Grip), RideGrip) / (1f + 2f * Mathf.Clamp01(Undercut));
         /// <summary>
         /// GRIP AT SPEED: the edge holds this much more for each SpeedGripFrom m/s over SpeedGripFrom (0: the arc is
@@ -170,8 +169,6 @@ namespace Summit
             sp = Mathf.Max(sp, 0.5f);
             return Mathf.Min(Mathf.Max(sp * feel.TurnRate / CarveRadius, TurnLeast), GripAt(sp) / sp);
         }
-        /// <summary>The tightest arc the edge carves at this speed on this snow (m).</summary>
-        public float CarveRadiusAt(float sp) => Mathf.Max(sp, 0.5f) / TurnHold(sp);
 
         /// <summary>The turn the finger asks for now (+ right; 1: all the edge holds on corduroy, more: a skid): the TURN
         /// setting is how much the same drag asks, the throw shaped (Shape); a tuck rides a flatter board.</summary>

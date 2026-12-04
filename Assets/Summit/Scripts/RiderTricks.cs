@@ -88,8 +88,6 @@ namespace Summit
                 return all < 0.01f ? 1f : Mathf.Clamp01((Mathf.Abs(spinNow) + Mathf.Abs(flipNow)) / all);
             }
         }
-        /// <summary>Everything committed has come round.</summary>
-        public bool TrickDone => Mathf.Abs(TrickSpin - spinNow) < 0.02f && Mathf.Abs(TrickFlip - flipNow) < 0.02f;
         /// <summary>The rotation as it stands (rad): what the body is drawn with.</summary>
         public float SpinNow => spinNow;
         public float FlipNow => flipNow;

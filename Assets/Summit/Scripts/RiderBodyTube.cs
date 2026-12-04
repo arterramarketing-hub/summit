@@ -32,7 +32,6 @@ namespace Summit
         public float TubeHopNow => tubeHop;
         public float TubeTipNow => tubeTip;
         public Vector3 TubeJoltNow => jolt;
-        public Transform TubeShape => tubeShape;
 
         /// <summary>The ring, its stripe and handles go under these (BuildTube).</summary>
         Transform TubeFrames(Transform root)

@@ -19,7 +19,6 @@ namespace Summit
     /// </summary>
     public static class Glacier
     {
-        public static bool On = true;
         /// <summary>For the test tools: why candidate cracks were turned down, and what was laid, on the last layout.</summary>
         public static readonly Dictionary<string, int> Rejected = new Dictionary<string, int>();
         public static string Spots = "";
@@ -30,7 +29,6 @@ namespace Summit
         public static void Build(List<Course.Crevasse> list)
         {
             Rejected.Clear(); Spots = "";
-            if (!On) return;
             Bergschrund(list);
             Fields(list);
             Chevrons(list);

@@ -74,7 +74,6 @@ namespace Summit
         public static float PovBlendIn = 0.6f;       // s: chase view to first person
         public static float PovBlendOut = 0.35f;     // s: first person to chase view (a crash, a flip)
         public static float PovHideHead = 0.5f;      // the head stops drawing once the hand-over is this far in (0..1)
-        public static bool PovFlipsInChase = true;   // watch flips from the chase view (false: stay in first person, level, while the body turns over)
 
         float povBlend, povYaw, povPitch, povRoll, povFov, nearChase = 0.2f;
         Vector3 povOff, povAhead = Vector3.forward, lastRider;
@@ -370,7 +369,7 @@ namespace Summit
         /// <summary>The first-person view for this frame, blended over the chase view's place, direction and lens.</summary>
         void StepPov(float dt, float s01, ref Vector3 pos, ref Quaternion rot, ref float view)
         {
-            bool flipping = PovFlipsInChase && rider.Airborne && rider.TrickName != null && Mathf.Abs(rider.TrickFlip) > 0.01f;
+            bool flipping = rider.Airborne && rider.TrickName != null && Mathf.Abs(rider.TrickFlip) > 0.01f;
             bool want = pov && rider.Running && !rider.Crashed && !flipping && peek <= 0.001f && hold <= 0.001f && !rider.Snowball;   // (a snowball has no head to look out of: the chase view)
             // the hand-over runs on the real clock: it still glides through a crash's slow motion, and a change made
             // in the pause menu shows behind it

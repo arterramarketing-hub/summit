@@ -226,9 +226,11 @@ namespace Summit
                 var hit = new GameObject("StandTrunk");
                 hit.transform.SetParent(root.transform, false);
                 hit.transform.position = t.at + Vector3.up * 2f;
-                hit.AddComponent<Obstacle>().label = "Tree";
+                var ob = hit.AddComponent<Obstacle>();
+                ob.label = "Tree"; ob.standHeight = Mathf.Max(0.1f, vis);   // (a snowball knows it by its height: RiderSnowball)
                 var tc = hit.AddComponent<CapsuleCollider>();
                 tc.direction = 1; tc.radius = 0.38f; tc.height = Mathf.Min(5f, vis + 1f);
+                g.transform.SetParent(hit.transform, true);   // (its fir under its own trunk: knocked down, only that tree goes)
             }
 
             var wr = Part(root.transform, "WindfallWood", w.Mesh("WindfallWood", false), bark, true);

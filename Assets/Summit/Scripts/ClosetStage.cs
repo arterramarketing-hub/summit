@@ -297,7 +297,8 @@ namespace Summit
             {
                 const float d = 0.5f;   // (as it starts a run: knee-high)
                 var g = new GameObject("ClosetSnowball").transform;
-                g.gameObject.AddComponent<MeshFilter>().sharedMesh = SnowballWreck.BallMesh(28, 18, 0.07f, 3);
+                if (ballMesh == null) ballMesh = SnowballWreck.BallMesh(28, 18, 0.07f, 3);   // (made once: every copy of the rider shares it)
+                g.gameObject.AddComponent<MeshFilter>().sharedMesh = ballMesh;
                 var mr = g.gameObject.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = body.BallMaterial();
                 g.localScale = Vector3.one * d;
@@ -339,6 +340,7 @@ namespace Summit
         }
 
         static void Kill(Object o) { if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
+        static Mesh ballMesh;
 
         static Transform Find(Transform t, string name)
         {

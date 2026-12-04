@@ -32,7 +32,6 @@ namespace Summit
     /// </summary>
     public class LiftEnds : MonoBehaviour, IPersonHit
     {
-        public static bool On = true;
         public static LiftEnds Instance { get; private set; }
         public const float BuildRange = 300f, DropRange = 360f, PeopleRange = 140f, FullRange = 24f;
         public const int PeopleCap = 22, FullCap = 6;
@@ -88,6 +87,7 @@ namespace Summit
             public bool shown;
             public Ragdoll down;      // run down (rides2): thrown, and lying where they landed
             public float downT, downStill;
+            public float lookAt;      // when next to ask whether anyone can see them (HiddenDue)
         }
 
         readonly List<End> ends = new List<End>();
@@ -788,7 +788,6 @@ namespace Summit
 
         void Update()
         {
-            if (!On) return;
             Step(Time.deltaTime, Eye());
         }
 
@@ -877,12 +876,12 @@ namespace Summit
             return a == null || a.down != null ? Vector3.zero : Quaternion.Euler(0f, a.yaw, 0f) * Vector3.forward * a.speed;
         }
 
-        public void Knock(Collider c, Vector3 throwVelocity, Vector3 at)
+        public bool Knock(Collider c, Vector3 throwVelocity, Vector3 at)
         {
             var a = Of(c);
-            if (a == null || a.down != null || a.end == null || a.job == Job.Camp || a.p == null) return;
+            if (a == null || a.down != null || a.end == null || a.job == Job.Camp || a.p == null) return false;
             var rag = RagFor(a.p);
-            if (rag == null) return;
+            if (rag == null) return false;
             Knocked++;
             Grunted?.Invoke(a.pos + Vector3.up, a.p.Look.female);
             if (a.partner != null) { a.partner.partner = null; a.partner = null; }
@@ -893,6 +892,7 @@ namespace Summit
             rag.Begin(throwVelocity);
             a.down = rag; a.downT = 0f; a.downStill = 0f; a.speed = 0f;
             if (a.hit != null) a.hit.enabled = false;
+            return true;
         }
 
         Ragdoll RagFor(Person p)
@@ -905,6 +905,7 @@ namespace Summit
             // (nothing in their hands flies off: a token, unseen)
             var g = new GameObject("KnockToken"); g.transform.SetParent(p.transform, false);
             rag = new Ragdoll(rig, g.transform, heroCol);
+            rag.MakeBystander();   // (cheaper physics than the hero's, and none left on them once they're up: Ragdoll)
             rag.SetBoard(g.transform, new Vector3(0.08f, 0.02f, 0.2f), Vector3.zero, false);
             PeopleBlood.Hook(rag, rig);
             rags[p] = rag;
@@ -953,12 +954,15 @@ namespace Summit
         // ---------------------------------------------------------------- the people
 
         readonly List<End> byDistance = new List<End>();
+        sealed class ByDistance : IComparer<End> { public Vector3 eye; public int Compare(End x, End y) => (Flat(x.st) - eye).sqrMagnitude.CompareTo((Flat(y.st) - eye).sqrMagnitude); }
+        readonly ByDistance byEye = new ByDistance();   // (one comparer, kept: a lambda round eye was a new closure every frame)
 
         void Staff(Vector3 eye)
         {
             byDistance.Clear();
             foreach (var e in ends) if (e.root != null) byDistance.Add(e);
-            byDistance.Sort((a, b) => (Flat(a.st) - Flat(eye)).sqrMagnitude.CompareTo((Flat(b.st) - Flat(eye)).sqrMagnitude));
+            byEye.eye = Flat(eye);
+            byDistance.Sort(byEye);
             int budget = PeopleCap;
             foreach (var e in byDistance)
             {
@@ -1091,7 +1095,7 @@ namespace Summit
                     break;
                 case Job.Camp:
                     // (the camp has them; given up if it lets go of them, or anything goes wrong)
-                    if (a.until < 0f || CampLife.Current == null || (a.t > 90f && Hidden(a))) { a.p.gameObject.SetActive(false); e.people.Remove(a); Park(a); }
+                    if (a.until < 0f || CampLife.Current == null || (a.t > 90f && HiddenDue(a))) { a.p.gameObject.SetActive(false); e.people.Remove(a); Park(a); }
                     break;
                 case Job.Push:
                 {
@@ -1122,12 +1126,12 @@ namespace Summit
                     {
                         // at the way's foot: stop, gear off, and in
                         if (last && (way[way.Count - 1] - a.pos).sqrMagnitude < 2.5f) { a.job = Job.Doff; a.t = 0f; a.until = a.p.Look.gear == PersonGear.Skis ? 1.6f : 2.4f; a.speed = 0f; }
-                        else if (a.t > 60f && Hidden(a)) { e.people.Remove(a); Park(a); }
+                        else if (a.t > 60f && HiddenDue(a)) { e.people.Remove(a); Park(a); }
                         break;
                     }
                     // gone only once nobody can see them: past where people are drawn, out of the view, or behind the
                     // mountain (never on a timer; a very long ride down the run ends anyway, and then too only unseen)
-                    if (a.t > 1.5f && Hidden(a)) { e.people.Remove(a); Park(a); }
+                    if (a.t > 1.5f && HiddenDue(a)) { e.people.Remove(a); Park(a); }
                     break;
                 }
                 case Job.Walk:
@@ -1285,14 +1289,33 @@ namespace Summit
                 if (Mathf.Exp(-f * f) < 0.04f) return false;   // (lost in the fog: snow, cloud)
             }
             if (haveFrustum && !GeometryUtility.TestPlanesAABB(frustum, new Bounds(p, new Vector3(1.4f, 2.2f, 1.4f)))) return false;
-            // behind the snow: along the line from the eye, any point under the ground
-            int n = Mathf.Clamp(Mathf.CeilToInt(dist / 4f), 2, 40);
+            // behind the snow: along the line from the eye, any point under the ground (every 8 m, on the snow's own
+            // surface rather than the drawn mesh's: a third of the cost a sample, and a hill that hides a person is far
+            // bigger than either difference)
+            int n = Mathf.Clamp(Mathf.CeilToInt(dist / SightStep), 2, 20);
             for (int i = 1; i < n; i++)
             {
                 var q = sightFrom + d * (i / (float)n);
-                if (Slope.DrawnHeight(q.x, q.z) > q.y + 0.25f) return false;
+                if (Slope.Height(q.x, q.z) > q.y + 0.25f) return false;
             }
             return true;
+        }
+        public static float SightStep = 8f;
+        /// <summary>How often each person is looked at for whether they can be seen (s), staggered between them.</summary>
+        public static float SightEvery = 0.3f;
+        /// <summary>Hidden calls made (for the tests: the throttle).</summary>
+        public static int SightChecks;
+
+        /// <summary>
+        /// Hidden, asked at most every SightEvery seconds per person (staggered: they don't all come due on one frame).
+        /// Between checks the answer is "seen", so a person only ever goes once a fresh look has found them out of sight.
+        /// </summary>
+        bool HiddenDue(Agent a)
+        {
+            if (clock < a.lookAt) return false;
+            a.lookAt = clock + SightEvery * (0.8f + 0.4f * Slope.Hash01(a.p != null ? a.p.GetInstanceID() : 0, (int)(clock * 7f), 13));
+            SightChecks++;
+            return Hidden(a);
         }
 
         /// <summary>Nobody can see this person now (head and feet both out of sight).</summary>

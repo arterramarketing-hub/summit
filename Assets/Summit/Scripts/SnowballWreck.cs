@@ -35,11 +35,11 @@ namespace Summit
         readonly List<GameObject> off = new List<GameObject>();
         readonly List<GameObject> pisteDown = new List<GameObject>();
         System.Random rng = new System.Random(7);
+        static readonly List<Renderer> ownRenderers = new List<Renderer>();
+        static readonly List<Collider> ownColliders = new List<Collider>();
 
         /// <summary>Pieces in the air or on the snow now, and things hidden this run (the test tools).</summary>
         public int Live { get { int n = 0; foreach (var b in bits) if (b != null && b.on) n++; return n; } }
-        /// <summary>Is it stepped each frame now (only while pieces are out)? The test tools.</summary>
-        public bool Stepping => enabled;
         public int Hidden => knocked.Count + off.Count;
         /// <summary>What the last thing knocked down was, and whether its own pieces were found to hide (the test tools).</summary>
         public string LastNote { get; private set; } = "";
@@ -152,7 +152,13 @@ namespace Summit
             int was = unseen.Count;
             bool piste = PisteKit.Knock(ob.gameObject, true);
             if (piste) pisteDown.Add(ob.gameObject);
-            else foreach (var r in ob.GetComponentsInChildren<Renderer>()) if (r.enabled) { r.enabled = false; unseen.Add(r); }
+            else
+            {
+                // (its own: a windfall's trunk, its wood and its snow, not the firs planted by it, each an Obstacle of its own)
+                ob.OwnRenderers(ownRenderers);
+                foreach (var r in ownRenderers) if (r.enabled) { r.enabled = false; unseen.Add(r); }
+                ownRenderers.Clear();
+            }
             LastNote = $"{ob.name} ({kind}) {(piste ? "out of the piste kit's mesh" : (unseen.Count - was) + " renderer(s) hidden")}";
             if (kind == BallHit.Hydrant)
             {
@@ -165,6 +171,13 @@ namespace Summit
                 Vector3 head = foot + Vector3.up * PisteKit.GunMast;
                 for (int i = 0; i < 4; i++) Throw(cube, i < 3 ? steel : yellow, head + Rdir() * 0.3f, Quaternion.LookRotation(Rdir()), new Vector3(0.7f, 0.06f, 0.55f), Fling(v, 9f));
                 Throw(cyl, yellow, head, Quaternion.LookRotation(Rdir()), new Vector3(0.9f, 0.08f, 0.9f), Fling(v, 9f));
+            }
+            else if (ob.standHeight > 0f)
+            {
+                // a fir planted by a windfall: lengths of its trunk, from the snow up
+                Vector3 ground = foot - Vector3.up * 2f;   // (WindfallLook: its trunk's solid stands 2 m above where it grows)
+                Trunk(ground, ground + Vector3.up * Mathf.Max(1.5f, ob.standHeight * 0.8f), Mathf.Clamp(0.04f * ob.standHeight, 0.12f, 0.35f), v);
+                smasher?.Splinters(at, v.sqrMagnitude > 0.01f ? v.normalized : Vector3.forward, 40, v.magnitude);
             }
             else
             {
@@ -273,7 +286,7 @@ namespace Summit
         /// <summary>A new run: everything a snowball knocked down stands again, and no pieces lie about.</summary>
         public void RestoreAll()
         {
-            foreach (var ob in knocked) if (ob != null) foreach (var c in ob.GetComponentsInChildren<Collider>(true)) c.enabled = true;
+            foreach (var ob in knocked) if (ob != null) { ob.OwnColliders(ownColliders, true); foreach (var c in ownColliders) c.enabled = true; ownColliders.Clear(); }
             foreach (var g in pisteDown) if (g != null) PisteKit.Knock(g, false);
             foreach (var r in unseen) if (r != null) r.enabled = true;
             foreach (var g in off) if (g != null) g.SetActive(true);

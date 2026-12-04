@@ -140,9 +140,11 @@ namespace Summit
         /// <summary>The finish bonus (0 until the line is crossed).</summary>
         public int Finish { get; private set; }
         public float FinishDiameter { get; private set; }
+        /// <summary>What any ride is paid for crossing the finish (SummitGame.FinishLinePoints), and for shields picked up
+        /// with all of them already on (SHIELDS FULL): banked straight into the score, not through the combo.</summary>
+        public int FinishLine, Shields;
         /// <summary>Things knocked down, things it was too small for, and how many different kinds went down.</summary>
         public int Wrecked, Blocked;
-        public int KindCount => kinds.Count;
         readonly HashSet<BallHit> kinds = new HashSet<BallHit>();
         /// <summary>The biggest it got (m), and the fastest (m/s).</summary>
         public float Biggest, Fastest;
@@ -151,7 +153,7 @@ namespace Summit
         public void Reset()
         {
             System.Array.Clear(pending, 0, Cats); System.Array.Clear(banked, 0, Cats);
-            Chains = 0; Finish = 0; FinishDiameter = 0f; Wrecked = 0; Blocked = 0; kinds.Clear(); Biggest = 0f; Fastest = 0f; Bursts = 0;
+            Chains = 0; Finish = 0; FinishDiameter = 0f; FinishLine = 0; Shields = 0; Wrecked = 0; Blocked = 0; kinds.Clear(); Biggest = 0f; Fastest = 0f; Bursts = 0;
         }
 
         public int Of(Cat c) => banked[(int)c];
@@ -189,15 +191,15 @@ namespace Summit
         public int Finished(float diameter) { FinishDiameter = diameter; Finish = Snowballs.FinishBonus(diameter); return Finish; }
 
         /// <summary>Everything in the rows (the run's score less its distance).</summary>
-        public int Sum { get { int s = Chains + Finish; for (int i = 0; i < Cats; i++) s += banked[i]; return s; } }
+        public int Sum { get { int s = Chains + Finish + FinishLine + Shields; for (int i = 0; i < Cats; i++) s += banked[i]; return s; } }
     }
 
     /// <summary>
     /// The best score on each ride (snowball: "top score per rider"), kept in PlayerPrefs under "summit_best_" and the
     /// ride's own key (Key): "summit_best_snowboard", "summit_best_skis" ... "summit_best_snowball", "summit_best_tube".
-    /// The one best there was before ("summit_best") is still kept as the best on anything (Overall); the first time
-    /// this is read with none of its own keys saved, that old best is given to the snowboard, which every run before
-    /// rides were scored apart was most likely on (Migrate: once, noted under "summit_best_split").
+    /// The one best there was before ("summit_best") is still kept as the best on anything (Overall), and only as that:
+    /// it is given to no ride, since which ride it was set on was never saved. (Saves split before this was settled gave
+    /// it to the snowboard, once, noted under "summit_best_split": what they hold is left as it is.)
     /// </summary>
     public static class TopScores
     {
@@ -213,14 +215,15 @@ namespace Summit
         /// <summary>Every key this keeps (the test tools pin them).</summary>
         public static IEnumerable<string> Keys() { for (int i = 0; i < Count; i++) yield return Key(i); yield return SplitKey; }
 
-        /// <summary>The old single best, given to the snowboard, once.</summary>
+        /// <summary>
+        /// The bests kept apart from here on (noted under SplitKey, once). The old single best stays the best on
+        /// anything and is given to no ride. (A save split before this gave it to the snowboard: left as it is.)
+        /// </summary>
         public static void Migrate()
         {
             if (migrated) return;
             migrated = true;
             if (PlayerPrefs.GetInt(SplitKey, 0) == 1) return;
-            int old = PlayerPrefs.GetInt(OverallKey, 0);
-            if (old > 0 && old > PlayerPrefs.GetInt(Key(0), 0)) PlayerPrefs.SetInt(Key(0), old);
             PlayerPrefs.SetInt(SplitKey, 1);
             PlayerPrefs.Save();
         }

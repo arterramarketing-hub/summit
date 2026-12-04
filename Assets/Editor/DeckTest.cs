@@ -283,10 +283,10 @@ public static class DeckTest
     // ================================================================ building lifts a piece a frame
 
     /// <summary>
-    /// SkiLift building a lift a few pieces a frame, its ramp's collider baked off the main thread (SpreadBuild, as on
-    /// the phone), against all at once (as the batch tools have it): down a whole mountain in 25 m steps, one lift
-    /// Update a step, the longest Update each way; and that with spreading on, every lift in range still ends up with
-    /// all its cable spans, its ramp and the ramp's collider. Log: DECK-SPREAD.
+    /// SkiLift building a lift a few pieces a frame (SpreadBuild, as on the phone), against all at once (as the batch
+    /// tools have it): down a whole mountain in 25 m steps, one lift Update a step, the longest Update each way; and
+    /// that with spreading on, every lift in range still ends up with all its cable spans. Log: DECK-SPREAD. (The
+    /// lifts no longer have a launch ramp, so its counts stay 0.)
     /// </summary>
     public static void Spread()
     {
@@ -310,7 +310,7 @@ public static class DeckTest
                 // (and the frames after it, as the game would run them: what is left to build goes on there)
                 for (int f = 0; f < 6; f++) { sw.Restart(); liftUpd.Invoke(lifts, null); sw.Stop(); ms = sw.Elapsed.TotalMilliseconds; sum += ms; calls++; if (ms > worst) { worst = ms; worstZ = z; } if (z > Course.First + 100f && ms > worstRide) worstRide = ms; }
             }
-            // let the last bakes land, then count what is missing
+            // a few more frames for what is left to build, then count what is missing
             for (int f = 0; f < 60; f++) { System.Threading.Thread.Sleep(5); liftUpd.Invoke(lifts, null); }
             int missingSpans = 0, ramps = 0, rampCols = 0;
             foreach (var lv in (System.Collections.IEnumerable)spans.GetValue(lifts))

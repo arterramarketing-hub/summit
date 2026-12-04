@@ -597,7 +597,6 @@ namespace Summit
 
         // ---------------------------------------------------------------- baking a group into one mesh
 
-        static readonly List<Vector3> bv = new List<Vector3>(), bn = new List<Vector3>();
         static Mesh[] talusHulls;
 
         /// <summary>
@@ -671,7 +670,6 @@ namespace Summit
             return m;
         }
 
-        static readonly List<int> bt = new List<int>();
         static readonly List<Vector3> hv = new List<Vector3>();
 
         /// <summary>

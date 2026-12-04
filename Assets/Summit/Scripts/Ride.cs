@@ -17,6 +17,8 @@ namespace Summit
     /// </summary>
     public class RideFeel
     {
+        /// <summary>A copy of its own, to change without changing the ride's shared numbers (the snowball's, by its size: RiderSnowball.BallFeel).</summary>
+        public RideFeel Copy() => (RideFeel)MemberwiseClone();
         public string Name;
         /// <summary>How soon it comes onto the edge the finger asks for (one over Rider.EdgeTime). Higher: quicker from edge to edge.</summary>
         public float TurnResponse = 1f;

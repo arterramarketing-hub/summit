@@ -29,7 +29,7 @@ namespace Summit
             return w;
         }
         // its outline in its own frame (MakeLodge.py): the hall and the wing, and everything with the terrace and eaves
-        static readonly Rect LodgeHall = Rect.MinMaxRect(-11f, -7f, 11f, 7f), LodgeWing = Rect.MinMaxRect(-16f, -5.5f, -11f, 5f);
+        static readonly Rect LodgeWing = Rect.MinMaxRect(-16f, -5.5f, -11f, 5f);
         static readonly Rect LodgeAll = Rect.MinMaxRect(-17.6f, -8.4f, 19.4f, 12.8f);   // (to x 19: the covered section under the roof's tail)
         const float LodgeTerraceEdge = 12.6f, LodgeRise = 0.17f, LodgeRun = 0.36f;
         /// <summary>The upper floors' level in the lodge's frame (MakeLodge.py's MY): the loft's, and the lookout's deck on the wing's roof.</summary>

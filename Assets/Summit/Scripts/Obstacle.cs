@@ -9,7 +9,8 @@ namespace Summit
         Vector3 VelocityOf(Collider c);
         /// <summary>Who this is (a capsule is passed from one rider to the next: the same collider, someone else).</summary>
         int IdOf(Collider c);
-        void Knock(Collider c, Vector3 throwVelocity, Vector3 at);
+        /// <summary>Hit: thrown down. False if nobody went down (already down, not one to knock over, nobody there).</summary>
+        bool Knock(Collider c, Vector3 throwVelocity, Vector3 at);
     }
 
     public class Obstacle : MonoBehaviour
@@ -23,6 +24,28 @@ namespace Summit
         /// <summary>What the invincible rider smashes through: trees, rocks and animals. Everything else (cabins, cars,
         /// fences, lamp posts, lift towers and stations) stays solid.</summary>
         public bool Smashable => always || label == "Tree" || label == "Rock";
+        /// <summary>A fir planted by a windfall (WindfallLook's stand: not the forest's own): how tall it stands out of
+        /// the snow (m), for a snowball to know it by (Snowballs.TreeKind). 0 for anything else.</summary>
+        public float standHeight;
+
+        /// <summary>
+        /// This obstacle's own colliders, into `into` (cleared first): those under it that are not under another Obstacle
+        /// nested in it (a windfall's planted firs are each their own).
+        /// </summary>
+        public void OwnColliders(System.Collections.Generic.List<Collider> into, bool inactiveToo = false)
+        {
+            into.Clear();
+            GetComponentsInChildren(inactiveToo, into);
+            for (int i = into.Count - 1; i >= 0; i--) if (into[i].GetComponentInParent<Obstacle>(true) != this) into.RemoveAt(i);
+        }
+
+        /// <summary>The same for its renderers.</summary>
+        public void OwnRenderers(System.Collections.Generic.List<Renderer> into)
+        {
+            into.Clear();
+            GetComponentsInChildren(false, into);
+            for (int i = into.Count - 1; i >= 0; i--) if (into[i].GetComponentInParent<Obstacle>(true) != this) into.RemoveAt(i);
+        }
 
         /// <summary>
         /// The point of a collider's surface nearest p, as Collider.ClosestPoint gives it; a solid that is not convex (a

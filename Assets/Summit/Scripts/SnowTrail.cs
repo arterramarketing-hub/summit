@@ -51,8 +51,6 @@ namespace Summit
         int rowsBuilt;   // the rows of the current chunk already worked out (each depends only on its own point)
         // one side's profile, centre outward: how far out, and how high (reused from row to row)
         readonly float[] profOut = new float[7], profUp = new float[7];
-        // across the track (left to right): frayed edge, outer slope, clod, crest, lip, wall, floor ... and back
-        static readonly float[] U = { 0.0f, 0.12f, 0.22f, 0.27f, 0.33f, 0.38f, 0.43f, 0.5f, 0.57f, 0.62f, 0.67f, 0.73f, 0.78f, 0.88f, 1.0f };
         int[] tri;
 
         /// <summary>

@@ -15,7 +15,8 @@ using Progress = Summit.Progress;
 /// thing down nor cost the ball anything; a ball stuck (no way made for StuckFor s while up); a position, speed or
 /// size that is not a number, or a speed past any sense; a score that does not come out the same for the same mountain
 /// and line; an end screen whose rows do not add up to the score; and a ride's best score that is not saved, not read
-/// back, or that shows up under any other ride (the old single best is given to the snowboard, once).
+/// back, or that shows up under any other ride (the old single best stays the best on anything, given to no ride; a save
+/// that gave it to the snowboard before keeps it there). A finished run ends through the game's own finish (FinishStep).
 /// Lines start SNOWBALL; the last is "SNOWBALL done: ..." with the ride count, the final diameters, the scores and
 /// "N failure(s)". Exits 1 on any failure.
 /// Batch: -batchmode -nographics -quit -projectPath . -executeMethod SnowballTest.Run
@@ -175,13 +176,21 @@ public static class SnowballTest
         bool none = true;
         for (int i = 0; i < TopScores.Count; i++) none &= TopScores.Best(i) == 0;
         Check("BEST a fresh player has none on any ride", none && TopScores.Overall == 0);
-        // the old single best goes to the snowboard, once
+        // the old single best stays the best on anything, and is no ride's
         foreach (var k in TopScores.Keys()) PlayerPrefs.DeleteKey(k);
         PlayerPrefs.SetInt(TopScores.OverallKey, 4321);
         TopScores.Forget();
-        bool onlyBoard = TopScores.Best(0) == 4321;
-        for (int i = 1; i < TopScores.Count; i++) onlyBoard &= TopScores.Best(i) == 0;
-        Check("BEST the old single best is the snowboard's, and nobody else's", onlyBoard && TopScores.Overall == 4321, $"board {TopScores.Best(0)}, overall {TopScores.Overall}");
+        bool noRide = true;
+        for (int i = 0; i < TopScores.Count; i++) noRide &= TopScores.Best(i) == 0;
+        Check("BEST the old single best is the best on anything, and no ride's", noRide && TopScores.Overall == 4321 && PlayerPrefs.GetInt(TopScores.SplitKey, 0) == 1, $"board {TopScores.Best(0)}, overall {TopScores.Overall}");
+        // a save split before (the old best given to the snowboard then): left as it is
+        foreach (var k in TopScores.Keys()) PlayerPrefs.DeleteKey(k);
+        PlayerPrefs.SetInt(TopScores.OverallKey, 4321); PlayerPrefs.SetInt(TopScores.SplitKey, 1); PlayerPrefs.SetInt(TopScores.Key(0), 4321);
+        TopScores.Forget();
+        Check("BEST a save split before keeps the snowboard's best as it was", TopScores.Best(0) == 4321 && TopScores.Overall == 4321, $"board {TopScores.Best(0)}, overall {TopScores.Overall}");
+        foreach (var k in TopScores.Keys()) PlayerPrefs.DeleteKey(k);
+        PlayerPrefs.DeleteKey(TopScores.OverallKey);
+        TopScores.Forget();
         // each ride keeps its own
         for (int i = 0; i < TopScores.Count; i++)
         {
@@ -391,8 +400,11 @@ public static class SnowballTest
         res.final = r.BallDiameter; res.biggest = r.BallBiggest; res.time = t; res.wrecked = r.BallBroken; res.blocked = r.BallBlocked; res.kinds = r.BallKinds; res.bursts = r.BallBursts; res.falls = falls;
         int hidden = game.Wreck != null ? game.Wreck.Hidden : 0, bits = game.Wreck != null ? game.Wreck.Live : 0;
         int bestBefore = TopScores.Best(RideKind.Snowball, false), boardBefore = TopScores.Best(RideKind.Snowboard, false), tubeBefore = TopScores.Best(RideKind.Snowboard, true);
-        // the end, as the game ends it: the finish bonus, the ride's best, the slip's rows
-        typeof(SummitGame).GetMethod("ToEnd", NP).Invoke(game, new object[] { res.finished ? "YOU SURVIVED" : "WIPED OUT", false, false });
+        // the end, as the game ends it: through the finish (FinishStep: the finish line's points, the ball's bonus), or
+        // ended where it is; the ride's best, the slip's rows
+        bool through = res.finished && (bool)typeof(SummitGame).GetMethod("FinishStep", NP).Invoke(game, null);
+        if (res.finished) Check($"FINISH seed {seed} {line}{(people ? "" : " (nobody about)")}: through the game's own finish", through);
+        if (!through) typeof(SummitGame).GetMethod("ToEnd", NP).Invoke(game, new object[] { res.finished ? "YOU SURVIVED" : "WIPED OUT", false, false });
         int score = (int)typeof(SummitGame).GetProperty("Score", NP).GetValue(game);
         res.score = score; res.rank = Snowballs.Rank(score);
         int sum = 0; string rows = "";

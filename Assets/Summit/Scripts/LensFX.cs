@@ -59,6 +59,8 @@ namespace Summit
         /// -1 if the streaks turn out to be centred too low and the rider's legs are smeared instead of the sky's edge.
         /// </summary>
         public static float BlurUp = 1f;
+        /// <summary>The phone is hot (Heat at Serious or above): no lens pass at all, halation included.</summary>
+        public static bool HeatOff;
         LensDistortion lensRef;
         float warpBase, scaleBase = 1f, shown = -1f;
         DayNight dayNight; bool lookedForDayNight;
@@ -126,6 +128,7 @@ namespace Summit
         /// </summary>
         bool Needed()
         {
+            if (HeatOff) return false;
             bool lens = Strength > 0.001f && (edge.x > 0f || edge.y > 0f || barrel > 0f);
             return lens || Blur > 0f || halation > 0;
         }

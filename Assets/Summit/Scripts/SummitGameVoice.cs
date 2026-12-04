@@ -76,7 +76,7 @@ namespace Summit
         void StartScreaming()
         {
             screamT = 0f; screamSlowT = 0f; audioFx.StartScreaming();
-            if (autoplay || showDiag) Debug.Log("SUMMIT SCREAM start v=" + (rider.Speed * 3.6f).ToString("F0") + " km/h");
+            if (autoplay) Debug.Log("SUMMIT SCREAM start v=" + (rider.Speed * 3.6f).ToString("F0") + " km/h");
         }
 
         // the screaming goes on, clip after clip, until the body has slowed below 10 km/h (held for a moment, so a
@@ -90,7 +90,7 @@ namespace Summit
             if (!rider.Crashed || (screamT > 0.8f && screamSlowT > 0.3f))
             {
                 audioFx.StopScreaming();
-                if (autoplay || showDiag) Debug.Log("SUMMIT SCREAM stop after " + screamT.ToString("F1") + " s, body at " + (body.RagdollSpeed * 3.6f).ToString("F0") + " km/h");
+                if (autoplay) Debug.Log("SUMMIT SCREAM stop after " + screamT.ToString("F1") + " s, body at " + (body.RagdollSpeed * 3.6f).ToString("F0") + " km/h");
             }
         }
     }

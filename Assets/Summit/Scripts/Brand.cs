@@ -306,15 +306,6 @@ namespace Summit
                 ripple.rectTransform.sizeDelta = Vector2.one * Mathf.Lerp(40f, 150f, Out(ph));
                 ripple.color = A(Gold, 0.85f * (1f - ph) * on);
             }
-            /// <summary>Show its middle frame now (the test tools).</summary>
-            public void Freeze(float phase)
-            {
-                at = Time.unscaledTime - phase * 1.4f; on = 1f;
-                dot.enabled = ripple.enabled = true; dot.transform.GetChild(0).GetComponent<Image>().enabled = true;
-                dot.color = A(Ink, 0.5f); dot.transform.GetChild(0).GetComponent<Image>().color = Gold;
-                ripple.rectTransform.sizeDelta = Vector2.one * Mathf.Lerp(40f, 150f, Out(phase));
-                ripple.color = A(Gold, 0.85f * (1f - phase));
-            }
         }
     }
 }

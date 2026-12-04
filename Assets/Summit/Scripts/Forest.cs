@@ -1122,7 +1122,7 @@ namespace Summit
                     var q = tree ? spareTree : spareRock;
                     var g = q.Count > 0 ? q.Dequeue() : NewCollider(tree);
                     g.SetActive(true);
-                    g.GetComponent<Collider>().enabled = true;   // (an invincible rider switches off what it smashes)
+                    ColOf(g).enabled = true;   // (an invincible rider switches off what it smashes)
                     g.transform.position = pl.foot;
                     if (tree) TrunkBox(g, pl);
                     else RockBox(g, pl);
@@ -1671,12 +1671,21 @@ namespace Summit
             return w;
         }
 
+        // each hit shape's collider, kept as it is made (placing one asked GetComponent for it every time)
+        readonly Dictionary<GameObject, Collider> hitCols = new Dictionary<GameObject, Collider>();
+        Collider ColOf(GameObject g)
+        {
+            if (!hitCols.TryGetValue(g, out var c) || c == null) { c = g.GetComponent<Collider>(); hitCols[g] = c; }
+            return c;
+        }
+
         GameObject NewCollider(bool tree)
         {
             var g = new GameObject(tree ? "TreeHit" : "RockHit");
             if (tree) treeHits.Add(g);
             g.transform.SetParent(transform, false);
-            g.AddComponent<MeshCollider>().convex = true;   // a tree's trunk post, a rock's hull
+            var mc = g.AddComponent<MeshCollider>(); mc.convex = true;   // a tree's trunk post, a rock's hull
+            hitCols[g] = mc;
             var ob = g.AddComponent<Obstacle>();
             ob.label = tree ? "Tree" : "Rock";
             return g;

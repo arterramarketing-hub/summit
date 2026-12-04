@@ -224,6 +224,9 @@ namespace Summit
         /// <summary>The warning's pulse now (0..1; -1 none), for the tests.</summary>
         public float HitPulseNow => hitPulse;
 
+        /// <summary>A menu is up (paused, settings, the closet, the start page, a shop panel, the end screen): 30 fps will do.</summary>
+        internal bool InMenu => paused || settingsOpen || state == State.Title || state == State.Buried || ClosetStage.Showing != null || (meta != null && meta.PanelOpen);
+
         void SetPaused(bool on)
         {
             paused = on;
@@ -232,6 +235,7 @@ namespace Summit
             if (!on) { rider.CancelPop(); input.SwallowCurrentPress(); }   // a menu tap is never a jump
             AudioListener.pause = on;
             hud.ShowPause(on);   // (it reads every setting as it comes up)
+            FramePace.Set(InMenu);
             input.SwallowCurrentPress();
         }
 
@@ -549,6 +553,7 @@ namespace Summit
             stateTimer = 0f;
             if (rollOn) { rider.input = null; rider.Steer = 0f; }   // hands off: the board runs on out through the finish and slows on the flat
             else rider.Stop();
+            rider.BallRunOver = true;   // (snowball: rolling on out, it meets nothing, grows no more and never bursts)
             endFade = 0f; hud.SetAlpha(0f); meta.SetEndAlpha(0f);   // the end screen fades in
             if (rider.Snowball && title == "YOU SURVIVED") trickPoints += ballScore.Finished(rider.BallDiameter);   // (snowball: the finish pays by the ball that crosses the line)
             int s = Score;
@@ -577,21 +582,12 @@ namespace Summit
             meta.SetMode(MetaUi.Mode.End);
         }
 
-        const bool showDiag = false;
-        float diagT, diagSum, diagMax; int diagFrames, gc0;
         void Diagnostics()
         {
             float r = Time.unscaledDeltaTime;
-            diagFrames++; diagSum += r; if (r > diagMax) diagMax = r; diagT += r;
-            if (r > 0.034f && (showDiag || autoplay))   // logging every hitch on the phone makes the hitch worse
+            if (r > 0.034f && autoplay)   // logging every hitch on the phone makes the hitch worse
                 Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", "SUMMIT HITCH " + (r * 1000f).ToString("0") + " ms  state=" + state + "  air=" + rider.Airborne +
                           "  speed=" + rider.Speed.ToString("0.0") + "  gc=" + System.GC.CollectionCount(0));   // (no stack trace: measuring must not cost)
-            if (diagT >= 0.5f)
-            {
-                if (showDiag) hud.SetDiag((diagFrames / diagSum).ToString("0") + " fps  worst " + (diagMax * 1000f).ToString("0") +
-                            " ms  gc " + (System.GC.CollectionCount(0) - gc0));
-                diagT = diagSum = diagMax = 0f; diagFrames = 0;
-            }
         }
 
         void Update()
@@ -610,6 +606,7 @@ namespace Summit
             // a gentler lens in the camp (its camera is close, among straight lines), the player's own on the slope
             // (none at all in the closet's studio: it would bend the hero)
             lensFx.Strength = ClosetStage.Showing != null ? 0f : Mathf.MoveTowards(lensFx.Strength, state == State.Hub ? 0.3f : 1f, Time.unscaledDeltaTime * 1.4f);
+            FramePace.Set(InMenu);   // 30 fps in the menus, 60 with the camera moving (FramePace)
             switch (state)
             {
                 case State.Arrive:
@@ -689,16 +686,7 @@ namespace Summit
                         if (body.RagdollBelowSnow > 3f) { crevasseWatch = false; rider.StayDown = true; wipeoutTimer = 2.0f; endTitle = "WIPED OUT"; receipt.Crevasse(); }
                         else if (!rider.Crashed) crevasseWatch = false;   // caught the lip: you live
                     }
-                    if (!rider.Crashed && !rider.Airborne && !slide.Caught && rider.Z > Slope.FinishZ + 30f)
-                    {
-                        // through the finish at the base: the whole mountain, done
-                        combo.Bank();
-                        trickPoints += 5000;
-                        Missions.Finished();
-                        audioFx.Play(Sfx.TrickBig, 4);
-                        ToEnd("YOU SURVIVED", false, true);   // carry on through the arch while the screen fades in
-                        break;
-                    }
+                    if (FinishStep()) break;
                     // (only the device-test autoplay, with nobody to tap, moves on from a fatal fall by itself)
                     if (autoplay && wipeoutTimer > 0f && !slide.Caught) { if (!body.RagdollMoving) wipeoutTimer -= dt; if (wipeoutTimer <= 0f) { ToEnd(endTitle, false); break; } }
                     StepCombo(dt);
@@ -895,6 +883,24 @@ namespace Summit
             downBefore = rider.Crashed;
         }
 
+        /// <summary>
+        /// Through the finish at the base: the whole mountain, done (true: the run is over, the board carrying on through
+        /// the arch while the end screen fades in). Each riding frame asks; so do the test tools, which have no Update.
+        /// </summary>
+        bool FinishStep()
+        {
+            if (state != State.Riding || rider.Crashed || rider.Airborne || slide.Caught || rider.Z <= Slope.FinishZ + 30f) return false;
+            combo.Bank();
+            trickPoints += FinishLinePoints;
+            if (rider.Snowball) ballScore.FinishLine += FinishLinePoints;   // (its own row on the snowball's slip)
+            Missions.Finished();
+            audioFx.Play(Sfx.TrickBig, 4);
+            ToEnd("YOU SURVIVED", false, true);   // carry on through the arch while the screen fades in
+            return true;
+        }
+        /// <summary>What crossing the finish pays, on any ride.</summary>
+        public const int FinishLinePoints = 5000;
+
         /// <summary>For the test tools (batchmode never runs Update): a frame of the points, on their clock.</summary>
         public void TestPoints(float dt) { StepCombo(dt); hud.ComboShow(state == State.Riding ? combo : null); hud.StepPoints(dt); }
 
@@ -922,6 +928,7 @@ namespace Summit
             else if (rider.Shields >= Rider.MaxShields)
             {
                 trickPoints += 250;
+                if (rider.Snowball) ballScore.Shields += 250;   // (its own row on the snowball's slip)
                 hud.Flash("SHIELDS FULL", "+250", 0.9f);
                 audioFx.Play(Sfx.ShieldFull);
             }
@@ -1049,6 +1056,7 @@ namespace Summit
         {
             if (state != State.Riding) return;
             crashTap.Arm(RiderInput.PointerHeld(), RiderInput.SpaceHeld()); crashTapQueued = false;
+            if (rider.Snowball) { SnowballCrash(why); return; }   // (snowball: it bursts, the avalanche's too; nobody is thrown, hurt or billed)
             if (why == Avalanche.Cause)
             {
                 // the slide took the board out from under you: no fall counted, no getting up (see Avalanche)
@@ -1061,7 +1069,6 @@ namespace Summit
 #endif
                 return;
             }
-            if (rider.Snowball) { SnowballCrash(why); return; }   // (snowball: it bursts; nobody is thrown, hurt or billed)
             combo.Drop();   // whatever was in hand is gone
             falls++;
             int left = Progress.Falls(MaxFalls) - falls;   // a spare helmet from the camp adds one

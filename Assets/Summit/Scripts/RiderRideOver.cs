@@ -180,9 +180,6 @@ namespace Summit
             return Mathf.Max(0f, y - Slope.DrawnHeight(x, z));
         }
 
-        /// <summary>The top of the low things under (x, z), as a board would ride it (-infinity where there are none).</summary>
-        float OverHeight(float x, float z) => OverTop(x, z, out float y, out _) ? y : float.NegativeInfinity;
-
         /// <summary>
         /// The highest low thing under (x, z) and which way its top faces there (a side or rim too steep to ride taken
         /// as level, as the board steps over its edge, so it is never too steep to stand on and never a ramp).

@@ -8,8 +8,11 @@ namespace Summit
         void Awake()
         {
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = 60;
-            Time.fixedDeltaTime = 1f / 120f;   // physics in small steps; the rider is interpolated between them
+            FramePace.Set(false);   // 60 (30 in the menus, and when the phone is very hot: FramePace, Heat)
+            // physics in small steps; the rider is interpolated between them. (Kept at 1/120 when the phone is hot too: a
+            // coarser step would change how riding feels, so Heat leaves it alone. Halving it is the next big saving if
+            // ever needed, but only with the riding retuned and the ride tests rerun.)
+            Time.fixedDeltaTime = 1f / 120f;
             // after a long frame, catch up at most 50 ms of physics (6 steps), not a third of a second's worth, which only
             // made the next frame long too (set here: the batch tools leave TimeManager.asset changed)
             Time.maximumDeltaTime = 0.05f;
@@ -153,7 +156,7 @@ namespace Summit
                 }
             };
             if (MountainRiders.Current != null) MountainRiders.Current.Grunted = (at, female) => { if (state == State.Riding) audioFx.PlayPerson(female ? Sfx.Yelp : Sfx.Grunt); };   // (theirs: heard on a snowball too)
-            rider.GrindStart += f => { if (state == State.Riding) audioFx.Play(f.kind == Course.Kind.Rail ? Sfx.GrindRail : Sfx.GrindBox); };
+            rider.GrindStart += f => { if (state == State.Riding && f.kind != Course.Kind.Log) audioFx.Play(f.kind == Course.Kind.Rail ? Sfx.GrindRail : Sfx.GrindBox); };   // (a log: no metal's ring, nor a box's)
             // a numbered flag wherever a fall came to rest, for the rest of the run
             flags = new GameObject("FallFlags").AddComponent<FallFlags>();
             flags.Build(jacket != null ? jacket.shader : null);
@@ -318,6 +321,7 @@ namespace Summit
             post = vol != null ? vol.profile : null;
             lensFx = cam.gameObject.AddComponent<LensFX>();
             lensFx.Build(cam);
+            gameObject.AddComponent<Heat>().Build(post, atmo);   // quality stepped down as the phone heats (Heat.cs)
             pov = PlayerPrefs.GetInt(ChaseCamera.PovPref, 0) == 1;
             chase.pov = pov; chase.body = body; chase.lensFx = lensFx;
             Tuning.Load();

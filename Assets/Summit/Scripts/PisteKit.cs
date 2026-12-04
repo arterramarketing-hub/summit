@@ -9,8 +9,7 @@ namespace Summit
     ///  - bamboo piste poles with an orange disc, every 20-30 m along both edges of the groomed run;
     ///  - rope lines on bamboo poles, with crossed black-and-yellow poles ("closed") at their ends, where the edge is a
     ///    drop: along the piste side of the deadly walls, along a ridge's or a ledge's cliff side, and across the
-    ///    cliff band where a jump cliff runs on out of the piste into the rough (and wherever RopeLine is asked for:
-    ///    the gap entries of cliff bands to come);
+    ///    cliff band where a jump cliff runs on out of the piste into the rough;
     ///  - snow guns on short towers with a hydrant beside each, down one edge of the lower mountain;
     ///  - a patrol hut, red with a white cross, and its rescue toboggan, beside the top station of the highest lift.
     /// Laid out once per mountain (a pure function of it, like the rest), and drawn in one mesh per 200 m stretch
@@ -50,24 +49,9 @@ namespace Summit
         static Rope[] ropes = new Rope[0];
         static int laidFor = int.MinValue;
         static bool laying;
-        static readonly List<List<Vector2>> asked = new List<List<Vector2>>();
-        static readonly List<int> askedSeed = new List<int>();
 
         /// <summary>Everything on today's mountain (laid out the first time it is asked for).</summary>
         public static Item[] Items { get { Lay(); return items; } }
-
-        /// <summary>
-        /// A rope line along these points (x, z), on bamboo poles, with a crossed "closed" pair at each end: for
-        /// a cliff band's gap entry, a closed traverse, anything another builder needs roped off. Lasts for this
-        /// mountain (call it again for the next one).
-        /// </summary>
-        public static void RopeLine(IList<Vector2> points)
-        {
-            if (points == null || points.Count < 2) return;
-            asked.Add(new List<Vector2>(points)); askedSeed.Add(Slope.Seed);
-            laidFor = int.MinValue;   // laid out again, with it
-            if (Instance != null) Instance.Settle();
-        }
 
         /// <summary>Why things were not put up, by reason (the test tools log it).</summary>
         public static readonly Dictionary<string, int> Fails = new Dictionary<string, int>();
@@ -96,7 +80,6 @@ namespace Summit
                 LayJumpCliffs(list, rl);
                 LayBands(list, rl);
                 LayBlindLips(list);
-                for (int i = 0; i < asked.Count; i++) if (askedSeed[i] == Slope.Seed) Line(list, rl, asked[i], true, true);
                 LayEdges(list);
                 LayFarSide(list, rl);
                 LayGuns(list);
@@ -478,6 +461,7 @@ namespace Summit
             Breakable.Restored -= TieUp;
             Settle();
             if (Instance == this) Instance = null;
+            if (current == this) current = null;
         }
 
         class Bin
@@ -490,6 +474,7 @@ namespace Summit
             public readonly Dictionary<int, Vector2Int> range = new Dictionary<int, Vector2Int>();   // item or rope (-1 - id) -> verts
             public readonly Dictionary<int, Vector2Int> slack = new Dictionary<int, Vector2Int>();   // a rope's two fallen halves
             public readonly List<int> ropeIds = new List<int>();
+            public readonly Dictionary<GameObject, int> solids = new Dictionary<GameObject, int>();   // (snowball: a snow gun's or hydrant's solid -> its item; gone with the stretch)
         }
 
         // which ropes are down this run, and which poles
@@ -558,7 +543,7 @@ namespace Summit
                 int v0 = d.v.Count;
                 Draw(d, it);
                 b.range[it.id] = new Vector2Int(v0, d.v.Count);
-                Solid(b.root.transform, it);
+                Solid(b, it);
                 poleDown.Remove(it.id);   // (built again: standing again)
             }
             // a rope belongs to the stretch its first pole is in
@@ -642,8 +627,9 @@ namespace Summit
 
         // ---------------------------------------------------------------- what can be hit
 
-        void Solid(Transform root, Item it)
+        void Solid(Bin bin, Item it)
         {
+            var root = bin.root.transform;
             switch (it.kind)
             {
                 case Kind.EdgePole:
@@ -663,7 +649,7 @@ namespace Summit
                     g.transform.SetParent(root, false);
                     g.transform.position = it.foot;
                     g.AddComponent<Obstacle>().label = it.size < 0f ? "Hydrant" : "Snow Gun";
-                    solidIds[g] = it.id; current = this;   // (snowball: Knock)
+                    bin.solids[g] = it.id; current = this;   // (snowball: Knock)
                     if (it.size < 0f)
                     {
                         var cc = g.AddComponent<CapsuleCollider>();
@@ -697,8 +683,9 @@ namespace Summit
             }
         }
 
-        static readonly Dictionary<GameObject, int> solidIds = new Dictionary<GameObject, int>();
         static PisteKit current;
+        /// <summary>The snow guns' and hydrants' solids known in the stretches built now (the test tools: no more than are standing).</summary>
+        public static int SolidsKnown { get { int n = 0; if (current != null) foreach (var b in current.bins.Values) n += b.solids.Count; return n; } }
 
         /// <summary>
         /// (snowball) A snow gun or a hydrant knocked down by a snowball (down), or put back for a new run: out of its
@@ -706,9 +693,9 @@ namespace Summit
         /// </summary>
         public static bool Knock(GameObject solid, bool down)
         {
-            if (current == null || solid == null || !solidIds.TryGetValue(solid, out int id)) return false;
+            if (current == null || solid == null) return false;
             var b = current.BinOf(solid.transform.position.z);
-            if (b == null || !b.range.TryGetValue(id, out var r)) return false;
+            if (b == null || !b.solids.TryGetValue(solid, out int id) || !b.range.TryGetValue(id, out var r)) return false;
             if (down) Hide(b, r); else Show(b, r);
             return true;
         }

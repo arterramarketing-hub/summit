@@ -64,8 +64,6 @@ namespace Summit
         /// jump ahead or not yet on its approach, 4 beside its lip, 5 going too far off its line, 6 on a line that passes it,
         /// 7 a ride-on feature it is coming onto.</summary>
         public int LipKept { get; private set; }
-        /// <summary>The jump being helped onto (while LipAssist is over 0).</summary>
-        public JumpLine LipJump => lipJump;
 
         JumpLine lipJump; bool lipHas; int lipClock; float lipAskedZ = float.NaN;
 

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -72,47 +71,13 @@ namespace Summit
 
         /// <summary>
         /// A lift coming into range is built a few pieces a frame (its cable span by span, its hill's sign), not all in
-        /// one: it comes into range 650 m ahead, long before any of it is near. Colliders made here are baked off the
-        /// main thread before they are put on. (The batch tools, which call Update a few times and look, get it all at once.)
+        /// one: it comes into range 650 m ahead, long before any of it is near. (The batch tools, which call Update a few
+        /// times and look, get it all at once.)
         /// </summary>
         public static bool SpreadBuild;
         const int BuildsPerRefresh = 2;
         int buildBudget;
         bool buildMore;
-        const MeshColliderCookingOptions Cook = MeshColliderCookingOptions.CookForFasterSimulation | MeshColliderCookingOptions.EnableMeshCleaning
-                                                | MeshColliderCookingOptions.WeldColocatedVertices | MeshColliderCookingOptions.UseFastMidphase;
-        class Baking { public GameObject go; public Mesh mesh; public Task task; public bool freed; }
-        readonly List<Baking> baking = new List<Baking>();
-
-        /// <summary>A collider for this mesh, its cooking done on a worker thread (Physics.BakeMesh) and put on when ready.</summary>
-        void BakeCollider(GameObject go, Mesh mesh)
-        {
-            int id = mesh.GetInstanceID();
-            if (!SpreadBuild) { Physics.BakeMesh(id, false, Cook); Attach(go, mesh); return; }
-            baking.Add(new Baking { go = go, mesh = mesh, task = Task.Run(() => Physics.BakeMesh(id, false, Cook)) });
-        }
-
-        static void Attach(GameObject go, Mesh mesh)
-        {
-            var mc = go.AddComponent<MeshCollider>();
-            mc.cookingOptions = Cook;   // (as it was baked: the baked data is used, nothing is cooked here)
-            mc.sharedMesh = mesh;
-        }
-
-        /// <summary>Colliders whose baking has finished go on; a mesh whose lift went meanwhile is let go now.</summary>
-        void FinishBakes()
-        {
-            for (int i = baking.Count - 1; i >= 0; i--)
-            {
-                var b = baking[i];
-                if (!b.task.IsCompleted) continue;
-                if (b.freed || b.go == null) { if (b.mesh != null) Destroy(b.mesh); }
-                else Attach(b.go, b.mesh);
-                baking.RemoveAt(i);
-            }
-        }
-
-        bool Baking_(Mesh m) { foreach (var b in baking) if (b.mesh == m) { b.freed = true; return true; } return false; }
         static double Clock => TestClock >= 0.0 ? TestClock : Time.timeAsDouble;
         // ---------------------------------------------------------------- the restraint bar (lifttop2)
 
@@ -410,7 +375,6 @@ namespace Summit
                 Refresh(p);
                 PerfMarks.MarkIfOver("lifts", t0, 0.5);
             }
-            if (baking.Count > 0) FinishBakes();
             Chairs(p);
             Bend();
             Draw();
@@ -436,8 +400,8 @@ namespace Summit
             Roofs.Remove(lv.deckTop); Roofs.Remove(lv.deckBottom); lv.deckTop = lv.deckBottom = null;
             Roofs.Remove(lv.wingTop); Roofs.Remove(lv.lipTop); lv.wingTop = lv.lipTop = null;
             if (lv.root == null) return;
-            // the cables' meshes are ours (the sign's are Unity's); one still being baked is let go once that is done
-            foreach (var mf in lv.root.GetComponentsInChildren<MeshFilter>(true)) if (mf.sharedMesh != null && mf.sharedMesh.name.StartsWith("Lift") && !Baking_(mf.sharedMesh)) Destroy(mf.sharedMesh);
+            // the cables' meshes are ours (the sign's are Unity's)
+            foreach (var mf in lv.root.GetComponentsInChildren<MeshFilter>(true)) if (mf.sharedMesh != null && mf.sharedMesh.name.StartsWith("Lift")) Destroy(mf.sharedMesh);
             Destroy(lv.root);
             lv.root = null;
         }

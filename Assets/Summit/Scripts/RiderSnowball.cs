@@ -49,7 +49,18 @@ namespace Summit
         readonly HashSet<BallHit> ballKinds = new HashSet<BallHit>();
         readonly HashSet<int> ballGone = new HashSet<int>();     // park features knocked down this run
         readonly HashSet<int> ballBonked = new HashSet<int>();   // and those it was too small for (once each)
-        readonly Collider[] ballNear = new Collider[96];
+        Collider[] ballNear = new Collider[96];   // (grown, and the look made again, whenever it comes back full: BallStep)
+        /// <summary>What the ball looks for what it meets in: everything but the crevasses' ice and the rails' and boxes'
+        /// own solids (CourseDressing.IceLayer: no Obstacle on them, so they only took up room). The terrain has no
+        /// colliders at all (the snow is Slope's heights).</summary>
+        public const int BallMask = ~(1 << CourseDressing.IceLayer);
+        RideFeel ballOwnFeel;
+        /// <summary>The snowball's numbers, the rider's own copy: BallFeel changes them by its size each step, and the
+        /// ride's shared ones (Rides.Of) stay as they are.</summary>
+        RideFeel BallOwnFeel() => ballOwnFeel ??= Rides.Of(RideKind.Snowball).Copy();
+        /// <summary>The run is over (through the finish, rolling on behind the end screen, or ended): the ball meets
+        /// nothing, grows no more, pays nothing and is never bogged down. Set by the game at its end; a new run clears it.</summary>
+        public bool BallRunOver;
         readonly List<Course.Feature> ballFeats = new List<Course.Feature>();
         float ballGrace, ballClock, ballStill;
         /// <summary>Slower than StillSpeed (m/s) for StillFor s on end, the ball is bogged down and falls apart.</summary>
@@ -62,6 +73,7 @@ namespace Summit
         {
             ballArea = Snowballs.StartDiameter * Snowballs.StartDiameter;
             BallBiggest = Snowballs.StartDiameter; BallFastest = 0f; BallBroken = 0; BallBlocked = 0; BallBursts = 0; BallFreeHit = null;
+            BallRunOver = false;
             ballKinds.Clear(); ballGone.Clear(); ballBonked.Clear(); ballGrace = 0f; ballClock = 0f; ballStill = 0f; ballMilestone = 0; ballSpeedStep = 0; ballLastBlock = null;
             lastPersonId = -1; lastPersonAt = -9f;
             if (Snowball) BallFeel();
@@ -100,7 +112,7 @@ namespace Summit
         /// <summary>The ball loses this share of its snow (0..1, before Snowballs.LossScale). Too small after it, it bursts.</summary>
         void BallLose(float share)
         {
-            if (InvincibleTime > 0f) return;   // (the star: nothing takes any of it)
+            if (InvincibleTime > 0f || BallRunOver) return;   // (the star: nothing takes any of it; nor anything once the run is over)
             share = Mathf.Clamp01(share * Snowballs.LossScale);
             // (its snow goes with the cube of its diameter: the diameter squared with the two-thirds power of what is left)
             ballArea *= Mathf.Pow(1f - share, 2f / 3f);
@@ -128,6 +140,7 @@ namespace Summit
         Vector3 BallStep(float dt, Vector3 p, Vector3 v)
         {
             BallFeel();
+            if (BallRunOver) return v;   // (past the end: only rolling on out, as it is)
             ballClock += dt;
             ballGrace -= dt;
             float flat = Mathf.Sqrt(v.x * v.x + v.z * v.z);
@@ -154,7 +167,15 @@ namespace Summit
 
             // ---- what the ball is about to touch
             Vector3 c = p + Vector3.up * (r - R), c2 = c + v * dt;
-            int k = Physics.OverlapCapsuleNonAlloc(c, c2, Mathf.Max(r * 0.94f, R), ballNear, ~0, QueryTriggerInteraction.Ignore);
+            float reachR = Mathf.Max(r * 0.94f, R);
+            int k = Physics.OverlapCapsuleNonAlloc(c, c2, reachR, ballNear, BallMask, QueryTriggerInteraction.Ignore);
+            // (full: there may be more it did not hand back, and which it left out would be the physics' choice. Room for
+            // twice as many, and the look again)
+            while (k == ballNear.Length && ballNear.Length < 4096)
+            {
+                ballNear = new Collider[ballNear.Length * 2];
+                k = Physics.OverlapCapsuleNonAlloc(c, c2, reachR, ballNear, BallMask, QueryTriggerInteraction.Ignore);
+            }
             for (int i = 0; i < k && !Crashed; i++)
             {
                 var col = ballNear[i];
@@ -179,11 +200,7 @@ namespace Summit
                     // (Smashed: the game topples, shatters, bowls); the rest are SnowballWreck's
                     Vector3 was = v;
                     if (forest || ob.always) { if (!Smash(ob, col)) continue; }
-                    else
-                    {
-                        foreach (var oc in ob.GetComponentsInChildren<Collider>()) oc.enabled = false;
-                        SnowballWreck.Instance?.Knock(ob, kind, at, was);
-                    }
+                    else BallKnock(ob, kind, at, was);
                     v = BallHitDone(kind, true, at, v);
                 }
                 else
@@ -213,7 +230,7 @@ namespace Summit
                     float reach = r + f.halfWidth;
                     if ((c - on).sqrMagnitude > reach * reach) continue;
                     BallHit kind = f.kind == Course.Kind.Box ? BallHit.Box : f.kind == Course.Kind.Rail ? BallHit.Rail : BallHit.Log;
-                    GrindStart?.Invoke(f);   // (it counts as that rail or box for the day's missions, and rings as one)
+                    if (kind != BallHit.Log) GrindStart?.Invoke(f);   // (it counts as that rail or box for the day's missions, and rings as one; a log is neither)
                     if (Snowballs.Breaks(kind, d))
                     {
                         ballGone.Add(f.id);
@@ -234,6 +251,20 @@ namespace Summit
             return v;
         }
 
+        static readonly List<Collider> ballOwn = new List<Collider>();
+        /// <summary>
+        /// Something that is no forest tree, rock or animal goes down: its own solids off (not those of anything with an
+        /// Obstacle of its own under it: a windfall's planted firs stand until they are hit themselves) and SnowballWreck
+        /// hides it and throws its pieces.
+        /// </summary>
+        void BallKnock(Obstacle ob, BallHit kind, Vector3 at, Vector3 v)
+        {
+            ob.OwnColliders(ballOwn);
+            foreach (var oc in ballOwn) oc.enabled = false;
+            ballOwn.Clear();
+            SnowballWreck.Instance?.Knock(ob, kind, at, v);
+        }
+
         /// <summary>A park feature the ball has knocked down this run (nothing left to slide).</summary>
         public bool BallWrecked(int featureId) => ballGone.Contains(featureId);
 
@@ -246,6 +277,7 @@ namespace Summit
             {
                 case "Tree":
                 {
+                    if (ob.standHeight > 0f) return Snowballs.TreeKind(ob.standHeight);   // (a fir planted by a windfall: by its height, as the forest's)
                     var woods = col.GetComponentInParent<Forest>();
                     if (woods == null || !woods.TreeOf(col, out var t)) return BallHit.Solid;   // (a windfall's standing snag, the start's tape trees)
                     forest = true;
@@ -281,7 +313,8 @@ namespace Summit
             Vector3 theirs = ob.person.VelocityOf(col), rel = v - theirs;
             float closing = new Vector3(rel.x, 0f, rel.z).magnitude;
             if (closing < PersonHitMin) return v;
-            ob.person.Knock(col, theirs + new Vector3(rel.x, 0f, rel.z) * 0.85f + Vector3.up * Mathf.Min(6f, 1.5f + 0.15f * closing), at);
+            // (nobody went down: the camp's own people, someone already down, nobody there to throw. Nothing paid)
+            if (!ob.person.Knock(col, theirs + new Vector3(rel.x, 0f, rel.z) * 0.85f + Vector3.up * Mathf.Min(6f, 1.5f + 0.15f * closing), at)) return v;
             PeopleHit++; RunOverCount++;
             return BallHitDone(BallHit.Person, true, at, v);
         }
@@ -326,7 +359,7 @@ namespace Summit
         /// </summary>
         public void BallBreaks(Breakable.Kind what, Vector3 at)
         {
-            if (!Snowball || !Running || Crashed || rb == null) return;
+            if (!Snowball || !Running || Crashed || BallRunOver || rb == null) return;
             BallHit kind = what == Breakable.Kind.Sign ? BallHit.Sign : what == Breakable.Kind.Fence ? BallHit.Fence : what == Breakable.Kind.Banner ? BallHit.Banner : BallHit.Flag;
             BallHitDone(kind, true, at, rb.linearVelocity);   // (what it costs in speed is Breakables': Breakthrough)
         }

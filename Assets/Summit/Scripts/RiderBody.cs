@@ -12,7 +12,7 @@ namespace Summit
     public partial class RiderBody : MonoBehaviour
     {
         public Rider rider;
-        Transform pivot, roll, upper, trailAnchor;
+        Transform pivot, roll, upper;
         SnowTrail trail;
         ParticleSystem spray;
         ParticleSystem.EmissionModule sprayEm, wakeEm;
@@ -397,23 +397,6 @@ namespace Summit
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             m.renderQueue = 2600;
             return m;
-        }
-
-        /// <summary>Across the track: bright packed lips at the edges, a shaded groove between.</summary>
-        static Texture2D GrooveTexture()
-        {
-            const int n = 32;
-            var t = new Texture2D(4, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            for (int y = 0; y < n; y++)
-            {
-                float v = (y + 0.5f) / n, e = Mathf.Abs(v - 0.5f) * 2f;   // 0 centre, 1 edge
-                Color groove = new Color(0.50f, 0.60f, 0.86f), lip = new Color(1.08f, 1.08f, 1.1f);
-                Color c = e < 0.62f ? Color.Lerp(groove * 0.92f, groove, e / 0.62f) : Color.Lerp(groove, lip, Mathf.Clamp01((e - 0.62f) / 0.2f));
-                c.a = e < 0.82f ? 0.85f : Mathf.Lerp(0.85f, 0f, (e - 0.82f) / 0.18f);
-                for (int x = 0; x < 4; x++) t.SetPixel(x, y, c);
-            }
-            t.Apply();
-            return t;
         }
 
         /// <summary>A round dent: a shaded hollow with a bright rim of thrown-up snow.</summary>

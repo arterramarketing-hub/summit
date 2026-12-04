@@ -19,7 +19,6 @@ namespace Summit
     /// </summary>
     public class LodgeFolk : MonoBehaviour
     {
-        public static bool On = true;
         public static LodgeFolk Current { get; private set; }
 
         public class Folk
@@ -66,7 +65,7 @@ namespace Summit
 
         void OnBuilt(Transform root)
         {
-            if (!On || !Camp.UseLodge)
+            if (!Camp.UseLodge)
             {
                 foreach (var f in folk) if (f.p != null) { CampLife.Current?.Release(f.p); f.p.gameObject.SetActive(false); if (f.mug != null) f.mug.gameObject.SetActive(false); }
                 return;
@@ -197,7 +196,7 @@ namespace Summit
 
         void Update()
         {
-            if (!On || camp == null || folk.Count == 0) return;
+            if (camp == null || folk.Count == 0) return;
             var cam = Camera.main;
             if (cam == null) return;
             if ((cam.transform.position - camp.ChaletPoint(0f, 0f, 0f)).sqrMagnitude > 400f * 400f) return;   // (only while the camp is about)

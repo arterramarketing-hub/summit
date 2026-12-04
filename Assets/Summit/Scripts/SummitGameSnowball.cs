@@ -12,8 +12,7 @@ namespace Summit
     {
         readonly SnowballScore ballScore = new SnowballScore();
         SnowballWreck wreck;
-        /// <summary>The snowball run's tally, and what it wrecked (the test tools).</summary>
-        public SnowballScore BallScore => ballScore;
+        /// <summary>What the snowball run wrecked (the test tools).</summary>
         public SnowballWreck Wreck => wreck;
         /// <summary>The run that just ended was its ride's best (the test tools).</summary>
         public bool LastRecord { get; private set; }
@@ -74,6 +73,21 @@ namespace Summit
         /// </summary>
         void SnowballCrash(string why)
         {
+            if (why == Avalanche.Cause)
+            {
+                // the slide caught it: it bursts under it, and is buried with it (no fall counted, no getting up: the
+                // run ends when the slide has done, ToBuried; nothing billed, the slip is the snowball's own)
+                combo.Drop();
+                ballScore.Bursts++;
+                audioFx.Play(Sfx.SlideHit);
+                audioFx.PlayTree(Sfx.SnowDump, 1f, 30f);
+                wreck?.Burst(rider.BallCentre, rider.Velocity, Mathf.Max(rider.BallDiameter, Snowballs.StartDiameter));
+                hurtShake = Mathf.Max(hurtShake, 0.6f);
+#if UNITY_IOS || UNITY_ANDROID
+                Handheld.Vibrate();
+#endif
+                return;
+            }
             combo.Drop();
             falls++;
             ballScore.Bursts++;
@@ -109,6 +123,8 @@ namespace Summit
             Row("Top speed  " + Mathf.RoundToInt(rider.BallFastest * 3.6f) + " km/h", s.Of(SnowballScore.Cat.Speed));
             Row("Close calls", s.Of(SnowballScore.Cat.Other));
             Row("Chains  best x" + combo.BestLinks, s.Chains);
+            Row("Shields", s.Shields);
+            Row("Finish line", s.FinishLine);
             Row("Finish  " + s.FinishDiameter.ToString("0.0") + " m ball", s.Finish, true);
             hud.ScoreEnd("SNOWBALL  ·  " + Snowballs.Rank(score), ballRows, score);
         }

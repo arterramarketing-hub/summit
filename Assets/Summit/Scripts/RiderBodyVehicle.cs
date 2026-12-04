@@ -29,8 +29,8 @@ namespace Summit
         public const float BearSaddle = 1.22f;
         /// <summary>The steering wheel's turn at full lock (deg: MakeRidesVehicles' CAR_STEER_TURN), and its column's tilt.</summary>
         public const float CarSteerTurn = 85f, CarSteerTilt = 24f;
-        /// <summary>Each hand's grip on the paddle, from the shaft's middle (GRIP_HALF), and how far under the wrist the fist closes.</summary>
-        const float GripHalf = 0.34f, GripBelow = 0.065f;
+        /// <summary>How far under the wrist the fist closes on the paddle.</summary>
+        const float GripBelow = 0.065f;
         const float WheelRadius = 0.31f;
         /// <summary>Where in the gallop the bear stands while it waits (its feet under it).</summary>
         public static float BearIdleGait = 0.6f;

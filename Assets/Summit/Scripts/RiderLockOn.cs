@@ -197,8 +197,18 @@ namespace Summit
             Ignore(true);
         }
 
+        int ignoredLive = -1;
+        /// <summary>The held solids now live (enabled, in the world), as a count: changes when one is switched off or on.</summary>
+        int LiveHeld()
+        {
+            int n = 0;
+            for (int i = 0; i < held.Count; i++) if (held[i] != null && held[i].enabled && held[i].gameObject.activeInHierarchy) n++;
+            return n;
+        }
+
         void Ignore(bool on)
         {
+            ignoredLive = on && held != null ? LiveHeld() : -1;
             if (held == null || ownCol == null) return;
             for (int i = 0; i < held.Count; i++)
                 if (held[i] != null && (on || !over.Contains(held[i]))) Physics.IgnoreCollision(ownCol, held[i], on);
@@ -218,7 +228,8 @@ namespace Summit
                 for (int i = 0; i < held.Count && heldFor <= 0f; i++)
                     if (held[i] != null && (held[i].ClosestPoint(p) - p).sqrMagnitude < (R + 0.2f) * (R + 0.2f)) heldFor = 0.1f;
             }
-            if (heldFor <= 0f) ReleaseSolids(); else Ignore(true);
+            if (heldFor <= 0f) ReleaseSolids();
+            else if (LiveHeld() != ignoredLive) Ignore(true);   // (only when the set changes: a solid switched off loses its IgnoreCollision)
         }
 
         /// <summary>The board met one of this windfall's solids within the last three seconds (rode into its side): it is not then taken onto it.</summary>

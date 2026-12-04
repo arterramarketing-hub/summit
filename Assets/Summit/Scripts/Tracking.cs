@@ -16,7 +16,6 @@ namespace Summit
         public float em { get => _em; set { if (Mathf.Approximately(_em, value)) return; _em = value; if (graphic != null) graphic.SetVerticesDirty(); } }
 
         static readonly List<UIVertex> verts = new List<UIVertex>();
-        static readonly List<int> lineStart = new List<int>();
 
         public override void ModifyMesh(VertexHelper vh)
         {

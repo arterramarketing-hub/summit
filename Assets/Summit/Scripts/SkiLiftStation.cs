@@ -18,7 +18,7 @@ namespace Summit
     /// </summary>
     public partial class SkiLift
     {
-        const float SlabTop = -0.12f, SlabBottom = -0.46f;   // the wing's deck under its snow
+        const float SlabBottom = -0.46f;   // the wing's deck under its snow
 
         /// <summary>A box collider in a station's frame, marked as the station (ground: its top is ridden, Roofs).</summary>
         static GameObject StationBox(Transform t, string name, Vector3 at, Vector3 size, Quaternion rot, bool ground, string label = "Lift station")

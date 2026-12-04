@@ -27,7 +27,6 @@ namespace Summit
     public class MountainRiders : MonoBehaviour, IPersonHit
     {
         public static MountainRiders Current { get; private set; }
-        public static bool On = true;
 
         // ---- how many, and how far each is drawn (the iPhone's budget)
         public const int Population = 48;           // riding the stretch round you at most (a fair day; fewer at dusk, night, in weather)
@@ -140,7 +139,8 @@ namespace Summit
         public int DrawCalls { get; private set; }
         public long Triangles { get; private set; }
         public float LastMs { get; private set; }
-        public string LastParts { get; private set; }
+        public string LastParts => $"riding {partRide:0.00} ms, drawing {partDraw - partRide:0.00} ms, solids and tracks {LastMs - partDraw:0.00} ms";
+        float partRide, partDraw;
         public float Range => range;
         /// <summary>Riders that came into sight this frame inside the view (and DrawRange): should be none.</summary>
         public System.Action<Rider> Appeared, Went;
@@ -166,7 +166,7 @@ namespace Summit
         /// <summary>The people and the baked poses made now (at load, not when the first rider comes into sight).</summary>
         public void Prewarm()
         {
-            if (!On || !PeopleKit.Load()) return;
+            if (!PeopleKit.Load()) return;
             Shapes();
             for (int t = 0; t < Tiers; t++) for (int v = 0; v < Poses * Heads; v++) Baked(t, v);
             while (pool.Count < NearCap) { var p = Person.Make(PersonLook.Random(777 + pool.Count), PeopleKit.Root, "MountainRider"); if (p == null) break; p.SetLod(2); p.gameObject.SetActive(false); pool.Add(p); }
@@ -183,7 +183,7 @@ namespace Summit
         /// <summary>One frame (public for the tests, which have no frame time).</summary>
         public void Step(float dt, Camera cam)
         {
-            if (!On || cam == null || !PeopleKit.Load()) { Hide(); return; }
+            if (cam == null || !PeopleKit.Load()) { Hide(); return; }
             sw.Restart();
             clock += dt; frame++; stepDt = dt;
             eye = cam.transform.position;
@@ -212,7 +212,7 @@ namespace Summit
             Collide();
             Tracks(dt);
             LastMs = (float)sw.Elapsed.TotalMilliseconds;
-            LastParts = $"riding {t1:0.00} ms, drawing {t2 - t1:0.00} ms, solids and tracks {LastMs - t2:0.00} ms";
+            partRide = (float)t1; partDraw = (float)t2;   // (only the numbers each frame: LastParts formats them when asked)
         }
 
         // ---------------------------------------------------------------- how many
@@ -1136,10 +1136,10 @@ namespace Summit
         /// limits, the powered start, laid still when it stops), from where they were. Once they've lain still a moment
         /// they get up (as from a fall of their own) where they lie; out of sight before that, they're gone.
         /// </summary>
-        public void Knock(Collider c, Vector3 throwVelocity, Vector3 at)
+        public bool Knock(Collider c, Vector3 throwVelocity, Vector3 at)
         {
             var r = Of(c);
-            if (r == null || r.down != null) return;
+            if (r == null || r.down != null) return false;
             Knocked++;
             if (r.group != null && r.group.lead == r) r.group.nextStop = clock + 30f;
             Grunted?.Invoke(r.pos + Vector3.up, r.look.female);
@@ -1148,7 +1148,7 @@ namespace Summit
             {
                 // (no body to throw: down in the snow, as their own fall)
                 r.act = Act.Fall; r.t = 0f; r.until = Random.Range(3f, 4.5f); r.speed = Mathf.Max(r.speed, 3f);
-                return;
+                return true;
             }
             PoseFor(r, 0f); r.near.Apply(0f);
             r.near.SetLod(0); r.lod = 0;
@@ -1157,6 +1157,7 @@ namespace Summit
             r.down = rag; r.downT = 0f; r.downStill = 0f;
             r.act = Act.Fall; r.t = 0f; r.until = 0f; r.speed = 0f; r.sitW = 0f;
             if (r.solid != null) { r.solid.gameObject.SetActive(false); r.solid = null; }
+            return true;
         }
 
         Ragdoll RagFor(Rider r)
@@ -1175,6 +1176,7 @@ namespace Summit
             }
             var heroCol = player != null ? player.GetComponent<Collider>() : null;
             rag = new Ragdoll(rig, board, heroCol);
+            rag.MakeBystander();   // (cheaper physics than the hero's, and none left on them once they're up: Ragdoll)
             if (p.Board == null || r.ski) rag.SetBoard(board, new Vector3(0.08f, 0.02f, 0.2f), Vector3.zero, false);
             PeopleBlood.Hook(rag, rig);   // (they bleed as the rider does: rides2)
             rags[p] = rag;

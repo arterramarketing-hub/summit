@@ -50,7 +50,7 @@ namespace Summit
         //   bergschrund- one long crack near the top, at the foot of the steep summit face
         //   splaying   - now and then, a few cracks down the fall line, fanning out, where the run flattens
         // No snow bridges (they read as slabs laid over the slot, not as snow): a crack is crossed by jumping it, by going
-        // round it, or where it pinches in to a slot a board carries across at speed (its pinches: Pinched).
+        // round it, or where it pinches in to a slot a board carries across at speed (its pinches: PinchAt).
         // Every crack is a straight line in plan (bowed and wandering a little), with its own along (u) and across
         // (w) axes; Opening gives its half-width and the line of its middle at a point along it.
 
@@ -73,8 +73,6 @@ namespace Summit
             public float Across(float x, float z) => -(x - ax) * dz + (z - az) * dx;
             /// <summary>The point u along it and w across (the inverse of Along and Across), as (x, z).</summary>
             public Vector2 Point(float u, float w) => new Vector2(ax + dx * u - dz * w, az + dz * u + dx * w);
-            /// <summary>Is u along it in one of its pinches?</summary>
-            public bool Pinched(float u) => (u > b0 && u < b1) || (u > c0 && u < c1);
             public bool HasPinch => b1 > b0 || c1 > c0;
             /// <summary>How far into a pinch u is: 1 inside one, easing to 0 over PinchEase either side.</summary>
             public float PinchAt(float u)

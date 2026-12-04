@@ -31,7 +31,6 @@ namespace Summit
     /// </summary>
     public class CampLife : MonoBehaviour
     {
-        public static bool On = true;
         public static CampLife Current { get; private set; }
         public const int Crowd = 8;                  // the camp's own people at once
         public const float FullRange = 14f, SimpleRange = 110f;
@@ -133,7 +132,6 @@ namespace Summit
 
         void OnBuilt(Transform root)
         {
-            if (!On) return;
             props = new GameObject("CampLife").transform;
             props.SetParent(root, false);
             DefaultPoints();
@@ -726,7 +724,7 @@ namespace Summit
 
         void Update()
         {
-            if (!On || camp == null || open == null) return;
+            if (camp == null || open == null) return;
             var cam = Camera.main;
             if (cam == null) return;
             // only while the camp is about (the title's view of it, the hub)

@@ -62,7 +62,7 @@ namespace Summit
         /// <summary>That ride's numbers (Ride.cs): all ones on the snowboard.</summary>
         public RideFeel Feel => feel;
         RideFeel feel = Rides.Of(RideKind.Snowboard);
-        public void SetRide(RideKind k) { bool same = Ride == k; Ride = k; feel = Rides.Of(k); if (!same) BallReset(); }
+        public void SetRide(RideKind k) { bool same = Ride == k; Ride = k; feel = k == RideKind.Snowball ? BallOwnFeel() : Rides.Of(k); if (!same) BallReset(); }
         /// <summary>The snowboard tricks a daily mission would take the trick in hand as (its grab's namesakes), or null.</summary>
         public string TrickAlias { get; private set; }
 
@@ -104,7 +104,7 @@ namespace Summit
         }
 
         // ---- tricks: the player's own, built in the air (RiderTricks.cs: TrickName, TrickSpin, TrickFlip, TrickGrab,
-        //      TrickProgress, TrickDone, SpinNow, FlipNow and the rest)
+        //      TrickProgress, SpinNow, FlipNow and the rest)
 
         // ---- grinding
         public bool Grinding { get; private set; }

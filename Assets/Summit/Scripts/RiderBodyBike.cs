@@ -45,9 +45,8 @@ namespace Summit
         readonly int[] idBkTrick = new int[5];
 
         public Transform BikeGear => bikeRoot;
-        /// <summary>The test tools: the crank's angle now (deg, 0 the left arm forward, 90 down), the bar's turn, the barspin's.</summary>
+        /// <summary>The test tools: the crank's angle now (deg, 0 the left arm forward, 90 down).</summary>
         public float BikeCrank => bikeCrankNow;
-        public float BikeBarspin => rider != null && rider.BikeWhirlKind == BikeTricks.Barspin + 1 ? rider.BikeWhirl : 0f;
         public Transform BikeFrameNow => bikeTrick;
 
         /// <summary>A point of the tool's in the bike's own frame (the root's).</summary>

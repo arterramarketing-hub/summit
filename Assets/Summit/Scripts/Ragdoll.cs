@@ -309,6 +309,7 @@ namespace Summit
                 p.rb.isKinematic = false;
                 p.rb.interpolation = RigidbodyInterpolation.Interpolate;
             }
+            if (Bystander) Up();
 
             for (int i = 0; i < parts.Count; i++)
             {
@@ -339,6 +340,7 @@ namespace Summit
             boardRb.sleepThreshold = SleepEnergy;
             boardRb.interpolation = RigidbodyInterpolation.Interpolate;
             boardRb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            if (Bystander) { boardRb.collisionDetectionMode = CollisionDetectionMode.Discrete; boardRb.solverIterations = CheapIterations; boardRb.solverVelocityIterations = CheapVelocityIterations; Interpolation(); }
             boardCol = board.gameObject.AddComponent<BoxCollider>();
             boardCol.center = boardCenter;
             boardCol.size = boardSize;
@@ -362,7 +364,7 @@ namespace Summit
                 // strapped on: it goes with the feet, part of the one body thrown
                 boardRb.linearVelocity = lin + Vector3.Cross(spin, boardRb.worldCenterOfMass - pivot);
                 boardRb.angularVelocity = spin;
-                boardRb.solverIterations = 16; boardRb.solverVelocityIterations = 8;
+                if (!Bystander) { boardRb.solverIterations = 16; boardRb.solverVelocityIterations = 8; }
                 boardRb.angularDamping = 0.6f;
                 bindL = Bind(rig.ShinL, rig.EndL);
                 bindR = Bind(rig.ShinR, rig.EndR);
@@ -477,9 +479,9 @@ namespace Summit
             rb.mass = mass;
             rb.linearDamping = 0.02f; rb.angularDamping = 0.6f;   // the snow does the slowing (see PhysicsStep)
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-            rb.solverIterations = 16;
-            rb.solverVelocityIterations = 8;
+            rb.collisionDetectionMode = Bystander ? CollisionDetectionMode.Discrete : CollisionDetectionMode.ContinuousSpeculative;
+            rb.solverIterations = Bystander ? CheapIterations : 16;
+            rb.solverVelocityIterations = Bystander ? CheapVelocityIterations : 8;
             // a human body cannot spin a limb a hundred times a second, nor be shot out of the snow
             rb.maxAngularVelocity = 18f;
             rb.maxDepenetrationVelocity = 2.5f;
@@ -778,6 +780,7 @@ namespace Summit
         {
             if (!Active) return;
             CarriedFor -= Time.fixedDeltaTime;
+            if (Bystander && ++stepsSinceLook >= 30) { stepsSinceLook = 0; Interpolation(); }   // (a quarter second)
             if (Frozen) { LooseStep(); return; }   // laid to rest where it lay (Settle); the loose gear still keeps to the snow
             if (sinceBegin <= PoweredTime) { sinceBegin += Time.fixedDeltaTime; Drives(sinceBegin); }
             // tumbling into a sign or a flag breaks it / knocks it down (see Breakables)
@@ -954,6 +957,72 @@ namespace Summit
             board.localPosition = boardPos; board.localRotation = boardRot; board.localScale = boardScl;   // (as the loose gear: see EndExtras)
             rig.RestoreBind();
             Rejoin();   // any limb torn off is back on, its joint rebuilt at rest
+            if (Bystander) { bystandersUp.Remove(this); Strip(); }
+        }
+
+        // ---- bystanders: the mountain's riders and the lift's people run down (MountainRiders, LiftEnds). Their bodies
+        // are thrown as the hero's is, but with cheaper physics: fewer solver passes, no continuous collision, smoothed
+        // between steps only near the camera; never more than BystanderCap of them tumbling at once (past that, the one
+        // farthest from the camera is laid to rest where it is); and once they are up again, no physics parts left on
+        // their bones at all (kinematic bodies on posed bones still cost PhysX a transform sync every frame): it is
+        // built again if they are ever run down again.
+
+        public static int CheapIterations = 6, CheapVelocityIterations = 1;
+        public static int BystanderCap = 6;
+        public static float BystanderNear = 20f;   // m from the camera: nearer, smoothed between physics steps
+        static readonly List<Ragdoll> bystandersUp = new List<Ragdoll>();
+        /// <summary>Bystanders' bodies thrown and still tumbling (not laid to rest), for the tests.</summary>
+        public static int BystandersTumbling { get { int n = 0; foreach (var r in bystandersUp) if (r.Active && !r.Frozen) n++; return n; } }
+        /// <summary>A bystander's body: the cheap physics (set before it is first thrown).</summary>
+        public bool Bystander { get; private set; }
+        public void MakeBystander() { if (parts.Count == 0) Bystander = true; }
+        /// <summary>Physics parts on the bones now (0 for a bystander back on their feet), for the tests.</summary>
+        public int PartCount => parts.Count;
+        /// <summary>The first part's body (the pelvis), for the tests.</summary>
+        public Rigidbody Pelvis => parts.Count > 0 ? parts[0].rb : null;
+        int stepsSinceLook;
+
+        /// <summary>A bystander thrown: counted, smoothed or not by distance, and the farthest laid down if too many.</summary>
+        void Up()
+        {
+            bystandersUp.Remove(this); bystandersUp.Add(this);
+            stepsSinceLook = 0;
+            Interpolation();
+            while (BystandersTumbling > BystanderCap)
+            {
+                Ragdoll far = null; float fd = -1f;
+                var cam = Camera.main; Vector3 eye = cam != null ? cam.transform.position : Centre;
+                foreach (var r in bystandersUp)
+                {
+                    if (r == this || !r.Active || r.Frozen || r.CarriedFor > 0f) continue;
+                    float d = (r.Centre - eye).sqrMagnitude;
+                    if (d > fd) { fd = d; far = r; }
+                }
+                if (far == null) break;
+                far.Settle(0f, true);
+            }
+        }
+
+        void Interpolation()
+        {
+            var cam = Camera.main;
+            bool near = cam == null || parts.Count == 0 || (parts[0].rb.position - cam.transform.position).sqrMagnitude < BystanderNear * BystanderNear;
+            var want = near ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
+            foreach (var p in parts) if (!p.gone && p.rb.interpolation != want) p.rb.interpolation = want;
+            if (boardRb != null && boardRb.interpolation != want) boardRb.interpolation = want;
+        }
+
+        /// <summary>A bystander back up: every physics part off their bones (Prebuild puts them back for the next throw).</summary>
+        void Strip()
+        {
+            foreach (var p in parts)
+            {
+                Kill(p.joint);
+                Kill(p.bone.GetComponent<Impact>());
+                Kill(p.col);
+                Kill(p.rb);
+            }
+            parts.Clear();
         }
 
         // ---- never stuck. The body is thrown from where the board hit something, so the posed body above the board

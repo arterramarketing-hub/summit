@@ -28,6 +28,17 @@ namespace Summit
         public float BaseVignette { get => baseVignette; set => baseVignette = value; }
         /// <summary>How much snow falls, against the light flurry the game always had (Weather sets it; 1 without it).</summary>
         public float SnowAmount = 1f;
+        float heatSnow = 1f;
+        /// <summary>The heat's share of the snowfall (Heat: half when the phone is hot): its rate and its particle cap.</summary>
+        public float HeatSnow
+        {
+            get => heatSnow;
+            set
+            {
+                heatSnow = Mathf.Clamp01(value);
+                if (snow != null) { var m = snow.main; m.maxParticles = Mathf.RoundToInt(Heat.SnowCapNominal * heatSnow); }
+            }
+        }
         Vector4 snowLook = new Vector4(-1f, 0f, 0f, 0f);
 
         /// <summary>
@@ -86,7 +97,7 @@ namespace Summit
             main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.17f);
             main.startColor = new Color(1f, 1f, 1f, 0.9f);
             main.simulationSpace = ParticleSystemSimulationSpace.World;   // flakes stay put in the world, so speed shows as rush
-            main.maxParticles = 3500;   // (it was 14,000: at speed most of them were already behind the camera)
+            main.maxParticles = Heat.SnowCapNominal;   // 3500 (it was 14,000: at speed most of them were already behind the camera)
             main.playOnAwake = false;
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
@@ -516,7 +527,7 @@ namespace Summit
             windEm.rateOverTime = speed01 * 650f;
             // (the same density close to the lens as before, in a smaller box with shorter lives: more at speed, as more
             // of the box is ridden through)
-            snowEm.rateOverTime = (1300f + 700f * speed01) * SnowAmount;
+            snowEm.rateOverTime = (1300f + 700f * speed01) * SnowAmount * heatSnow;
             if (vignette != null) vignette.intensity.value = baseVignette + 0.17f * speed01;
         }
     }
