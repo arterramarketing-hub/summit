@@ -13,10 +13,31 @@ namespace Summit
         public System.Action BearSpotted;
         public System.Action<Vector3> CrowsTookOff;
 
+        /// <summary>
+        /// No birds about now (the game's: night, a storm, heavy snow; NoBirds). While it says so the flocks and the
+        /// crows are put away, nothing sings and no crow takes off crying; when it clears they come back, placed afresh.
+        /// </summary>
+        public System.Func<bool> BirdsAway;
+        bool away;
+        /// <summary>How dark it gets (DayNight.Darkness, 0 midday .. 1 night) before the birds are gone: from late dusk,
+        /// when the headlamp is coming up, through the night until the dawn.</summary>
+        public const float NightFrom = 0.6f;
+        /// <summary>How much falling snow (Weather.Look.snow, 0..1) keeps them down: a storm and a heavy snowfall (both 1),
+        /// a front once it is half in; not the odd flake of a windy clear day (0.14) or the fog's crystals (0.08).</summary>
+        public const float HeavySnow = 0.5f;
+        /// <summary>Is it a time or weather with no birds? (darkness: DayNight.Darkness; weather: the one on now, or null.)</summary>
+        public static bool NoBirds(float darkness, Weather weather) => darkness >= NightFrom || (weather != null && weather.Now.snow >= HeavySnow);
+        /// <summary>The birds being drawn now (the test tools).</summary>
+        public int BirdsShown
+        {
+            get { int n = 0; foreach (var f in flocks) if (f.root != null && f.root.gameObject.activeInHierarchy) n += f.birds.Count; return n; }
+        }
+
         /// <summary>The nearest flock in the air within `range`, for birdsong.</summary>
         public bool NearestFlock(Vector3 from, float range, out Vector3 at)
         {
             at = Vector3.zero; float best = range * range; bool any = false;
+            if (away) return false;
             foreach (var f in flocks)
             {
                 if (f.perched && f.lift <= 0f) continue;
@@ -29,7 +50,7 @@ namespace Summit
         // ---------------------------------------------------------------- birds
 
         class Bird { public Transform t, wl, wr; public Vector3 off; public float phase, rate; }
-        class Flock { public Vector3 pos, vel; public List<Bird> birds = new List<Bird>(); public bool perched; public float lift; }
+        class Flock { public Vector3 pos, vel; public List<Bird> birds = new List<Bird>(); public bool perched; public float lift; public Transform root; }
 
         readonly List<Flock> flocks = new List<Flock>();
         Mesh body, wing;
@@ -75,7 +96,7 @@ namespace Summit
         Flock NewFlock(bool perched, int count)
         {
             var f = new Flock { perched = perched };
-            var root = new GameObject(perched ? "Crows" : "Flock").transform;
+            var root = f.root = new GameObject(perched ? "Crows" : "Flock").transform;
             root.SetParent(transform, false);
             for (int i = 0; i < count; i++)
             {
@@ -135,6 +156,17 @@ namespace Summit
             if (rider == null || body == null) return;
             float dt = Time.deltaTime, t = Time.time;
             Vector3 rp = rider.transform.position;
+            bool gone = BirdsAway != null && BirdsAway();
+            if (gone != away)
+            {
+                away = gone;
+                foreach (var f in flocks)
+                {
+                    if (!gone) Respawn(f, true);   // (back as the sky clears or the day comes: somewhere new, not where they were left)
+                    f.root.gameObject.SetActive(!gone);
+                }
+            }
+            if (!away)
             foreach (var f in flocks)
             {
                 if (f.perched)
