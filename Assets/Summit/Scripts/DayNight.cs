@@ -9,7 +9,7 @@ namespace Summit
     /// (Resources/Sky, made by Tools/MakeSkies.swift from Poly Haven HDRIs): the sky itself
     /// (Resources/Sky/SkyCycle.shader blends two of them), the sun or moon where the photo has it, the ambient
     /// light (measured from the photo) and reflections (a probe holding it) taken from that same sky, the fog in its horizon's colour, the grade on the photo
-    /// backdrop, the snow's glints and unlit snow particles, a headlamp at dusk and night, and the summit camp's
+    /// backdrop, the unlit snow particles, a headlamp at dusk and night, and the summit camp's
     /// evening (Camp.SetNight). The colour filters (LookGrade) are post-processing and sit on top, untouched.
     /// Each phase is one look (a Key); the clock holds a phase's look most of the time and blends to the next
     /// one over the last part of it. Per frame it is a handful of property sets and no allocation.
@@ -30,8 +30,8 @@ namespace Summit
             public float bdSat;             // its colour kept (moonlight shows little)
             public Vector2 bdGlow;          // the band of height (photo v) up which its snow is in the sun: at dusk
                                             // only the high snowfields catch it (-1..0: all of it)
-            public float camp, headlamp, glintRate, glow;   // glow: RiderGlow's strength
-            public Color glint, particles;
+            public float camp, headlamp, glow;   // glow: RiderGlow's strength
+            public Color particles;
         }
 
         static Color C(float r, float g, float b) => new Color(r, g, b, 1f);
@@ -43,8 +43,8 @@ namespace Summit
             sunI = 1.9f, shadow = 0.7f, sunTint = C(1f, 1.15f, 1.35f),   // the photo's sun is deep orange: a softer gold
             ambient = 1.25f, fogGain = 1.05f, fogDensity = 0.0024f, reflect = 0.8f,
             bdLo = C(0.70f, 0.68f, 0.80f), bdHi = C(1.10f, 0.94f, 0.84f), bdSat = 0.95f, bdGlow = new Vector2(-1f, 0f),   // soft warm light
-            camp = 0.25f, headlamp = 0f, glintRate = 0.8f, glow = 0.25f,
-            glint = C(1f, 0.88f, 0.78f), particles = C(1f, 0.93f, 0.9f),
+            camp = 0.25f, headlamp = 0f, glow = 0.25f,
+            particles = C(1f, 0.93f, 0.9f),
         };
         static readonly Key Day = new Key
         {
@@ -53,8 +53,8 @@ namespace Summit
             sunI = 1.15f, shadow = 0.8f, sunTint = Color.white,
             ambient = 0.45f, fogGain = 1.15f, fogDensity = 0.0021f, reflect = 1f,
             bdLo = Color.white, bdHi = Color.white, bdSat = 1f, bdGlow = new Vector2(-1f, 0f),
-            camp = 0f, headlamp = 0f, glintRate = 1f, glow = 0.08f,
-            glint = Color.white, particles = Color.white,
+            camp = 0f, headlamp = 0f, glow = 0.08f,
+            particles = Color.white,
         };
         static readonly Key Golden = new Key
         {
@@ -64,8 +64,8 @@ namespace Summit
             ambient = 0.85f, fogGain = 1.2f, fogDensity = 0.0021f, reflect = 0.8f,
             // alpenglow: the upper snowfields gold-orange, the lower slopes and forest already in blue shade
             bdLo = C(0.34f, 0.31f, 0.42f), bdHi = C(1.30f, 0.86f, 0.55f), bdSat = 0.9f, bdGlow = new Vector2(0.60f, 0.74f),
-            camp = 0.3f, headlamp = 0f, glintRate = 0.9f, glow = 0.45f,
-            glint = C(1f, 0.84f, 0.6f), particles = C(1f, 0.88f, 0.78f),
+            camp = 0.3f, headlamp = 0f, glow = 0.45f,
+            particles = C(1f, 0.88f, 0.78f),
         };
         static readonly Key Pink = new Key
         {
@@ -75,8 +75,8 @@ namespace Summit
             ambient = 1.3f, fogGain = 1.2f, fogDensity = 0.0022f, reflect = 0.6f,
             // the last pink light on the summit snow only
             bdLo = C(0.22f, 0.22f, 0.36f), bdHi = C(1.20f, 0.55f, 0.72f), bdSat = 0.9f, bdGlow = new Vector2(0.78f, 0.90f),
-            camp = 0.65f, headlamp = 0.45f, glintRate = 0.55f, glow = 0.75f,
-            glint = C(1f, 0.74f, 0.86f), particles = C(0.82f, 0.7f, 0.8f),
+            camp = 0.65f, headlamp = 0.45f, glow = 0.75f,
+            particles = C(0.82f, 0.7f, 0.8f),
         };
         static readonly Key Night = new Key
         {
@@ -88,8 +88,8 @@ namespace Summit
             // moonlit: about five times darker than day, nearly colourless and blue, the snow just catching the
             // moon and the forest dark, its shapes faint
             bdLo = C(0.17f, 0.21f, 0.33f), bdHi = C(0.11f, 0.135f, 0.22f),   // (the forest lifted just enough for its shapes to read) bdSat = 0.3f, bdGlow = new Vector2(-1f, 0f),
-            camp = 1f, headlamp = 1f, glintRate = 0.35f, glow = 1f,
-            glint = C(0.62f, 0.72f, 1f), particles = C(0.34f, 0.40f, 0.56f),
+            camp = 1f, headlamp = 1f, glow = 1f,
+            particles = C(0.34f, 0.40f, 0.56f),
         };
 
         /// <summary>The share of each phase it holds its look before blending into the next.</summary>
@@ -166,16 +166,20 @@ namespace Summit
         bool photoSky;
         Rider rider;
         Camp camp;
-        SnowFX fx;
         Material spray, trail;
         Light headlamp;
         Transform beam; Material beamMat;   // the lamp's light seen in the cold air: a soft cone
         RiderBody body;
         Transform torch; Material torchLens; Vector3 torchLocalPos; Quaternion torchLocalRot = Quaternion.identity;   // the little flashlight strapped to the jacket: the light comes from it
         /// <summary>The player's FLASHLIGHT setting (pause menu): on, it lights up at dusk and night; off, never.</summary>
-        public static bool FlashlightOn = PlayerPrefs.GetInt("summit_flashlight", 1) == 1;
+        public static bool FlashlightOn
+        {
+            get { if (torchSetting < 0) torchSetting = PlayerPrefs.GetInt("summit_flashlight", 1); return torchSetting == 1; }
+            set { torchSetting = value ? 1 : 0; }
+        }
+        static int torchSetting = -1;   // (read on first use: Unity refuses PlayerPrefs while a component is being built)
         float shown = -1f;
-        Color lastParticles = new Color(-1f, 0f, 0f), lastGlint = new Color(-1f, 0f, 0f);
+        Color lastParticles = new Color(-1f, 0f, 0f);
         RiderGlow glowFx;
         Cubemap lastReflection;
         ReflectionProbe probe;
@@ -207,9 +211,9 @@ namespace Summit
         }
 
         /// <summary>The rest of the world it lights, once the game has made it.</summary>
-        public void Hook(Rider r, SnowFX snowFx, Camp c, Material sprayMat, Material trailMat)
+        public void Hook(Rider r, Camp c, Material sprayMat, Material trailMat)
         {
-            rider = r; fx = snowFx; camp = c; spray = sprayMat; trail = trailMat;
+            rider = r; camp = c; spray = sprayMat; trail = trailMat;
             headlamp = new GameObject("Headlamp").AddComponent<Light>();
             headlamp.transform.SetParent(transform, false);
             headlamp.type = LightType.Spot;
@@ -246,7 +250,7 @@ namespace Summit
         }
 
         /// <summary>Put the light for the clock on now (the test tools call it; batchmode runs no LateUpdate).</summary>
-        public void ApplyNow() { shown = TimeOfDay.Clock; capturedAt = -1f; Apply(shown); }
+        public void ApplyNow() { shown = TimeOfDay.Clock; captureNow = true; Apply(shown); }
 
         /// <summary>Whether the reflections are the captured sky (true) or the nearer photo (false): the tests log it.</summary>
         public bool ReflectionCaptured => reflCam != null && !reflFailed;
@@ -267,22 +271,25 @@ namespace Summit
         static Key EndOf(int p) => p == 2 ? Pink : StartOf(p);
 
         static readonly int FirLiftId = Shader.PropertyToID("_FirLift");
+        static readonly int FirSnowCoolId = Shader.PropertyToID("_FirSnowCool");
         static readonly Color FirMoonLift = new Color(0.15f, 0.19f, 0.29f, 0f);
 
         static Color Mul(Color a, Color b) => new Color(a.r * b.r, a.g * b.g, a.b * b.b, 1f);
 
         /// <summary>
-        /// Draw the sky now showing into the reflection cubemap, at most a few times a second and only when the
-        /// clock has moved (128 a face: the snow's sheen is rough, it needs no more). False where it can't.
+        /// Keep the reflection cubemap showing the sky as it is now (64 a face: the snow's sheen is rough, it needs no
+        /// more). It is drawn again only when the sky's look has changed (a blend between phases moving on, the evening
+        /// going pink, the start page turning the sky, the weather's cloud: SkyVersion), never while a phase holds,
+        /// at most every 3 seconds, and then one face a frame into a second cube that takes over once all six are
+        /// drawn, so no frame carries more than one face of it. A time jump (ApplyNow) draws all six at once.
+        /// False where it can't.
         /// </summary>
-        bool CaptureReflection(float clock)
+        bool CaptureReflection(Vector4 look)
         {
             if (reflFailed) return false;
             if (reflCam == null)
             {
-                reflRT = new RenderTexture(128, 128, 16, RenderTextureFormat.ARGBHalf)
-                    { dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = true, name = "SkyReflection" };
-                reflRT.Create();
+                reflRT = Cube("SkyReflection"); reflBack = Cube("SkyReflectionNext");
                 var go = new GameObject("SkyReflectionCamera");
                 go.transform.SetParent(transform, false);
                 reflCam = go.AddComponent<Camera>();
@@ -290,18 +297,68 @@ namespace Summit
                 reflCam.nearClipPlane = 0.1f; reflCam.farClipPlane = 10f;
                 var data = go.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
                 data.renderPostProcessing = false; data.renderShadows = false;
+                captureNow = true;
             }
-            if (Mathf.Abs(clock - capturedAt) < 0.003f && capturedAt >= 0f) return true;
-            if (Time.unscaledTime < nextCapture && capturedAt >= 0f) return true;
-            if (!reflCam.RenderToCubemap(reflRT)) { reflFailed = true; return false; }
-            capturedAt = clock; nextCapture = Time.unscaledTime + 0.25f;
-            if (probe.customBakedTexture != reflRT) probe.customBakedTexture = reflRT;
+            if (captureNow)
+            {
+                captureNow = false; face = -1;
+                long t0 = PerfMarks.Now;
+                if (!reflCam.RenderToCubemap(reflRT)) { reflFailed = true; return false; }
+                reflRT.GenerateMips();
+                capturedLook = look; capturedVersion = SkyVersion;
+                if (probe.customBakedTexture != reflRT) probe.customBakedTexture = reflRT;
+                PerfMarks.Mark("reflections all six", t0);
+                return true;
+            }
+            if (face < 0)
+            {
+                bool changed = capturedVersion != SkyVersion || Mathf.Abs(look.x - capturedLook.x) > 0.01f ||
+                               Mathf.Abs(look.y - capturedLook.y) > 0.03f || Mathf.Abs(look.z - capturedLook.z) > 0.04f ||
+                               Mathf.Abs(Mathf.DeltaAngle(look.w, capturedLook.w)) > 4f;
+                if (!changed || Time.realtimeSinceStartup < nextCapture) return true;
+                face = 0; pendingLook = look; pendingVersion = SkyVersion; nextCapture = Time.realtimeSinceStartup + CaptureEvery;
+            }
+            long f0 = PerfMarks.Now;
+            if (!reflCam.RenderToCubemap(reflBack, 1 << face)) { reflFailed = true; return false; }
+            FacesDrawn++;
+            PerfMarks.MarkIfOver("reflections face", f0, 0.5, FaceName[face]);
+            if (++face == 6)
+            {
+                // all six drawn: it takes over
+                reflBack.GenerateMips();
+                (reflRT, reflBack) = (reflBack, reflRT);
+                probe.customBakedTexture = reflRT;
+                capturedLook = pendingLook; capturedVersion = pendingVersion; face = -1;
+            }
             return true;
         }
-        RenderTexture reflRT;
+
+        static readonly string[] FaceName = { "1/6", "2/6", "3/6", "4/6", "5/6", "6/6" };
+        /// <summary>Seconds at least between starting one redraw of the reflections and the next.</summary>
+        const float CaptureEvery = 3f;
+        /// <summary>Faces drawn into the reflections so far (the test tools count them).</summary>
+        public static int FacesDrawn;
+
+        static RenderTexture Cube(string name)
+        {
+            var rt = new RenderTexture(64, 64, 16, RenderTextureFormat.ARGBHalf)
+                { dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = false, name = name };
+            rt.Create();
+            return rt;
+        }
+        RenderTexture reflRT, reflBack;
         Camera reflCam;
-        bool reflFailed;
-        float capturedAt = -1f, nextCapture;
+        bool reflFailed, captureNow;
+        int face = -1;
+        float nextCapture;
+        Vector4 capturedLook = new Vector4(-99f, 0f, 0f, 0f), pendingLook;
+        int capturedVersion = -1, pendingVersion;
+        /// <summary>Bumped by whatever else changes the sky (Weather's cloud): the reflections are drawn again.</summary>
+        public static int SkyVersion;
+        /// <summary>Called at the end of each lighting pass (every frame, and on ApplyNow): Weather turns this light into its own.</summary>
+        public static event System.Action<DayNight> Applied;
+        /// <summary>How strongly the headlamp's beam shows in the air (Weather: more in falling snow and fog).</summary>
+        public static float BeamGain = 1f;
 
         void Apply(float clock)
         {
@@ -320,13 +377,17 @@ namespace Summit
             // further off they are, so their shapes still read against the dark instead of going black
             float lift = Mathf.Clamp01((Darkness - 0.3f) / 0.7f);
             Shader.SetGlobalColor(FirLiftId, FirMoonLift * lift);
+            // the snow on the boughs: white by day, the cool blue of the old look from the pink hour into the night
+            // (Shaders/Fir.hlsl FirLight)
+            Shader.SetGlobalFloat(FirSnowCoolId, Mathf.Clamp01((Darkness - 0.15f) / 0.5f));
 
             // what each end shows: its sky, times its exposure and tint (linear)
             Color gradeA = a.tint * a.exposure, gradeB = b.tint * b.exposure;
             if (photoSky)
             {
                 Sky sa = skies[a.sky], sb = skies[b.sky];
-                SunDirection = SunBetween(sa.sun, sb.sun, t);
+                // (the start page's time-lapse turns the whole sky, its sun or moon with it: SkyTurn)
+                SunDirection = Quaternion.Euler(0f, SkyTurn, 0f) * SunBetween(sa.sun, sb.sun, t);
 
                 skyMat.SetTexture("_CubeA", sa.cube);
                 skyMat.SetTexture("_CubeB", sb.cube);
@@ -334,6 +395,7 @@ namespace Summit
                 // the grade lives in the tint (exposure stays 1), so a blend between two grades is one colour
                 skyMat.SetColor("_Tint", Color.Lerp(gradeA, gradeB, t));
                 skyMat.SetFloat("_Exposure", 1f);
+                skyMat.SetFloat(RotationId, SkyTurn);
 
                 // ambient: each sky's own light, graded the same way, then blended (RenderSettings wants gamma colours)
                 Color ka = gradeA * a.ambient, kb = gradeB * b.ambient;
@@ -346,7 +408,9 @@ namespace Summit
                 // reflections: the nearer sky's cubemap (it is stored squeezed, so a little dimmer than it shows)
                 // reflections: the sky as shown (both photos blended, graded), drawn into a small cubemap now and
                 // then as the light changes, so they turn with the day rather than jump half-way through a blend
-                if (CaptureReflection(clock))
+                // (what the cube shows: which skies, how far between them, their grade, how far the sky is turned)
+                Color tint = Color.Lerp(gradeA, gradeB, t);
+                if (CaptureReflection(new Vector4(a.sky * 4 + b.sky, a.sky == b.sky ? 0f : t, tint.r + tint.g + tint.b, SkyTurn)))
                     probe.intensity = Mathf.Lerp(a.reflect, b.reflect, t);
                 else
                 {
@@ -384,15 +448,10 @@ namespace Summit
                 if (spray != null) spray.SetColor("_BaseColor", pc);
                 if (trail != null) trail.SetColor("_BaseColor", pc);
             }
-            Color gc = Color.Lerp(a.glint, b.glint, t);
-            if (fx != null)
-            {
-                fx.glintRate = Mathf.Lerp(a.glintRate, b.glintRate, t);
-                if (!Same(gc, lastGlint)) { lastGlint = gc; fx.TintGlints(gc); }
-            }
             Headlamp(Mathf.Lerp(a.headlamp, b.headlamp, t));
             PlaceTorch(headlamp != null && headlamp.enabled);
             if (glowFx != null) glowFx.Step(0f);
+            Applied?.Invoke(this);
         }
 
         /// <summary>
@@ -415,7 +474,8 @@ namespace Summit
             if (headlamp == null || rider == null) return;
             bool on = k > 0.01f && (camp == null || !camp.Active) && !HeadlampOff && FlashlightOn;
             headlamp.enabled = on;
-            bool beamOn = on && !rider.Crashed;   // (the lamp tumbles with the body after a fall: no beam then)
+            bool ball = body != null && body.IsSnowball;   // (snowball: no jacket to strap it to, nobody holding it)
+            bool beamOn = on && !rider.Crashed && !ball;   // (the lamp tumbles with the body after a fall: no beam then; a ball has no lamp to see)
             if (beam != null) beam.gameObject.SetActive(beamOn);
             // the signs shine this lamp's light back (Resources/SignLit.shader): where it is, where it points, how strong
             Shader.SetGlobalVector("_LampPos", new Vector4(0f, 0f, 0f, on ? 1f : 0f));
@@ -426,14 +486,15 @@ namespace Summit
             // swings with the carves out ahead on the snow
             float th = rider.TravelHeading;
             Vector3 fwd = new Vector3(Mathf.Sin(th), 0f, Mathf.Cos(th));
-            Vector3 torchAt = torch != null ? torch.position : rider.transform.position + Vector3.up * 1.25f + fwd * 0.2f;
+            Vector3 torchAt = ball ? rider.BallCentre + Vector3.up * (rider.BallRadius + 0.15f)   // (snowball: the light alone, from just over the ball, so the snow ahead is still lit at night)
+                            : torch != null ? torch.position : rider.transform.position + Vector3.up * 1.25f + fwd * 0.2f;
             // aimed at the snow a few metres ahead (the slope falls away at ~36 degrees, so a fixed tilt would
             // light the hill far below): a pool of light right in front of the rider
             Vector3 spot = rider.transform.position + fwd * 7f;
             spot.y = Slope.DrawnHeight(spot.x, spot.z);
             Vector3 aim = spot - torchAt;
             if (aim.sqrMagnitude < 0.01f || rider.Airborne) aim = fwd - Vector3.up * 0.9f;
-            if (rider.Crashed && torch != null) aim = torch.forward;   // strapped to the tumbling body: it points where the chest does
+            if (rider.Crashed && torch != null && !ball) aim = torch.forward;   // strapped to the tumbling body: it points where the chest does
             Quaternion aimRot = Quaternion.LookRotation(aim.normalized);
             // the light itself sits a little out along the beam, past the rider's own arms and board: from right at
             // the jacket it would blaze the hands and helmet white (light falls off with the square of distance)
@@ -446,7 +507,7 @@ namespace Summit
                 // beam only as it swings across the view
                 float along = cam != null ? Vector3.Dot(cam.transform.forward, headlamp.transform.forward) : 1f;
                 float side = 1f - Mathf.SmoothStep(0.78f, 0.96f, along);
-                beamMat.SetColor("_BaseColor", new Color(headlamp.color.r, headlamp.color.g, headlamp.color.b, 0.22f * k * side));
+                beamMat.SetColor("_BaseColor", new Color(headlamp.color.r, headlamp.color.g, headlamp.color.b, Mathf.Min(0.6f, 0.22f * k * side * BeamGain)));
             }
             Shader.SetGlobalVector("_LampPos", new Vector4(lp.x, lp.y, lp.z, 1f));
             Shader.SetGlobalVector("_LampDir", headlamp.transform.forward);
@@ -506,7 +567,7 @@ namespace Summit
         /// </summary>
         void BuildTorch()
         {
-            var lensSh0 = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit");
+            var lensSh0 = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Mats.LitShader;
             var root = new GameObject("ChestTorch").transform;
             root.SetParent(transform, false);
             var bodyGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -514,7 +575,7 @@ namespace Summit
             bodyGo.transform.SetParent(root, false);
             bodyGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             bodyGo.transform.localScale = new Vector3(0.045f, 0.045f, 0.045f);   // 4.5 cm across, 9 cm long
-            var darkSh = Shader.Find("Universal Render Pipeline/Lit");
+            var darkSh = Mats.LitShader;
             if (darkSh == null || lensSh0 == null) { Kill(root.gameObject); return; }   // (never stop the game for a prop)
             var dark = new Material(darkSh) { name = "TorchBody" };
             dark.SetColor("_BaseColor", new Color(0.12f, 0.12f, 0.13f)); dark.SetFloat("_Smoothness", 0.6f);
@@ -537,7 +598,8 @@ namespace Summit
         {
             if (torch == null) return;
             var chest = body != null ? body.ChestBone : null;
-            bool show = chest != null && body.gameObject.activeInHierarchy;
+            // (not on a snowball: the rider is not drawn, and the torch left at chest height floated over the ball as a black dot)
+            bool show = chest != null && body.gameObject.activeInHierarchy && !body.IsSnowball;
             if (torch.gameObject.activeSelf != show) torch.gameObject.SetActive(show);
             if (!show) return;
             if (rider != null && rider.Crashed)
@@ -564,6 +626,13 @@ namespace Summit
         /// <summary>How far a sign still shines the lamp back (a reflector sends it home efficiently: further than the
         /// lamp lights the snow).</summary>
         const float SignReach = 110f;
+
+        /// <summary>
+        /// Degrees the whole sky is turned round the vertical, its sun or moon and clouds with it: the start page's
+        /// time-lapse turns it to race the clouds and swing the light round (0 everywhere else).
+        /// </summary>
+        public static float SkyTurn;
+        static readonly int RotationId = Shader.PropertyToID("_Rotation");
 
         /// <summary>The test tools switch the headlamp off to compare signs with and without it.</summary>
         public static bool HeadlampOff;

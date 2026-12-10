@@ -1,0 +1,10 @@
+1	crash: ragdoll part flung at # m/s
+35	invincible: jerk # m/s^#
+12	jumpcliff: # m up
+43	jumpcliff: jerk # m/s^#
+101	jumps: jerk # m/s^#
+6	lip: jerk # m/s^#
+24	pipe: jerk # m/s^#
+9	sign: jerk # m/s^#
+56	superjump: jerk # m/s^#
+1	wall: jerk # m/s^#
