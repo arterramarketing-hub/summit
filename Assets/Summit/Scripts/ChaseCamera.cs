@@ -93,6 +93,31 @@ namespace Summit
         /// how much higher (a share of its height), and how far up the ball it looks (m).</summary>
         public static float BallPull = 0.22f, BallLift = 0.4f, BallLookUp = 0.8f;
         float ballSeen;
+        /// <summary>
+        /// snowcam: a big ball's own view. The view used to back off in step with the ball (above), and at a big
+        /// ball's pace its height trailed metres behind the fall of the hill, so a 7.6 m ball filled the same share of
+        /// the screen as a 4 m one. Now, from a ball of BallOwnFrom m across (all of it by BallOwnFull m; a small ball
+        /// is seen as before), the lens is placed against the snow the ball is rolling down, not level back from it:
+        ///   - BallBack + BallBackPer x radius m from the ball's middle, so the ball grows on the screen as it grows
+        ///     (about a third of the screen's width at 4 m, half at 7.5 m, more at the cap), whatever its speed;
+        ///   - BallOver x its height + BallOverMore m off the snow, measured square to the slope: just over its top,
+        ///     so it looms and the way ahead still shows over it;
+        ///   - aimed BallAhead m further down the hill per metre of radius and BallAimUp m higher, which puts the ball
+        ///     in the lower half of the frame with the run above it;
+        ///   - the lens opened by up to BallFov degrees (all of it from a radius of BallFovAt m; never past BallFovMost
+        ///     with everything else that widens it);
+        ///   - its height following the ball's fall BallEase of the usual time behind, and led by BallLead of what is
+        ///     left of that lag.
+        /// Never nearer the ball's skin than BallClear m. BallOwn false: the view as it was (the test tools' before).
+        /// </summary>
+        public static bool BallOwn = true;
+        public static float BallOwnFrom = 1.5f, BallOwnFull = 3.5f;
+        public static float BallBack = 8.4f, BallBackPer = 1.9f, BallOver = 1.1f, BallOverMore = 1.0f;
+        public static float BallAhead = 3f, BallAimUp = 0.3f, BallFov = 7f, BallFovAt = 4f, BallFovMost = 108f;
+        public static float BallEase = 0.4f, BallLead = 0.8f, BallClear = 1.5f;
+        float ballSlope, ballSlopeVel;
+        /// <summary>Where the lens is without the shake (the test tools: how smoothly the view itself moves).</summary>
+        public Vector3 Steady { get; private set; }
         Camera cam;
         float speedCam = 5f, yaw, height, fov = 62f, focusVy, camDist = 6f, lookDrop, roll;
         float yawVel, heightVel, distVel, dropVel;   // (the springs' own speeds)
@@ -221,7 +246,10 @@ namespace Summit
             // facets, and following every kink is what made the whole view shudder
             if (first) { focus = raw; focusVy = 0f; }
             focus.x = raw.x; focus.z = raw.z;
-            focus.y = Mathf.SmoothDamp(focus.y, raw.y, ref focusVy, 0.11f, Mathf.Infinity, Mathf.Max(dt, 1e-4f));
+            // (snowcam) how much of a big ball's own view is on: none for a small ball or any other ride
+            float bw = BallOwn && rider.Snowball ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(BallOwnFrom, BallOwnFull, 2f * ballSeen)) : 0f;
+            float bEase = Mathf.Lerp(1f, BallEase, bw);
+            focus.y = Mathf.SmoothDamp(focus.y, raw.y, ref focusVy, 0.11f * bEase, Mathf.Infinity, Mathf.Max(dt, 1e-4f));
 
             // look where the rider is going, not just where the board points
             // follow the line you are travelling, part way and a little behind: you see the rider carve
@@ -244,6 +272,24 @@ namespace Summit
             if (nearBase < 0f) nearBase = cam.nearClipPlane;
             if (!povOn && povBlend <= 0f) cam.nearClipPlane = Mathf.Lerp(nearBase, Mathf.Max(nearBase, TightNearClip), TightOn ? tk : 0f);
             float speedDist = Mathf.Lerp(4.4f, 10.5f, Mathf.SmoothStep(0f, 1f, s01)) * distScale * (1f + BallPull * ballSeen);
+            // (snowcam) the big ball's view: back along the snow it is on and up square to it, from the ball's middle
+            float ballBack = 0f, ballUp = 0f;
+            if (bw > 0f)
+            {
+                float fall = (Slope.Height(raw.x - f.x * 6f, raw.z - f.z * 6f) - Slope.Height(raw.x + f.x * 6f, raw.z + f.z * 6f)) / 12f;
+                fall = Mathf.Clamp(fall, 0f, 1f);
+                if (first) { ballSlope = fall; ballSlopeVel = 0f; }
+                else ballSlope = Mathf.SmoothDamp(ballSlope, fall, ref ballSlopeVel, 0.3f, Mathf.Infinity, Mathf.Max(dt, 1e-4f));
+                float cs = 1f / Mathf.Sqrt(1f + ballSlope * ballSlope), sn = ballSlope * cs;
+                float far = (BallBack + BallBackPer * ballSeen) * Mathf.Lerp(1f, distScale, 0.6f);
+                float off = ((2f * BallOver - 1f) * ballSeen + BallOverMore) * Mathf.Lerp(1f, heightScale / 0.9f, 0.5f);   // (off the snow, less the radius)
+                off = Mathf.Min(off, 0.85f * far);
+                float along = Mathf.Sqrt(far * far - off * off);
+                ballBack = Mathf.Max(0.2f * far, along * cs - off * sn);
+                ballUp = along * sn + off * cs;
+                speedDist = Mathf.Lerp(speedDist, ballBack, bw);
+            }
+            else { ballSlope = 0f; ballSlopeVel = 0f; }
             speedCam = first ? speedDist : Mathf.Lerp(speedCam, speedDist, 1f - Mathf.Exp(-dt * 1.8f));
             // (in tight trees, in closer: on top of the speed's own distance, eased by Tight itself)
             float dist = Mathf.Min(speedCam, Mathf.Max(TightNear, speedCam * Mathf.Lerp(1f, TightDist, tk)));
@@ -271,11 +317,18 @@ namespace Summit
                 else crownDist = Mathf.SmoothDamp(crownDist, clearTo, ref crownVel, clearTo < crownDist ? CrownIn : CrownOut, Mathf.Infinity, Mathf.Max(dt, 1e-4f));
                 dist = Mathf.Min(dist, crownDist);
             }
-            if (ballSeen > 0.3f) dist = Mathf.Max(dist, 2.4f + 2.6f * ballSeen);   // (never in on top of a big ball, in the tightest trees)
+            if (ballSeen > 0.3f) dist = Mathf.Max(dist, Mathf.Lerp(2.4f + 2.6f * ballSeen, 0f, bw));   // (never in on top of a big ball, in the tightest trees; its own view: kept off it below)
             Vector3 pos = focus - f * dist;
             float hs = Mathf.SmoothStep(0f, 1f, s01);
             float lift = Mathf.Lerp(LiftSlow, LiftFast, hs) * heightScale * Mathf.Lerp(1f, distScale, 0.7f) * Mathf.Lerp(1f, TightLift, tk) * (1f + BallLift * ballSeen);
             float wantH = focus.y + lift;
+            // (snowcam: over the ball's middle by its own view's height, led by what its fall leaves the springs behind)
+            if (bw > 0f)
+            {
+                float mid = focus.y - (1.1f + BallLookUp * ballSeen) + ballSeen;
+                float lead = Mathf.Min(0f, focusVy) * (0.11f + HeightEase) * bEase * BallLead;
+                wantH = Mathf.Lerp(wantH, mid + ballUp + lead, bw);
+            }
             // On a steep pitch at speed the camera is far enough back up the hill that the snow under it is higher than
             // the rider-relative height above. It used to sit on a fixed floor there (1.3 m, or the 2.4 m debris floor),
             // the same at every angle setting: pitched down with a wide lens, the bottom of the frame then looked almost
@@ -290,10 +343,18 @@ namespace Summit
             // ...or inside the avalanche's debris: ride up over it
             if (floor != null) wantH = Mathf.Max(wantH, Slope.Height(pos.x, pos.z) + floor(pos.x, pos.z) + 2.4f);
             if (first) { height = wantH; heightVel = 0f; }
-            else height = Mathf.SmoothDamp(height, wantH, ref heightVel, HeightEase, Mathf.Infinity, Mathf.Max(dt, 1e-4f));
+            else height = Mathf.SmoothDamp(height, wantH, ref heightVel, HeightEase * bEase, Mathf.Infinity, Mathf.Max(dt, 1e-4f));
             // (eased, it may lag snow rising under it: never into it)
             if (height < snowUnder + HardFloor) { height = snowUnder + HardFloor; heightVel = Mathf.Max(heightVel, 0f); }
             pos.y = height;
+            // (snowcam) never in the ball, nor close enough on its skin to fill the frame with it
+            if (ballSeen > 0.3f && BallOwn && rider.Snowball)
+            {
+                Vector3 c = rider.BallCentre, o = pos - c;
+                float least = rider.BallRadius + BallClear, m = o.magnitude;
+                if (m < least) { pos = c + (m > 1e-3f ? o / m : Vector3.up) * least; if (pos.y > height) { height = pos.y; heightVel = Mathf.Max(heightVel, 0f); } }
+            }
+            Steady = pos;
 
             if (shake > 0f)
             {
@@ -305,7 +366,7 @@ namespace Summit
             // (in tight trees, further ahead and more along the way the rider is going: the gap they are heading for)
             Vector3 travel = new Vector3(Mathf.Sin(rider.TravelHeading), 0f, Mathf.Cos(rider.TravelHeading));
             Vector3 aimDir = Vector3.Slerp(f, travel, TightTurn * tk).normalized;
-            Vector3 ahead = focus + aimDir * Mathf.Lerp(12f, TightAhead, tk);
+            Vector3 ahead = focus + aimDir * (Mathf.Lerp(12f, TightAhead, tk) + BallAhead * ballSeen * bw);
             float drop = Slope.Height(ahead.x, ahead.z) - Slope.Height(focus.x, focus.z);
             if (first) { lookDrop = drop; dropVel = 0f; }
             else lookDrop = Mathf.SmoothDamp(lookDrop, drop, ref dropVel, DropEase, Mathf.Infinity, Mathf.Max(dt, 1e-4f));
@@ -313,7 +374,7 @@ namespace Summit
             // instead of the view tipping down at the slope under the lens
             // (capped: off a lift-station lip the rider drops far below a camera still over the lip, and must stay in frame)
             float aimUp = Mathf.Min(Mathf.Max(0f, height - (focus.y + lift)) * HeldUpAim, HeldUpAimMax);
-            Vector3 look = ahead + Vector3.up * (lookDrop * 0.55f - 0.6f + aimUp);
+            Vector3 look = ahead + Vector3.up * (lookDrop * 0.55f - 0.6f + aimUp + BallAimUp * ballSeen * bw);
             if (peek > 0.001f)
             {
                 // the rider went into a crevasse: lean out over the edge and look straight down after them
@@ -350,6 +411,8 @@ namespace Summit
             Quaternion rot = Quaternion.LookRotation(look - pos, Vector3.up) * Quaternion.Euler(0f, 0f, roll);
 
             float wantFov = Mathf.Lerp(80f, 94f, s01 * s01) + extraFov + (rider.BoostTime > 0f ? 8f : 0f) + TightFov * tk;   // a wide-angle lens (a little wider in tight trees)
+            // (snowcam: a little wider the bigger the ball, the weight of it)
+            if (bw > 0f) wantFov = Mathf.Max(wantFov, Mathf.Min(BallFovMost, wantFov + BallFov * bw * Mathf.SmoothStep(0f, 1f, ballSeen / BallFovAt)));
             fov = first ? wantFov : Mathf.Lerp(fov, wantFov, 1f - Mathf.Exp(-dt * 2f));
             float view = fov;
             // first person, over the chase view worked out above (which keeps running underneath, so handing back is seamless)

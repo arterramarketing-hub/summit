@@ -202,7 +202,7 @@ namespace Summit
         int lastMiss, lastGrind = -1;
         readonly System.Collections.Generic.List<Course.Feature> grindNear = new System.Collections.Generic.List<Course.Feature>();   // (TryGrind's, reused)
         string crashCause = "";
-        readonly Collider[] near = new Collider[16];
+        readonly Collider[] near = new Collider[64];   // (snowlook: 16 was room for what is round a board; a 9 m ball has more in reach)
 
         public Rigidbody Body { get { if (rb == null) Setup(); return rb; } }
 

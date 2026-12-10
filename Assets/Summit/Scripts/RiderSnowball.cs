@@ -289,6 +289,9 @@ namespace Summit
                 case "Hydrant": return BallHit.Hydrant;
                 case "Snow Gun": return BallHit.SnowGun;
                 case "Log": return BallHit.Log;
+                case "Ski rack": return BallHit.SkiRack;
+                case "Wind fence": return BallHit.WindFence;
+                case "Lamp post!": return BallHit.LampPost;
                 default: return BallHit.Solid;
             }
         }

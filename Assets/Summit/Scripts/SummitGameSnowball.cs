@@ -24,7 +24,11 @@ namespace Summit
             wreck.Build(fx, smasher, Mats.LitShader);
             rider.BallStruck += OnBallStruck;
             rider.BallShed += share => { if (state == State.Riding) audioFx.PlayTree(Sfx.SnowDump, 0.6f + 2f * share, rider.Speed); };
-            rider.BallBurst += at => { if (state == State.Riding) { audioFx.PlayTree(Sfx.SnowDump, 1f, 30f); audioFx.Play(Sfx.Thump, 1f); } };
+            rider.BallBurst += at => { if (state == State.Riding) { audioFx.PlayTree(Sfx.SnowDump, 1f, 30f); audioFx.Play(Sfx.Thump, 1f); audioFx.BallBurstSound(SoundMix.BallBig(rider.BallDiameter)); } };
+            // (snowlook) down from an air: the whump of a ball its size (on top of the landing any ride makes)
+            rider.Landed += impact => { if (state == State.Riding && rider.Snowball && !rider.Crashed) { audioFx.BallLand(SoundMix.BallBig(rider.BallDiameter), impact);
+                // (snowcam) and the view shakes a little with it, by how big the ball is and how hard it came down
+                hurtShake = Mathf.Max(hurtShake, 0.6f * Mathf.Clamp01(rider.BallDiameter / 7f) * Mathf.Clamp01((impact - 3f) / 9f)); } };
             combo.BankedNow += (total, pot, mult) => { if (rider.Snowball) ballScore.Banked(total); };
             combo.Dropped += total => { if (rider.Snowball) ballScore.Dropped(); };
         }
@@ -35,6 +39,8 @@ namespace Summit
         {
             if (state != State.Riding) return;
             float sp = rider.Speed;
+            // (snowlook) every hit: the ball's own snow crunching, and the thing by what it is made of
+            audioFx.BallHit(BallSoundOf(kind), SoundMix.BallBig(rider.BallDiameter), sp, broke);
             if (!broke)
             {
                 // too small for it, or it never breaks: a thud, and the ball's own snow
@@ -51,8 +57,11 @@ namespace Summit
                     audioFx.Play(Sfx.Thump, Mathf.Clamp01(sp / 8f));
                     fx?.Impact(at, 7f, rider.Velocity * 0.2f);
                     break;
-                case BallHit.Hydrant: case BallHit.SnowGun: case BallHit.Rail: case BallHit.Box:
+                case BallHit.Hydrant: case BallHit.SnowGun: case BallHit.Rail: case BallHit.Box: case BallHit.LampPost:
                     audioFx.Play(Sfx.Clack, 1f); audioFx.Play(Sfx.SmashRock, 0.7f);
+                    break;
+                case BallHit.SkiRack: case BallHit.WindFence:
+                    audioFx.Play(Sfx.SmashWood, 1f); audioFx.Play(Sfx.Clack, 0.8f);
                     break;
                 case BallHit.Log:
                     audioFx.PlayTree(Sfx.TrunkCrack, 0.9f, sp); audioFx.Play(Sfx.SmashWood, 0.9f);
@@ -61,9 +70,25 @@ namespace Summit
             hurtShake = Mathf.Max(hurtShake, Mathf.Clamp(0.15f + 2.5f * share, 0.15f, 0.5f));
         }
 
+        /// <summary>(snowlook) What a thing sounds like, hit by the ball.</summary>
+        static SoundMix.BallSound BallSoundOf(BallHit kind)
+        {
+            switch (kind)
+            {
+                case BallHit.Fence: case BallHit.Sign: case BallHit.Sapling: case BallHit.YoungFir: case BallHit.Fir: case BallHit.BigFir:
+                case BallHit.Log: case BallHit.SkiRack: case BallHit.WindFence: return SoundMix.BallSound.Wood;
+                case BallHit.Hydrant: case BallHit.SnowGun: case BallHit.Rail: case BallHit.Box: case BallHit.LampPost: case BallHit.Flag: return SoundMix.BallSound.Metal;
+                case BallHit.Person: case BallHit.Animal: return SoundMix.BallSound.Soft;
+                case BallHit.Banner: return SoundMix.BallSound.Cloth;
+                case BallHit.Boulder: case BallHit.Solid: return SoundMix.BallSound.Rock;
+                default: return SoundMix.BallSound.Snow;
+            }
+        }
+
         void SnowballRunReset()
         {
             ballScore.Reset();
+            body.BallNewRun();
             wreck?.RestoreAll();
         }
 
@@ -92,7 +117,7 @@ namespace Summit
             falls++;
             ballScore.Bursts++;
             int left = Progress.Falls(MaxFalls) - falls;
-            if (why != Rider.BurstCause) { audioFx.PlayTree(Sfx.SnowDump, 1f, 30f); audioFx.Play(Sfx.Thump, 1f); wreck?.Burst(rider.BallCentre, rider.Velocity, Mathf.Max(rider.BallDiameter, Snowballs.StartDiameter)); }
+            if (why != Rider.BurstCause) { audioFx.PlayTree(Sfx.SnowDump, 1f, 30f); audioFx.Play(Sfx.Thump, 1f); audioFx.BallBurstSound(SoundMix.BallBig(rider.BallDiameter)); wreck?.Burst(rider.BallCentre, rider.Velocity, Mathf.Max(rider.BallDiameter, Snowballs.StartDiameter)); }
             if (why.StartsWith("Crevasse")) audioFx.Play(Sfx.Nooo);
             hurtShake = Mathf.Max(hurtShake, 0.6f);
             if (left <= 0) { wipeoutTimer = 2.0f; endTitle = "WIPED OUT"; rider.StayDown = true; }

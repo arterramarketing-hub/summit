@@ -20,20 +20,28 @@ namespace Summit
     public class SnowballWreck : MonoBehaviour
     {
         public static SnowballWreck Instance { get; private set; }
-        public const int Pool = 72;
+        public const int Pool = 96;
         const float Life = 4.6f, SinkAt = 3.6f, Gravity = 22f;
 
         class Bit { public Transform t; public MeshFilter mf; public MeshRenderer mr; public Vector3 vel, axis; public float spin, age, rest; public bool on; }
         readonly Bit[] bits = new Bit[Pool];
         int next;
         SnowFX fx; Smasher smasher;
-        Mesh cube, cyl, lump;
-        Material steel, yellow, red, bark, panel, snowMat;
+        Mesh cube, cyl, lump, cone;
+        Material steel, yellow, red, bark, panel, snowMat, wood, needles, orange, cloth, rock, dark, white;
+        // (snowlook) the same few meshes and materials, for what sticks in the ball (SnowballStuck): nothing of its own
+        public Mesh Cube => cube; public Mesh Cyl => cyl; public Mesh Lump => lump; public Mesh Cone => cone;
+        public Material Steel => steel; public Material Yellow => yellow; public Material Red => red; public Material Bark => bark;
+        public Material Panel => panel; public Material Snow => snowMat; public Material Wood => wood; public Material Needles => needles;
+        public Material Orange => orange; public Material Cloth => cloth; public Material Rock => rock; public Material Dark => dark; public Material White => white;
+        readonly List<GameObject> lightsOff = new List<GameObject>();
+        static readonly List<Light> ownLights = new List<Light>();
         // what is hidden this run, to put back
         readonly List<Obstacle> knocked = new List<Obstacle>();
         readonly List<Renderer> unseen = new List<Renderer>();
         readonly List<GameObject> off = new List<GameObject>();
         readonly List<GameObject> pisteDown = new List<GameObject>();
+        readonly List<Collider> solidsOff = new List<Collider>();
         System.Random rng = new System.Random(7);
         static readonly List<Renderer> ownRenderers = new List<Renderer>();
         static readonly List<Collider> ownColliders = new List<Collider>();
@@ -56,6 +64,14 @@ namespace Summit
             bark = Mats.Lit(new Color(0.19f, 0.145f, 0.11f), 0.05f, lit);
             panel = Mats.Lit(new Color(0.16f, 0.30f, 0.52f), 0.3f, lit);
             snowMat = Mats.Lit(new Color(0.93f, 0.95f, 0.99f), 0.15f, lit);
+            wood = Mats.Lit(new Color(0.50f, 0.36f, 0.22f), 0.1f, lit);
+            needles = Mats.Lit(new Color(0.10f, 0.24f, 0.13f), 0.08f, lit);
+            orange = Mats.Lit(new Color(0.95f, 0.38f, 0.08f), 0.3f, lit);
+            cloth = Mats.Lit(new Color(0.12f, 0.45f, 0.78f), 0.2f, lit);
+            rock = Mats.Lit(new Color(0.42f, 0.43f, 0.45f), 0.1f, lit);
+            dark = Mats.Lit(new Color(0.07f, 0.07f, 0.09f), 0.5f, lit);
+            white = Mats.Lit(new Color(0.92f, 0.92f, 0.90f), 0.3f, lit);
+            cone = ConeMesh(9);
             for (int i = 0; i < Pool; i++)
             {
                 var g = new GameObject("WreckBit");
@@ -117,6 +133,34 @@ namespace Summit
             return m;
         }
 
+        /// <summary>A cone, its base (radius 0.5) at y -0.5 and its tip at y 0.5, as the cylinder stands: a fir's boughs, a beanie.</summary>
+        public static Mesh ConeMesh(int around)
+        {
+            var v = new Vector3[around * 2 + 2]; var tri = new int[around * 6];
+            for (int i = 0; i < around; i++)
+            {
+                float a = i * Mathf.PI * 2f / around;
+                v[i] = v[around + i] = new Vector3(0.5f * Mathf.Cos(a), -0.5f, 0.5f * Mathf.Sin(a));
+            }
+            v[around * 2] = new Vector3(0f, 0.5f, 0f); v[around * 2 + 1] = new Vector3(0f, -0.5f, 0f);
+            int k = 0;
+            for (int i = 0; i < around; i++)
+            {
+                int j = (i + 1) % around;
+                tri[k++] = i; tri[k++] = around * 2; tri[k++] = j;                       // the side
+                tri[k++] = around + j; tri[k++] = around * 2 + 1; tri[k++] = around + i; // the base
+            }
+            var m = new Mesh { name = "Cone" };
+            m.vertices = v; m.triangles = tri;
+            m.RecalculateNormals(); m.RecalculateBounds();
+            return m;
+        }
+
+        /// <summary>(snowlook) A piece thrown as it is (what was stuck in the ball, flung off it): one of the pool's, as any other.</summary>
+        public void Toss(Mesh mesh, Material mat, Vector3 pos, Quaternion rot, Vector3 scale, Vector3 vel) => Throw(mesh, mat, pos, rot, scale, vel);
+        /// <summary>The pool's own numbers, for throwing (never Unity's shared ones: a run's people are placed by those).</summary>
+        public float Rand(float a, float b) => Rr(a, b);
+
         float R01() => (float)rng.NextDouble();
         float Rr(float a, float b) => a + (b - a) * R01();
         Vector3 Rdir() { var d = new Vector3(Rr(-1f, 1f), Rr(-1f, 1f), Rr(-1f, 1f)); return d.sqrMagnitude > 1e-4f ? d.normalized : Vector3.up; }
@@ -152,6 +196,22 @@ namespace Summit
             int was = unseen.Count;
             bool piste = PisteKit.Knock(ob.gameObject, true);
             if (piste) pisteDown.Add(ob.gameObject);
+            else if ((kind == BallHit.SkiRack || kind == BallHit.LampPost) && ob.transform.parent != null)
+            {
+                // (snowlook) a ski rack, a hamlet's lamp post: the whole of it (the solid that was met is one box under it;
+                // what is drawn, any other solid of it and its lamp are its other pieces)
+                Transform whole = ob.transform.parent;
+                foot = whole.position;
+                whole.GetComponentsInChildren(false, ownRenderers);
+                foreach (var r in ownRenderers) if (r.enabled) { r.enabled = false; unseen.Add(r); }
+                ownRenderers.Clear();
+                whole.GetComponentsInChildren(false, ownColliders);
+                foreach (var c in ownColliders) if (c.enabled) { c.enabled = false; solidsOff.Add(c); }
+                ownColliders.Clear();
+                whole.GetComponentsInChildren(false, ownLights);
+                foreach (var l in ownLights) { l.gameObject.SetActive(false); lightsOff.Add(l.gameObject); }
+                ownLights.Clear();
+            }
             else
             {
                 // (its own: a windfall's trunk, its wood and its snow, not the firs planted by it, each an Obstacle of its own)
@@ -171,6 +231,25 @@ namespace Summit
                 Vector3 head = foot + Vector3.up * PisteKit.GunMast;
                 for (int i = 0; i < 4; i++) Throw(cube, i < 3 ? steel : yellow, head + Rdir() * 0.3f, Quaternion.LookRotation(Rdir()), new Vector3(0.7f, 0.06f, 0.55f), Fling(v, 9f));
                 Throw(cyl, yellow, head, Quaternion.LookRotation(Rdir()), new Vector3(0.9f, 0.08f, 0.9f), Fling(v, 9f));
+            }
+            else if (kind == BallHit.SkiRack)
+            {
+                // the rail and its posts, and the skis and boards that leant on it
+                for (int i = 0; i < 3; i++) Throw(cube, wood, at + Vector3.up * (0.4f + 0.3f * i), Quaternion.LookRotation(Rdir()), new Vector3(0.1f, 0.1f, 1.3f), Fling(v, 7f));
+                for (int i = 0; i < 6; i++) Throw(cube, i % 3 == 0 ? orange : i % 3 == 1 ? white : cloth, at + Rdir() * 0.6f + Vector3.up * 0.8f, Quaternion.LookRotation(Rdir()), new Vector3(i % 2 == 0 ? 0.09f : 0.26f, 0.03f, 1.6f), Fling(v, 10f));
+                smasher?.Splinters(at, v.sqrMagnitude > 0.01f ? v.normalized : Vector3.forward, 30, v.magnitude);
+            }
+            else if (kind == BallHit.WindFence)
+            {
+                Quaternion along = ob.transform.rotation;
+                for (int i = 0; i < 7; i++) Throw(cube, wood, ob.transform.position + along * new Vector3(0f, 0.8f, (i - 3) * 0.33f), along, new Vector3(0.04f, 1.5f, 0.2f), Fling(v, 8f));
+                smasher?.Splinters(at, v.sqrMagnitude > 0.01f ? v.normalized : Vector3.forward, 50, v.magnitude);
+            }
+            else if (kind == BallHit.LampPost)
+            {
+                for (int i = 0; i < 4; i++) Throw(cyl, dark, foot + Vector3.up * (0.5f + 0.9f * i), Quaternion.identity, new Vector3(0.14f, 0.45f, 0.14f), Fling(v, 7f));
+                Throw(cube, yellow, foot + Vector3.up * 3.8f, Quaternion.LookRotation(Rdir()), new Vector3(0.4f, 0.4f, 0.4f), Fling(v, 10f));
+                Throw(cube, dark, foot + Vector3.up * 4.1f, Quaternion.LookRotation(Rdir()), new Vector3(0.6f, 0.06f, 0.6f), Fling(v, 10f));
             }
             else if (ob.standHeight > 0f)
             {
@@ -233,10 +312,10 @@ namespace Summit
         /// <summary>The ball bursts: lumps of it thrown on and out, and a cloud of its snow.</summary>
         public void Burst(Vector3 centre, Vector3 v, float diameter)
         {
-            int n = Mathf.Clamp(Mathf.RoundToInt(6f + 4f * diameter), 6, 16);
+            int n = Mathf.Clamp(Mathf.RoundToInt(6f + 4f * diameter), 6, 28);
             for (int i = 0; i < n; i++)
             {
-                float s = Mathf.Max(0.12f, diameter * Rr(0.18f, 0.4f));
+                float s = Mathf.Max(0.12f, diameter * Rr(0.14f, 0.36f));
                 Throw(lump, snowMat, centre + Rdir() * diameter * 0.25f, Quaternion.LookRotation(Rdir()), Vector3.one * s, Fling(v, 6f) + Rdir() * 2f);
             }
             fx?.Impact(centre, 10f + 3f * diameter, new Vector3(v.x, 0f, v.z) * 0.4f);
@@ -290,6 +369,9 @@ namespace Summit
             foreach (var g in pisteDown) if (g != null) PisteKit.Knock(g, false);
             foreach (var r in unseen) if (r != null) r.enabled = true;
             foreach (var g in off) if (g != null) g.SetActive(true);
+            foreach (var c in solidsOff) if (c != null) c.enabled = true;
+            foreach (var g in lightsOff) if (g != null) g.SetActive(true);
+            solidsOff.Clear(); lightsOff.Clear();
             knocked.Clear(); pisteDown.Clear(); unseen.Clear(); off.Clear();
             foreach (var b in bits) if (b != null && b.on) { b.on = false; b.t.gameObject.SetActive(false); }
             rng = new System.Random(7);

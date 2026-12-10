@@ -30,6 +30,7 @@ namespace Summit
     public struct RideSound
     {
         public float speed, carve, skid, rough, avalanche, muffle, pan;
+        public float ball, ballSpin;   // (snowlook) the snowball: its diameter (m; 0: none), its turning (rad/s)
         public float ice, chatter, slush;   // the snow underfoot (Surfaces): how much of it is ice, how much it chatters, how much is slush
         public bool onSnow, air, boost, riding;
         public bool camp, ended;   // walking round the summit camp; on an end screen (for the music)
@@ -289,6 +290,7 @@ namespace Summit
                             new Bag(Resources.LoadAll<AudioClip>("Audio/Buddy/Warn")), new Bag(Resources.LoadAll<AudioClip>("Audio/Buddy/Deep")) };
             screamBag = new int[bigScreams.Length]; screamNext = screamBag.Length;   // shuffled on first use
             BuildVehicles();   // the fun rides' (SoundMixVehicles)
+            BuildBall();       // the snowball's (SoundMixSnowball)
             cue = gameObject.AddComponent<AudioSource>(); cue.playOnAwake = false; cue.spatialBlend = 0f;
             music = new GameObject("Music").AddComponent<Music>();
             music.transform.SetParent(transform, false);
@@ -419,6 +421,7 @@ namespace Summit
             Mix(slideNear, Mathf.Pow(Mathf.Clamp01((r.avalanche - 0.55f) / 0.45f), 1.6f) * 0.85f, 0.95f + 0.1f * r.avalanche, 3f, 1.2f, dt);
             Mix(boost, r.boost ? 0.45f : 0f, 1f + 0.2f * s, 10f, 4f, dt);
 
+            SetBall(r, dt);       // the snowball rolling (SoundMixSnowball)
             SetVehicles(r, dt);   // the engine, the kayak's hull, the bear's paws (SoundMixVehicles)
 
             muffle = Mathf.Lerp(muffle, r.muffle, 1f - Mathf.Exp(-dt * 5f));

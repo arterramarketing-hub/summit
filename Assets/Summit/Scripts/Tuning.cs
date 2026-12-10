@@ -93,9 +93,10 @@ namespace Summit
             K("JUMP ASSIST ANGLE", "lipangle", 5f, 40f, 1f, "°", () => Rider.LipAngle, v => Rider.LipAngle = v);
             // ---- the run
             K("PACE", "speed", 0.6f, 1.6f, 0.01f, "", () => Rider.Pace, v => Rider.Pace = v);
-            // ---- the snowball (Snowball.cs)
-            K("BALL GROWTH", "ballgrow", 2f, 20f, 0.2f, "", () => Snowballs.GrowRate * 1000f, v => Snowballs.GrowRate = v / 1000f);
-            K("BALL MAX SIZE", "ballmax", 3f, 9f, 0.1f, " m", () => Snowballs.MaxDiameter, v => Snowballs.MaxDiameter = v);
+            // ---- the snowball (Snowball.cs). (snowlook: the ball is half as big again, so growth and the most it grows to are
+            // kept under new keys: a number saved for the old ball would hold the new one to the old size)
+            K("BALL GROWTH", "ballgrow2", 4f, 50f, 0.5f, "", () => Snowballs.GrowRate * 1000f, v => Snowballs.GrowRate = v / 1000f);
+            K("BALL MAX SIZE", "ballmax2", 3f, 12f, 0.1f, " m", () => Snowballs.MaxDiameter, v => Snowballs.MaxDiameter = v);
             K("BALL LOSS", "ballloss", 0.2f, 2.5f, 0.05f, "", () => Snowballs.LossScale, v => Snowballs.LossScale = v);
             K("BALL HEAVINESS", "ballheavy", 0f, 2f, 0.05f, "", () => Snowballs.Heaviness, v => Snowballs.Heaviness = v);
         }

@@ -24,12 +24,15 @@ namespace Summit
         public int MaxChunks = 24;
         const float Step = 0.25f;
 
-        struct Pt { public Vector3 p, r, n; public float s, edge, skid, d, bite, born; public SnowMix mix; }
+        struct Pt { public Vector3 p, r, n; public float s, edge, skid, d, bite, born, half; public SnowMix mix; }
 
         /// <summary>The snow under this stretch of the track (set before Feed: the rider's Underfoot).</summary>
         public SnowMix Mix;
         /// <summary>0..1: how hard the edge is pushing (Rider.Bite), set before Feed.</summary>
         public float Bite;
+        /// <summary>(snowlook) The cut's half width (m), set before Feed, when it is not the board's own (0): a snowball's
+        /// trough is as wide as the ball, whatever the snow's own cut would be.</summary>
+        public float HalfWidth;
         /// <summary>The clock the track ages on (seconds): the game's, or a test tool's own (&gt;= 0).</summary>
         public static double TestClock = -1.0;
         public static float Clock => TestClock >= 0.0 ? (float)TestClock : Time.time;
@@ -146,7 +149,7 @@ namespace Summit
             sBite = Mathf.Lerp(sBite, Mathf.Clamp01(Bite), k);
             var dir = new Vector3(Mathf.Sin(travel), 0f, Mathf.Cos(travel));
             var right = Vector3.Cross(normal, Vector3.ProjectOnPlane(dir, normal).normalized);
-            var pt = new Pt { p = at, r = right, n = normal, s = scale, edge = sEdge, skid = sSkid, d = travelled, bite = sBite, born = Clock, mix = Mix };
+            var pt = new Pt { p = at, r = right, n = normal, s = scale, edge = sEdge, skid = sSkid, d = travelled, bite = sBite, born = Clock, mix = Mix, half = HalfWidth };
             if (!wasOn || pts.Count == 0) { Begin(pt); wasOn = true; return; }
             float d = Vector3.Distance(pts[pts.Count - 1].p, at);
             if (d < Step) return;
@@ -271,6 +274,7 @@ namespace Summit
                 var sh = ShapeOf(q.mix);
                 // the cut: narrow when carving, a wide sweep when the board is sideways; a hard push opens it a little
                 float hw = (sh.hw * (1f - 0.25f * a + 0.3f * bite) + sh.skidW * sk) * s;
+                if (q.half > 0f) hw = q.half;
                 // the outside of the turn takes the tall wall (a carve's), the inside a lower one; skidding flattens both
                 // (a hard push builds the crisp wall of a carve most; deep snow is already as deep as it goes)
                 float push = 1f + (1.4f * bite + 0.6f * a) * (1f - 0.7f * sh.crumb);

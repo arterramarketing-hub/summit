@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Summit
 {
     /// <summary>What a snowball can run into, by how it is met (Snowballs.Of has each one's rule). New ones go on the end.</summary>
-    public enum BallHit { Flag, Banner, Fence, Sign, Sapling, YoungFir, Fir, BigFir, Boulder, Person, Animal, Hydrant, SnowGun, Log, Rail, Box, Solid }
+    public enum BallHit { Flag, Banner, Fence, Sign, Sapling, YoungFir, Fir, BigFir, Boulder, Person, Animal, Hydrant, SnowGun, Log, Rail, Box, Solid, SkiRack, WindFence, LampPost }
 
     /// <summary>
     /// (snowball) The snowball's rules, in one place: how it grows, what it can knock down at what size, what each
@@ -26,14 +26,14 @@ namespace Summit
     {
         // ---- the feel's own numbers (the TUNE tab: Tuning.cs)
         /// <summary>The diameter it starts a run at (and after a burst), the most it grows to, and the size under which it bursts (m).</summary>
-        public static float StartDiameter = 0.5f, MaxDiameter = 6f, BurstDiameter = 0.34f;
+        public static float StartDiameter = 0.5f, MaxDiameter = 9.5f, BurstDiameter = 0.34f;
         /// <summary>m² of diameter squared gained per metre rolled on groomed snow.</summary>
-        public static float GrowRate = 0.0095f;
+        public static float GrowRate = 0.028f;
         /// <summary>On every hit's share of the ball (1: as the table has it).</summary>
         public static float LossScale = 1f;
         /// <summary>How soon the ball gets heavy as it grows (1: fully heavy at HeavyAt m; 0: always as light as it starts).</summary>
         public static float Heaviness = 1f;
-        public const float HeavyAt = 5f;
+        public const float HeavyAt = 8f;
 
         public struct Rule
         {
@@ -51,19 +51,23 @@ namespace Summit
             new Rule { name = "Banner", min = 0f, cost = 0.015f, points = 60 },
             new Rule { name = "Fence", min = 0f, cost = 0.03f, points = 120 },
             new Rule { name = "Sign", min = 0f, cost = 0.04f, points = 150 },
-            new Rule { name = "Sapling", min = 0.6f, cost = 0.03f, points = 100 },    // a tree under 3.5 m
-            new Rule { name = "Young Fir", min = 1.2f, cost = 0.06f, points = 250 },  // under 7 m
-            new Rule { name = "Fir", min = 2.2f, cost = 0.10f, points = 500 },        // under 12 m
-            new Rule { name = "Big Fir", min = 3.4f, cost = 0.15f, points = 900 },
-            new Rule { name = "Boulder", min = 2.6f, cost = 0.12f, points = 600 },
-            new Rule { name = "Skier", min = 0f, cost = 0.02f, points = 300 },
-            new Rule { name = "Bear", min = 1.5f, cost = 0.05f, points = 700 },
-            new Rule { name = "Hydrant", min = 1.2f, cost = 0.05f, points = 250 },
-            new Rule { name = "Snow Gun", min = 2.6f, cost = 0.12f, points = 800 },
-            new Rule { name = "Log", min = 2.6f, cost = 0.12f, points = 700 },
-            new Rule { name = "Rail", min = 1.5f, cost = 0.06f, points = 350 },
-            new Rule { name = "Box", min = 2.0f, cost = 0.08f, points = 450 },
+            new Rule { name = "Sapling", min = 0.7f, cost = 0.03f, points = 100 },    // a tree under 3.5 m
+            new Rule { name = "Young Fir", min = 1.5f, cost = 0.05f, points = 250 },  // under 7 m
+            new Rule { name = "Fir", min = 2.8f, cost = 0.08f, points = 500 },        // under 12 m
+            new Rule { name = "Big Fir", min = 4.6f, cost = 0.12f, points = 900 },
+            new Rule { name = "Boulder", min = 3.6f, cost = 0.10f, points = 600 },
+            new Rule { name = "Skier", min = 0f, cost = 0.02f, points = 240 },   // (snowlook: 300 while the ball was narrower: a 7 m ball takes a whole lift queue at once)
+            new Rule { name = "Bear", min = 2.0f, cost = 0.05f, points = 700 },
+            new Rule { name = "Hydrant", min = 1.5f, cost = 0.05f, points = 250 },
+            new Rule { name = "Snow Gun", min = 3.4f, cost = 0.10f, points = 800 },
+            new Rule { name = "Log", min = 3.4f, cost = 0.10f, points = 700 },
+            new Rule { name = "Rail", min = 2.0f, cost = 0.06f, points = 350 },
+            new Rule { name = "Box", min = 2.6f, cost = 0.08f, points = 450 },
             new Rule { name = "Solid", min = -1f, cost = 0.35f, points = 0 },
+            // (snowlook) what only a big ball flattens: they were Solid (never broke) while the ball stopped at 6 m
+            new Rule { name = "Ski Rack", min = 2.5f, cost = 0.06f, points = 500 },
+            new Rule { name = "Wind Fence", min = 3.5f, cost = 0.08f, points = 600 },
+            new Rule { name = "Lamp Post", min = 5.5f, cost = 0.12f, points = 1200 },
         };
         public static int Kinds => rules.Length;
         public static Rule Of(BallHit k) => rules[(int)k];
@@ -81,8 +85,9 @@ namespace Summit
             return broke || r.min < 0f ? r.cost : Mathf.Min(MostLoss, r.cost * TooSmallTimes);
         }
 
-        /// <summary>What the same thing pays a ball this size: half at nothing, once at 1 m, three times at 5 m.</summary>
-        public static float SizeFactor(float diameter) => 0.5f + 0.5f * Mathf.Max(0f, diameter);
+        /// <summary>What the same thing pays a ball this size: half at nothing, 0.7 at 1 m, twice at 7.5 m, 2.4 times at 9.5 m
+        /// (snowlook: it was 0.5 + 0.5 a metre while the ball stopped at 6 m; the ball is half as big again now).</summary>
+        public static float SizeFactor(float diameter) => 0.5f + 0.2f * Mathf.Max(0f, diameter);
 
         /// <summary>The points for knocking it down with a ball this size (to the nearest 5).</summary>
         public static int Points(BallHit k, float diameter) => Mathf.RoundToInt(rules[(int)k].points * SizeFactor(diameter) / 5f) * 5;
@@ -96,8 +101,8 @@ namespace Summit
         // ---- the run's bonuses
 
         /// <summary>The sizes that pay as the ball first reaches them (m), and what each pays.</summary>
-        public static readonly float[] Milestones = { 1f, 1.5f, 2f, 2.5f, 3f, 3.5f, 4f, 4.5f, 5f, 5.5f, 6f };
-        public static int MilestonePoints(float d) => Mathf.RoundToInt(150f * d * d / 50f) * 50;
+        public static readonly float[] Milestones = { 1f, 1.5f, 2f, 2.5f, 3f, 3.5f, 4f, 4.5f, 5f, 5.5f, 6f, 6.5f, 7f, 7.5f, 8f, 8.5f, 9f, 9.5f };
+        public static int MilestonePoints(float d) => Mathf.Max(50, Mathf.RoundToInt(60f * d * d / 50f) * 50);
         public static string MilestoneName(float d) => d.ToString("0.#") + " m Snowball";
 
         /// <summary>The speeds that pay as the ball first reaches them (km/h): four points a km/h.</summary>
@@ -108,11 +113,12 @@ namespace Summit
         public static int VarietyPoints(int kinds) => kinds < 2 ? 0 : 100 * kinds;
         public static string VarietyName(int kinds) => kinds + " Kinds";
 
-        /// <summary>The finish: steep in the diameter the ball crosses the line with (1,200 times its cube: 3 m pays 32,400, 5 m 150,000).</summary>
-        public static int FinishBonus(float diameter) => Mathf.RoundToInt(1200f * diameter * diameter * diameter / 50f) * 50;
+        /// <summary>The finish: steep in the diameter the ball crosses the line with (380 times its cube: 5 m pays 47,500, 7.5 m 160,300, 9.5 m 325,800; it was 1,200 times while a clean run ended under 5 m).</summary>
+        public static int FinishBonus(float diameter) => Mathf.RoundToInt(FinishPerCube * diameter * diameter * diameter / 50f) * 50;
+        public const float FinishPerCube = 380f;
 
         static readonly string[] rankName = { "SLUSH", "SNOWBALL", "ROLLER", "BOULDER", "WRECKER", "JUGGERNAUT", "MOUNTAIN EATER" };
-        static readonly int[] rankFrom = { 0, 40000, 90000, 150000, 220000, 300000, 400000 };
+        static readonly int[] rankFrom = { 0, 50000, 120000, 200000, 290000, 380000, 480000 };
         /// <summary>The run's rank, by its score.</summary>
         public static string Rank(int score)
         {
