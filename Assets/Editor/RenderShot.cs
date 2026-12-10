@@ -65,13 +65,8 @@ public static class RenderShot
             typeof(Atmosphere).GetMethod("LateUpdate", NP).Invoke(atmo, null);
             foreach (var ps in Object.FindObjectsByType<ParticleSystem>(FindObjectsSortMode.None))
                 if (ps.name == "Snowfall") ps.Simulate(4f, true, true);
-                else if (ps.name == "Glints" && sp.name == "Run") { fx.Sprinkle(0); }
                 else if (ps.name == "Bow" || ps.name == "Spray" || ps.name == "Wake") { ps.Simulate(0.5f, true, true); Debug.Log($"SHOT ps {ps.name} n={ps.particleCount} rate={ps.emission.rateOverTime.constant:0}"); }
             if (sp.name != "Crash") fx.Clear();
-            var gl = fx.transform.Find("Glints").GetComponent<ParticleSystem>(); gl.Clear();
-            fx.Sprinkle(260); gl.Simulate(0.1f, true, false, false);
-            { var arr = new ParticleSystem.Particle[3]; int got = gl.GetParticles(arr); for (int q = 0; q < got; q++) Debug.Log($"SHOT glint p={arr[q].position} size={arr[q].GetCurrentSize(gl)} col={arr[q].GetCurrentColor(gl)} life={arr[q].remainingLifetime} cam={cam.transform.position}"); }
-            Debug.Log($"SHOT glints n={gl.particleCount} playing={gl.isPlaying} mat={gl.GetComponent<ParticleSystemRenderer>().sharedMaterial.shader.name} rq={gl.GetComponent<ParticleSystemRenderer>().sharedMaterial.renderQueue}");
             if (sp.name == "Run")
             {
                 fx.Landing(rider.transform.position + Vector3.down * Rider.R, Slope.Normal(rider.transform.position.x, rider.transform.position.z), 12f, rider.Velocity);

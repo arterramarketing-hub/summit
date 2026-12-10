@@ -117,7 +117,7 @@ namespace Summit
 
             // ---- the end of a run: what it earned, and a quick way straight back to the start
             endRoot = Brand.New("End", safe);
-            Brand.Place(endRoot, new Vector2(0.5f, 0.5f), new Vector2(0f, -330f), new Vector2(900f, 400f), new Vector2(0.5f, 1f));
+            Brand.Place(endRoot, new Vector2(0.5f, 0.5f), new Vector2(0f, EndLayout.CardTop), new Vector2(900f, EndLayout.CardH), new Vector2(0.5f, 1f));
             var eb = Brand.Img("EndCard", endRoot, Brand.PanelStrong, round); Brand.Stretch(eb.rectTransform);
             var eh = Label(endRoot, new Vector2(0f, 1f), new Vector2(40f, -26f), new Vector2(400f, 60f), 40, TextAnchor.UpperLeft);
             eh.text = "POINTS EARNED"; eh.color = Dim;
@@ -127,7 +127,7 @@ namespace Summit
             endLines = Label(endRoot, new Vector2(0f, 1f), new Vector2(40f, -96f), new Vector2(820f, 220f), 34, TextAnchor.UpperLeft);
             endLines.verticalOverflow = VerticalWrapMode.Overflow; endLines.lineSpacing = 1.1f;
             endBalance = Label(endRoot, new Vector2(0f, 0f), new Vector2(40f, 26f), new Vector2(820f, 50f), 36, TextAnchor.LowerLeft);
-            rideBtn = Brand.Button("RideAgain", safe, "RIDE AGAIN", Brand.Kind.Secondary, new Vector2(0.5f, 0.5f), new Vector2(0f, -250f), new Vector2(560f, Brand.Control));
+            rideBtn = Brand.Button("RideAgain", safe, "RIDE AGAIN", Brand.Kind.Secondary, new Vector2(0.5f, 0.5f), new Vector2(0f, EndLayout.RideY), new Vector2(560f, Brand.Control));
             buttons.Add(new KeyValuePair<RectTransform, string>(rideBtn, "ride"));
 
             // ---- mission-complete toast: below the score, as ever, except during a run, where the combo and the medical
@@ -369,7 +369,7 @@ namespace Summit
             buttons.RemoveAll(b => b.Key == null || b.Key.IsChildOf(panelRoot));
             panelRoot.gameObject.SetActive(true);
             var cardSafe = Brand.New("CardSafe", panelRoot); panelBits.Add(cardSafe.gameObject);
-            CopySafe(cardSafe);
+            Brand.FitSafe(cardSafe);
             var c = Brand.Img("Card", cardSafe, Navy, round);
             Brand.Place(c.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 30f), new Vector2(1010f, height), new Vector2(0.5f, 0f));
             card = c.rectTransform;
@@ -513,6 +513,10 @@ namespace Summit
 
         public void ShowEnd(Progress.Reward r, int metres, bool finished)
         {
+            // in the end screen's column (EndLayout): on a short screen, risen clear of the best line under them
+            float lift = EndLayout.Lift(safe.rect.height > 200f ? safe.rect.height : 1920f);
+            rideBtn.anchoredPosition = new Vector2(0f, EndLayout.RideY + lift);
+            endRoot.anchoredPosition = new Vector2(0f, EndLayout.CardTop + lift);
             endTotal.text = "+" + r.Total.ToString("N0");
             var sb = new System.Text.StringBuilder();
             sb.Append("Score  +").Append(r.fromScore).Append("      Distance  ").Append(metres.ToString("N0")).Append(" m  +").Append(r.fromDistance).Append('\n');
@@ -526,7 +530,7 @@ namespace Summit
 
         void Update()
         {
-            if (safe != null && Screen.safeArea != lastSafe) ApplySafeArea();
+            if (safe != null && Brand.SafeFraction != lastSafe) ApplySafeArea();
             // (the hint is fitted to the screen's width: again whenever that changes)
             if (hintPlate != null && hintPlate.enabled && !Mathf.Approximately(safe.rect.width, hintFitW)) FitHint();
             // the sliders: the camp and the start pad, not over a card or the closet
@@ -580,17 +584,8 @@ namespace Summit
 
         void ApplySafeArea()
         {
-            lastSafe = Screen.safeArea;
-            CopySafe(safe);
-        }
-
-        static void CopySafe(RectTransform r)
-        {
-            Rect a = Screen.safeArea;
-            if (Screen.width <= 0 || Screen.height <= 0) { Brand.Stretch(r); return; }
-            r.anchorMin = new Vector2(a.xMin / Screen.width, a.yMin / Screen.height);
-            r.anchorMax = new Vector2(a.xMax / Screen.width, a.yMax / Screen.height);
-            r.offsetMin = r.offsetMax = Vector2.zero;
+            lastSafe = Brand.SafeFraction;
+            Brand.FitSafe(safe);
         }
 
         /// <summary>A white rounded square, 9-sliced so it stretches to any button.</summary>

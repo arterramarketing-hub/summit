@@ -346,8 +346,8 @@ namespace Summit
             rider.Landed += impact => { if (state == State.Riding && body.OnVehicleNow && body.Ride == RideKind.Bear && impact > 4f) audioFx.BearGrunt(Mathf.Clamp01(impact / 16f)); };
             rider.SpunOut += sp => { if (state == State.Riding) audioFx.Play(Sfx.Scrape, Mathf.Clamp(sp * 0.3f, 2f, 8f)); };
             BuildMeta();
-            dayNight.Hook(rider, fx, camp, spray, trail);
-            weather = Weather.Build(rider, camp, cam, atmo, fx, snow, audioFx, () => start);   // the weather on top of the time of day (Weather.cs)
+            dayNight.Hook(rider, camp, spray, trail);
+            weather = Weather.Build(rider, camp, cam, atmo, snow, audioFx, () => start);   // the weather on top of the time of day (Weather.cs)
             NightLights.Build(rider, cam, dayNight, atmo, spray);   // floodlights down the mountain at dusk and night (NightLights.cs)
             PisteKit.Build(rider);   // piste poles, rope lines, snow guns, the patrol hut, trail signs (PisteKit.cs, TrailSigns.cs)
             ToHub();

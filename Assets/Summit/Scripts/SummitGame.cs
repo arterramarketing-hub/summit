@@ -540,6 +540,14 @@ namespace Summit
         void ToBuried() => ToEnd("WIPED OUT", true);
 
         float endFade = 1f;
+        /// <summary>The end screen fades in over 1.4 s, once the last fall's slip has come up to its place at the top
+        /// (on its way there it crosses where the title stands).</summary>
+        void StepEndFade(float dt)
+        {
+            if (endFade >= 1f || hud.EndSlipMoving) return;
+            endFade = Mathf.MoveTowards(endFade, 1f, dt / 1.4f); hud.SetAlpha(endFade); meta.SetEndAlpha(endFade);
+        }
+
         void ToEnd(string title, bool buried, bool rollOn = false)
         {
             if (rider.Crashed) flags.Plant(body.RagdollCentre, falls);   // the fall that ended it gets its flag too
@@ -694,7 +702,7 @@ namespace Summit
                     break;
 
                 case State.Buried:
-                    if (endFade < 1f) { endFade = Mathf.MoveTowards(endFade, 1f, Time.unscaledDeltaTime / 1.4f); hud.SetAlpha(endFade); meta.SetEndAlpha(endFade); }
+                    StepEndFade(Time.unscaledDeltaTime);
                     if (stateTimer > 1.2f && input.AnyPress() && ModeTapped()) { }
 
                     else if (stateTimer > 1.2f && input.AnyPress() && meta.Hit(RiderInput.PointerPosition()) == "ride")

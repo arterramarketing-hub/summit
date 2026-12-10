@@ -32,10 +32,9 @@ public static class DayNightShot
         }
         var game = Object.FindFirstObjectByType<SummitGame>();
         TestBoot.Boot(game);
-        T Get<T>(string f) => (T)typeof(SummitGame).GetField(f, NP).GetValue(game);
         var rider = game.rider; var body = game.body;
         var terrain = game.terrain; var props = game.props;
-        var dayNight = game.dayNight; var camp = game.camp; var fx = Get<SnowFX>("fx");
+        var dayNight = game.dayNight; var camp = game.camp;
         cam = Camera.main; var chase = cam.GetComponent<ChaseCamera>();
         var late = typeof(ChaseCamera).GetMethod("LateUpdate", NP);
         var atmo = Object.FindFirstObjectByType<Atmosphere>();
@@ -64,7 +63,6 @@ public static class DayNightShot
             foreach (var (name, clock) in Times)
             {
                 TimeOfDay.TestClock = clock; dayNight.ApplyNow();
-                fx.Sprinkle(400);
                 Shoot($"DayNight_{where[next]}_{name}.png");
             }
             if (next == 2)

@@ -37,14 +37,18 @@ namespace Summit
         /// <summary>The most each system holds (the phone's budget: see snowfx.md).</summary>
         public const int CrystalMax = 450, ClumpMax = 110, WakeMax = 260, BowMax = 320, DragMax = 120;
 
-        static Material SprayMaterial(string name, Color c, float core, float sparkle, Material fallback)
+        /// <summary>
+        /// The board's snow: soft and matt, no twinkle (the shader's _Sparkle held at 0). Crystals flashing as they
+        /// turned hung in the air behind the rider off a jump as glitter, not snow.
+        /// </summary>
+        static Material SprayMaterial(string name, Color c, float core, Material fallback)
         {
             var sh = Resources.Load<Shader>("SnowSpray");
             if (sh == null || !sh.isSupported) return fallback;
             var m = new Material(sh) { name = name, renderQueue = 3000 };
             m.SetColor("_BaseColor", c);
             m.SetFloat("_Core", core);
-            m.SetFloat("_Sparkle", sparkle);
+            m.SetFloat("_Sparkle", 0f);
             m.SetFloat("_Grain", core > 2f ? 0.75f : core < 1f ? 0.45f : 0.6f);   // (fine crystals most broken up, clumps least)
             return m;
         }
@@ -64,9 +68,9 @@ namespace Summit
         void SetUpSpray(Material sprayMat, Shader lit)
         {
             // snow in the air: a shade under white (it is lit here, not tinted by the time of day)
-            sprayLit = SprayMaterial("SnowSprayPuff", new Color(0.84f, 0.86f, 0.91f, 1f), 1.2f, 0.25f, sprayMat);
-            crystalLit = SprayMaterial("SnowSprayCrystal", new Color(0.86f, 0.88f, 0.93f, 1f), 2.2f, 0.9f, sprayMat);
-            clumpLit = SprayMaterial("SnowSprayClump", new Color(0.80f, 0.82f, 0.87f, 1f), 0.9f, 0.1f, sprayMat);
+            sprayLit = SprayMaterial("SnowSprayPuff", new Color(0.84f, 0.86f, 0.91f, 1f), 1.2f, sprayMat);
+            crystalLit = SprayMaterial("SnowSprayCrystal", new Color(0.86f, 0.88f, 0.93f, 1f), 2.2f, sprayMat);
+            clumpLit = SprayMaterial("SnowSprayClump", new Color(0.80f, 0.82f, 0.87f, 1f), 0.9f, sprayMat);
 
             // where the edge throws its snow from: moved each frame to the outside of the turn (SprayFrame)
             sprayAt = new GameObject("SprayAt").transform;
@@ -161,7 +165,6 @@ namespace Summit
             m.startLifetime = new ParticleSystem.MinMaxCurve(0.45f - 0.2f * ice + 0.2f * powder, 1.0f - 0.45f * ice + 0.5f * powder);
             m.gravityModifier = 0.55f - 0.25f * powder + 0.3f * wet;
             var lv = spray.limitVelocityOverLifetime; lv.drag = 1.6f + 1.4f * powder - 0.8f * ice;
-            crystalLit?.SetFloat("_Sparkle", 0.9f + 1.6f * ice);
             // clumps: big in powder, wet and heavy in slush; on ice, hard chips the edge knocks off (small, quick, heavy)
             var cm = clumps.main;
             cm.startSize = new ParticleSystem.MinMaxCurve(Mathf.Lerp(Mathf.Lerp(0.06f, 0.10f, powder + wet), 0.018f, ice), Mathf.Lerp(Mathf.Lerp(0.15f, 0.24f, powder + wet), 0.045f, ice));

@@ -148,7 +148,6 @@ namespace Summit
         Camera cam;
         ChaseCamera chase;
         Atmosphere atmo;
-        SnowFX fx;
         Material snowMat;
         WeatherFX wfx;
         float baseFriction;
@@ -192,12 +191,12 @@ namespace Summit
         /// Made once the world is (SummitGame, after DayNight.Hook). Off in batchmode unless a test asks for a weather,
         /// so the harnesses see the game as it was.
         /// </summary>
-        public static Weather Build(Rider r, Camp c, Camera camera, Atmosphere a, SnowFX snowFx, Material snow, SoundMix sound, System.Func<StartPage> startPage = null)
+        public static Weather Build(Rider r, Camp c, Camera camera, Atmosphere a, Material snow, SoundMix sound, System.Func<StartPage> startPage = null)
         {
             bool asked = TestChoice >= 0 || !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("SUMMIT_WEATHER"));
             if (Application.isBatchMode && !asked) return null;
             var w = new GameObject("Weather").AddComponent<Weather>();
-            w.rider = r; w.camp = c; w.cam = camera; w.atmo = a; w.fx = snowFx; w.snowMat = snow;
+            w.rider = r; w.camp = c; w.cam = camera; w.atmo = a; w.snowMat = snow;
             w.chase = camera != null ? camera.GetComponent<ChaseCamera>() : null;
             w.baseFriction = Rider.Friction;
             if (snow != null)
@@ -430,7 +429,7 @@ namespace Summit
         /// <summary>
         /// DayNight has just lit the world for the time of day: turn that light into the weather's. Overcast takes the
         /// sun's direct light away and gives part of it back as flat light from everywhere; the fog closes in, in a grey
-        /// as bright as the light allows; the sky gets its deck; the snow loses its glints.
+        /// as bright as the light allows; the sky gets its deck.
         /// </summary>
         void OnDayNight(DayNight dn)
         {
@@ -468,9 +467,6 @@ namespace Summit
             if (startPage && l.sea > 0.01f) fogNow = Color.Lerp(fogNow, CloudLit() * 0.95f, 0.5f * l.sea * (1f - 0.75f * dn.Darkness));   // the start page's sea of cloud, sunlit
             RenderSettings.fogColor = Opaque(fogNow).gamma;
             RenderSettings.fogDensity = Mathf.Sqrt(RenderSettings.fogDensity * RenderSettings.fogDensity + l.fog * l.fog);
-
-            // glints need the sun on the snow
-            if (fx != null) fx.glintRate *= (1f - cover) * (1f + 0.5f * l.crust);
 
             // the sky: the deck, its colour from the fog's at the horizon, darker and heavier overhead in a storm
             var mat = RenderSettings.skybox;

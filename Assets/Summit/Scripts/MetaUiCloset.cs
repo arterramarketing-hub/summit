@@ -92,7 +92,7 @@ namespace Summit
         void BuildCloset()
         {
             closetRoot = Brand.New("Closet", panelRoot); panelBits.Add(closetRoot.gameObject);
-            CopySafe(closetRoot);
+            Brand.FitSafe(closetRoot);
             float W = closetRoot.rect.width, H = closetRoot.rect.height;
             if (W < 10f) { W = 1080f; H = 1920f; }
             float panelW = Mathf.Round(W * 0.58f) - 24f, footer = 190f;

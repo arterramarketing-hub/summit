@@ -89,8 +89,8 @@ namespace Summit
             fr.anchorMax = new Vector2(1f, 1f);
             fr.offsetMin = fr.offsetMax = Vector2.zero;
 
-            big = NewText("Big", safe, new Vector2(0.5f, 0.5f), new Vector2(0f, 260f), 110, TextAnchor.MiddleCenter);
-            small = NewText("Small", safe, new Vector2(0.5f, 0.5f), new Vector2(0f, 150f), 50, TextAnchor.MiddleCenter);
+            big = NewText("Big", safe, new Vector2(0.5f, 0.5f), new Vector2(0f, EndLayout.TitleY), 110, TextAnchor.MiddleCenter);
+            small = NewText("Small", safe, new Vector2(0.5f, 0.5f), new Vector2(0f, EndLayout.ScoreY), 50, TextAnchor.MiddleCenter);
             // the start pad's and the end screen's lines: on dark plates, so they read on bright snow
             smallPlate = Brand.Plate("SmallPlate", safe, Brand.Panel); smallPlate.enabled = false;
             hintPlate = Brand.Plate("HintPlate", safe, Brand.Panel); hintPlate.enabled = false;
@@ -153,7 +153,7 @@ namespace Summit
 
             // buttons (hit-tested by SummitGame, so no EventSystem is needed)
             // the start pad: PLAY (the gold one) and, under it, what you steer with and what you ride, each a tap to change
-            playBtn = Brand.Button("PlayButton", safe, "PLAY", Brand.Kind.Primary, new Vector2(0.5f, 0.5f), new Vector2(0f, -90f), new Vector2(560f, 132f), out playLabel);
+            playBtn = Brand.Button("PlayButton", safe, "PLAY", Brand.Kind.Primary, new Vector2(0.5f, 0.5f), new Vector2(0f, EndLayout.PlayY), new Vector2(560f, EndLayout.PlayH), out playLabel);
             playLabel.fontSize = 40;
 
             // the pause: a small square with the two bars, no word, in the top right corner (steerB; where the camp and
@@ -388,12 +388,8 @@ namespace Summit
 
         void ApplySafeArea()
         {
-            Rect a = Screen.safeArea;
-            lastSafe = a;
-            if (Screen.width <= 0 || Screen.height <= 0) { Brand.Stretch(safe); if (pts != null) Brand.Stretch(pts); return; }
-            safe.anchorMin = new Vector2(a.xMin / Screen.width, a.yMin / Screen.height);
-            safe.anchorMax = new Vector2(a.xMax / Screen.width, a.yMax / Screen.height);
-            safe.offsetMin = safe.offsetMax = Vector2.zero;
+            lastSafe = Brand.SafeFraction;
+            Brand.FitSafe(safe);
             if (pts != null) { pts.anchorMin = safe.anchorMin; pts.anchorMax = safe.anchorMax; pts.offsetMin = pts.offsetMax = Vector2.zero; }   // (the points and the bill: HudPoints)
             if (PauseSettings != null && PauseSettings.IsBuilt) LayoutPause();
         }
@@ -401,7 +397,7 @@ namespace Summit
         void Update()
         {
             if (hurtA > 0f) { hurtA = Mathf.MoveTowards(hurtA, 0f, Time.deltaTime * 1.2f); hurt.color = new Color(0.85f, 0.05f, 0.05f, hurtA); }
-            if (safe != null && Screen.safeArea != lastSafe) ApplySafeArea();
+            if (safe != null && Brand.SafeFraction != lastSafe) ApplySafeArea();
             if (pausePanel != null && pausePanel.activeSelf) PauseSettings.Step(Time.unscaledDeltaTime);
             if (flashT > 0f)
             {
@@ -543,6 +539,7 @@ namespace Summit
         /// <summary>A message that stays until replaced.</summary>
         public void Show(string line, string sub, string bottom)
         {
+            PlaceHead(EndLayout.TitleY, 1f, EndLayout.ScoreY, 0f);   // (where they stand but on the end screen: EndColumn)
             big.text = line;
             small.text = sub;
             hint.text = bottom;
@@ -579,10 +576,37 @@ namespace Summit
             plate.transform.SetSiblingIndex(t.transform.GetSiblingIndex());
         }
 
+        /// <summary>The title, the score line and the gold button where the column puts them.</summary>
+        void PlaceHead(float titleY, float titleScale, float scoreY, float lift)
+        {
+            big.rectTransform.anchoredPosition = new Vector2(0f, titleY);
+            big.rectTransform.localScale = new Vector3(titleScale, titleScale, 1f);
+            small.rectTransform.anchoredPosition = new Vector2(0f, scoreY);
+            playBtn.anchoredPosition = new Vector2(0f, EndLayout.PlayY + lift);
+        }
+
+        /// <summary>
+        /// The end screen's column (EndLayout) for a slip of this many rows (0: none): the title, the score line and TO
+        /// CAMP placed by it, and what the slip is given returned (HudReceipt places it).
+        /// </summary>
+        EndLayout.Column EndColumn(int slipRows)
+        {
+            Vector2 room = safe.rect.size;
+            if (room.x < 200f || room.y < 200f) room = new Vector2(1080f, 1920f);
+            big.rectTransform.localScale = Vector3.one;
+            var c = EndLayout.Fit(room, slipRows, RHead + RTotal + REdge, RRow, new Vector2(big.preferredWidth, big.preferredHeight),
+                                  string.IsNullOrEmpty(small.text) ? 0f : small.preferredHeight + 28f);
+            PlaceHead(c.titleY, c.titleScale, c.scoreY, c.lift);
+            PlateUnder(smallPlate, small, 1f, c.scoreY);
+            EndPoints();   // (nothing of the run's points left standing where the title goes: HudPoints)
+            return c;
+        }
+
         public void Clear()
         {
             if (hintPlate != null) hintPlate.enabled = smallPlate.enabled = false;
             big.text = small.text = hint.text = "";
+            PlaceHead(EndLayout.TitleY, 1f, EndLayout.ScoreY, 0f);
             flashT = 0f;
             if (rmode == RMode.End) ClearReceipt();   // (the end screen's receipt goes with it: HudReceipt)
         }

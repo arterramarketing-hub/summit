@@ -222,24 +222,20 @@ namespace Summit
         public void BillEnd(List<Receipt.Item> items, int total, bool gore)
         {
             billOn = false;
-            if (total <= 0 || items == null || items.Count == 0) { rmode = RMode.Off; ClearReceiptRows(); rGroup.alpha = 0f; return; }
+            bool none = total <= 0 || items == null || items.Count == 0;
+            var col = EndColumn(none ? 0 : items.Count);
+            if (none) { rmode = RMode.Off; ClearReceiptRows(); rGroup.alpha = 0f; return; }
             bool carried = rmode == RMode.Live && rGroup.alpha > 0.05f;
             Vector2 from = rcpt.anchoredPosition;
             float keepH = carried ? rRowsH : 0f;
             ClearReceiptRows();
-            rRowsH = keepH;
             rmode = RMode.End; rT = 0f;
             rHeader.text = "MT. VERTIGO  MEDICAL  ·  ITEMIZED"; rUnit = "$";
             foreach (var it in items)
                 rQueue.Enqueue(new Pending { name = it.Name(gore) + (it.count > 1 ? "  x" + it.count : ""), cost = it.cost, grade = it.grade, service = it.service, count = it.count });
-            // room: from near the top of the screen down to just above the title
-            float h = pts.rect.height > 1f ? pts.rect.height : 1920f, w = pts.rect.width > 1f ? pts.rect.width : 1080f;
-            float topY = -70f, bottomY = -(h * 0.5f - 350f);
-            rMaxRows = Mathf.Clamp(Mathf.FloorToInt((topY - bottomY - RHead - RTotal - REdge) / RRow), 3, 12);
-            int vis = Mathf.Min(items.Count, rMaxRows);
-            float full = RHead + vis * RRow + RTotal + REdge;
-            Vector2 to = new Vector2(-(w - RW) * 0.5f, Mathf.Min(topY, bottomY + full));
+            Vector2 to = PlaceEndSlip(col, items.Count);
             rPos = to;
+            rRowsH = Mathf.Min(keepH, rMaxRows * RRow);   // (the carried slip no longer than its room here)
             if (carried) { rFrom = from; rMoveT = 0f; }
             else { rMoveT = -1f; rcpt.anchoredPosition = to; rGroup.alpha = 0f; }
             rcpt.localScale = Vector3.one; rcpt.localRotation = Quaternion.identity;
@@ -255,22 +251,36 @@ namespace Summit
         {
             billOn = false;
             ClearReceiptRows();
-            if (rows == null || rows.Count == 0 || total <= 0) { rmode = RMode.Off; rGroup.alpha = 0f; rUnit = "$"; return; }
+            bool none = rows == null || rows.Count == 0 || total <= 0;
+            var col = EndColumn(none ? 0 : rows.Count);
+            if (none) { rmode = RMode.Off; rGroup.alpha = 0f; rUnit = "$"; return; }
             rUnit = "";
             rRowsH = 0f;
             rmode = RMode.End; rT = 0f;
             rHeader.text = header;
             foreach (var r in rows) rQueue.Enqueue(new Pending { name = r.name, cost = r.points, grade = 0, service = r.good, count = 1 });
-            float h = pts.rect.height > 1f ? pts.rect.height : 1920f, w = pts.rect.width > 1f ? pts.rect.width : 1080f;
-            float topY = -70f, bottomY = -(h * 0.5f - 350f);
-            rMaxRows = Mathf.Clamp(Mathf.FloorToInt((topY - bottomY - RHead - RTotal - REdge) / RRow), 3, 12);
-            int vis = Mathf.Min(rows.Count, rMaxRows);
-            float full = RHead + vis * RRow + RTotal + REdge;
-            rPos = new Vector2(-(w - RW) * 0.5f, Mathf.Min(topY, bottomY + full));
+            rPos = PlaceEndSlip(col, rows.Count);
             rMoveT = -1f; rcpt.anchoredPosition = rPos; rGroup.alpha = 0f;
             rcpt.localScale = Vector3.one; rcpt.localRotation = Quaternion.identity;
             rPrintClock = 0.2f; rHold = 0f; rScrollDir = 0;
         }
+        /// <summary>
+        /// The end screen's slip in its column (EndLayout): as many rows as there is room for from its top down to the
+        /// gap over the title (the rest scroll), a short one hanging just over the title as it always has. Where it goes.
+        /// </summary>
+        Vector2 PlaceEndSlip(EndLayout.Column col, int rows)
+        {
+            float w = pts.rect.width > 1f ? pts.rect.width : 1080f;
+            rMaxRows = Mathf.Clamp(Mathf.FloorToInt((col.slipTop - col.slipFoot - RHead - RTotal - REdge) / RRow), 1, 12);
+            int vis = Mathf.Min(rows, rMaxRows);
+            float full = RHead + vis * RRow + RTotal + REdge;
+            return new Vector2(-(w - RW) * 0.5f, Mathf.Min(col.slipTop, col.slipFoot + full));
+        }
+
+        /// <summary>The end screen's slip is still on its way from where the fall left it (the rest of the screen waits:
+        /// it would cross the title).</summary>
+        public bool EndSlipMoving => rmode == RMode.End && rMoveT >= 0f && rMoveT < 1f;
+
         /// <summary>What the slip's amounts are in: dollars (the bill), or nothing (a score's points).</summary>
         string rUnit = "$";
 
@@ -410,6 +420,7 @@ namespace Summit
 
             // where the slip is
             Vector2 jolt = new Vector2(Mathf.Sin(glowT * 83f), Mathf.Cos(glowT * 71f)) * rShake;
+            if (rmode == RMode.End) jolt.y = Mathf.Abs(jolt.y);   // (on the end screen it jolts up, never down onto the title)
             if (rmode == RMode.Live)
             {
                 if (!blocked) rGroup.alpha = Mathf.MoveTowards(rGroup.alpha, 1f, dt * 8f);

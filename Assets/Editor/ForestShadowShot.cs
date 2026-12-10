@@ -37,10 +37,9 @@ public static class ForestShadowShot
         // player's start, with Unity's random numbers seeded, so both runs ride the same mountain down the same line
         TestPrefs.Pin();
         TestBoot.Boot(game);
-        T Get<T>(string f) => (T)typeof(SummitGame).GetField(f, NP).GetValue(game);
         var rider = game.rider; var body = game.body;
         var terrain = game.terrain; var props = game.props;
-        var dayNight = game.dayNight; var fx = Get<SnowFX>("fx");
+        var dayNight = game.dayNight;
         cam = Camera.main; var chase = cam.GetComponent<ChaseCamera>();
         var late = typeof(ChaseCamera).GetMethod("LateUpdate", NP);
         var atmo = Object.FindFirstObjectByType<Atmosphere>();
@@ -68,7 +67,6 @@ public static class ForestShadowShot
             foreach (var (name, clock) in Times)
             {
                 TimeOfDay.TestClock = clock; dayNight.ApplyNow();
-                fx.Sprinkle(400);
                 Shoot($"ForestShadow_{tag}_{where[next]}_{name}.png");
             }
             Debug.Log($"FORESTSHADOW {where[next]} t={t:0.0} rider={rider.transform.position} cam={cam.transform.position}");

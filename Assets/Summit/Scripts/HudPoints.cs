@@ -242,6 +242,21 @@ namespace Summit
             chipTo = new Vector2(-half + w * 0.5f, -60f); chipScale1 = 0.4f;
         }
 
+        /// <summary>
+        /// The run is over: the combo (its number, its lines, a bank on its way up) and a riding hit's slip go at once.
+        /// The end screen's score has their points, the score and the corner's total they would fly to are gone, and
+        /// they stand in the column where the title comes (EndColumn).
+        /// </summary>
+        void EndPoints()
+        {
+            mode = Mode.Off; comboGroup.alpha = 0f; bankPending = false;
+            comboNum.text = comboMult.text = ""; comboShownInt = -1; multShownInt = -1;
+            for (int i = 0; i < LineCount; i++) { cRows[i].name.text = cRows[i].amount.text = ""; lineName[i] = null; ResetRow(cRows[i]); }
+            lineCount = 0;
+            chipT = -1f; chip.text = "";
+            rideT = -1f; rideHeld = 0f; if (rideRt != null) rideRt.gameObject.SetActive(false);
+        }
+
         /// <summary>Everything here cleared (a new run).</summary>
         public void ClearPoints()
         {

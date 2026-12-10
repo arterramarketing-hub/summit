@@ -20,7 +20,7 @@ public static class LightsShot
     const int W = 590, H = 1278;
     const float Dt = 1f / 30f;
     static SummitGame game; static Camera cam; static Rider rider; static RiderBody body; static SlopeStreamer terrain; static Forest props;
-    static DayNight dayNight; static Camp camp; static Atmosphere atmo; static Weather weather; static ChaseCamera chase; static SnowFX fx;
+    static DayNight dayNight; static Camp camp; static Atmosphere atmo; static Weather weather; static ChaseCamera chase;
     static NightLights lights;
     static MethodInfo tUpd, fUpd, late, aLate;
     static string outDir;
@@ -38,7 +38,7 @@ public static class LightsShot
         TestBoot.Boot(game);
         T Get<T>(string f) => (T)typeof(SummitGame).GetField(f, NP).GetValue(game);
         rider = game.rider; body = game.body; terrain = game.terrain; props = game.props;
-        dayNight = game.dayNight; camp = game.camp; fx = Get<SnowFX>("fx"); weather = Get<Weather>("weather");
+        dayNight = game.dayNight; camp = game.camp; weather = Get<Weather>("weather");
         cam = Camera.main; chase = cam.GetComponent<ChaseCamera>(); atmo = Object.FindFirstObjectByType<Atmosphere>();
         lights = NightLights.Instance;
         if (lights == null || weather == null) { Debug.LogError("LIGHTSSHOT: no NightLights or Weather"); TestHarness.Exit(1); return; }
@@ -344,7 +344,6 @@ public static class LightsShot
         cam.transform.SetPositionAndRotation(keep.position, keep.rotation);
         weather.Step(0f); dayNight.ApplyNow();
         lights.Prewarm();
-        fx.Sprinkle(Mathf.RoundToInt(400 * Mathf.Clamp01(fx.glintRate)));
     }
 
     static void SettleCamp()

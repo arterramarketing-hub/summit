@@ -5,42 +5,21 @@ namespace Summit
 {
     /// <summary>
     /// Snow effects that happen out in the world:
-    ///  - glints: fresh snow catching the sun, tiny star points twinkling on the surface ahead of you
     ///  - tree shake: when you hit a tree, the snow on its branches comes down in clumps and powder
     ///  - puffs: snow kicked up where the thrown body hits and slides
     ///  - thud: a few soft puffs where the thrown body lands hard (the hole itself is in SnowLayer)
+    /// (There were glints too: tinted four-point stars twinkling on the snow between the camera and the rider. They read
+    /// as glitter, not sun on snow, most of all round the rider in the air, so they are gone.)
     /// </summary>
     public class SnowFX : MonoBehaviour
     {
         public Camera cam;
-        ParticleSystem glints, clumps, mist, puffs, chunks;
+        ParticleSystem clumps, mist, puffs, chunks;
         Transform groundPlane;
-        float glintCarry;
-        /// <summary>Glints per second relative to full sun, and their colour (DayNight: fewer and bluer by moonlight).</summary>
-        public float glintRate = 1f;
-        Material glintMat;
-        public void TintGlints(Color c) { if (glintMat != null) glintMat.SetColor("_BaseColor", new Color(2.1f * c.r, 2.1f * c.g, 2.1f * c.b, 1f)); }
 
         public void Build(Camera c, Material soft)
         {
             cam = c;
-            var add = Additive(Sparkle());
-            glintMat = add;
-            glints = System("Glints", add, 1400);
-            var gm = glints.main;
-            gm.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.5f);
-            gm.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.13f);
-            // mostly white, some with the faint colour a snow crystal splits the sun into
-            var tints = new Gradient();
-            tints.mode = GradientMode.Fixed;
-            tints.SetKeys(new[] { new GradientColorKey(new Color(1f, 1f, 1f), 0.55f), new GradientColorKey(new Color(0.75f, 0.92f, 1f), 0.7f),
-                                  new GradientColorKey(new Color(1f, 0.93f, 0.7f), 0.85f), new GradientColorKey(new Color(1f, 0.8f, 0.92f), 1f) },
-                          new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
-            gm.startColor = new ParticleSystem.MinMaxGradient(tints) { mode = ParticleSystemGradientMode.RandomColor };
-            var gsz = glints.sizeOverLifetime; gsz.enabled = true;     // a twinkle: flash up and gone
-            gsz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.3f, 1f), new Keyframe(1f, 0f)));
-            var grot = glints.main; grot.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI);
-
             clumps = System("TreeSnow", soft, 1400);
             var cm = clumps.main;
             cm.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.4f);
@@ -111,69 +90,6 @@ namespace Summit
             g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
                       new[] { new GradientAlphaKey(a, 0f), new GradientAlphaKey(a, 0.6f), new GradientAlphaKey(0f, 1f) });
             c.color = g;
-        }
-
-        /// <summary>A four-point glint with a soft core.</summary>
-        static Texture2D Sparkle()
-        {
-            const int n = 32;
-            var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            float c = (n - 1) * 0.5f;
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    float dx = Mathf.Abs(x - c) / c, dy = Mathf.Abs(y - c) / c, d = Mathf.Sqrt(dx * dx + dy * dy);
-                    float core = Mathf.Clamp01(1f - d * 2.2f);
-                    float rays = Mathf.Clamp01(1f - dx * 1.05f) * Mathf.Clamp01(1f - dy * 9f) + Mathf.Clamp01(1f - dy * 1.05f) * Mathf.Clamp01(1f - dx * 9f);
-                    float a = Mathf.Clamp01(core * core * 1.5f + rays * rays);
-                    t.SetPixel(x, y, new Color(1f, 1f, 1f, a));
-                }
-            t.Apply();
-            return t;
-        }
-
-        static Material Additive(Texture2D tex)
-        {
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            var m = new Material(sh);
-            m.SetTexture("_BaseMap", tex);
-            m.SetColor("_BaseColor", new Color(2.1f, 2.1f, 2.1f, 1f));   // brighter than white snow, so bloom gives each a soft halo
-            m.SetFloat("_Surface", 1f);
-            m.SetFloat("_Blend", 2f);
-            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            m.SetFloat("_DstBlend", (float)BlendMode.One);
-            m.SetFloat("_ZWrite", 0f);
-            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            m.renderQueue = (int)RenderQueue.Transparent;
-            return m;
-        }
-
-        void LateUpdate()
-        {
-            if (cam == null || glints == null) return;
-            // fresh snow glitters: a steady sprinkle of glints on the surface in view, densest close by
-            glintCarry += Time.deltaTime * 420f * glintRate;
-            int n = (int)glintCarry; glintCarry -= n;
-            Sprinkle(n);
-        }
-
-        /// <summary>Scatter n glints on the snow in view (public so the test harness can call it).</summary>
-        public void Sprinkle(int n)
-        {
-            var ep = new ParticleSystem.EmitParams();
-            Vector3 cp = cam.transform.position, f = cam.transform.forward; f.y = 0f;
-            if (f.sqrMagnitude < 1e-4f) return;
-            f.Normalize();
-            Vector3 r = new Vector3(f.z, 0f, -f.x);
-            for (int i = 0; i < n; i++)
-            {
-                float u = Random.value, dist = 2.5f + 32f * u * u;
-                float side = (Random.value * 2f - 1f) * dist * 0.62f;
-                Vector3 p = cp + f * dist + r * side;
-                p.y = Slope.DrawnHeight(p.x, p.z) + 0.03f;
-                ep.position = p;
-                glints.Emit(ep, 1);
-            }
         }
 
         /// <summary>Snow shaken off a tree you hit: clumps from the branches and a cloud of powder.</summary>

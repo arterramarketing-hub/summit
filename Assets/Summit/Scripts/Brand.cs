@@ -88,6 +88,29 @@ namespace Summit
         /// <summary>Ease-out cubic: the one curve things arrive on.</summary>
         public static float Out(float t) { t = Mathf.Clamp01(t); float u = 1f - t; return 1f - u * u * u; }
 
+        // ---------------------------------------------------------------- the safe area
+
+        /// <summary>(test tools) A phone's safe area to lay out by, as fractions of the screen (null: the device's own).</summary>
+        public static Rect? TestSafe;
+        /// <summary>The screen's safe area (clear of the notch and the home indicator) as fractions of the screen.</summary>
+        public static Rect SafeFraction
+        {
+            get
+            {
+                if (TestSafe.HasValue) return TestSafe.Value;
+                if (Screen.width <= 0 || Screen.height <= 0) return new Rect(0f, 0f, 1f, 1f);
+                Rect a = Screen.safeArea;
+                return new Rect(a.x / Screen.width, a.y / Screen.height, a.width / Screen.width, a.height / Screen.height);
+            }
+        }
+        /// <summary>Fit r to the safe area (its parent the whole screen).</summary>
+        public static void FitSafe(RectTransform r)
+        {
+            Rect a = SafeFraction;
+            r.anchorMin = a.min; r.anchorMax = a.max;
+            r.offsetMin = r.offsetMax = Vector2.zero;
+        }
+
         // ---------------------------------------------------------------- parts
 
         public static RectTransform New(string name, Transform parent)

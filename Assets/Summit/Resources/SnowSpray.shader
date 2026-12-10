@@ -5,7 +5,8 @@
 //  - the sky's light (the ambient probe, from above) and the sun's, thrown forward: a puff between you and the sun
 //    glows (backlit), one with the sun behind you is plain white;
 //  - the floodlights (NightLights: the lamps nearest the camera, as the falling snow is lit), the same way;
-//  - fine crystals catch the light now and then as they turn (a twinkle per particle, brightest backlit).
+//  - fine crystals catch the light now and then as they turn (a twinkle per particle, brightest backlit: _Sparkle).
+//    The board's spray has none (0: it read as glitter hanging behind the rider in the air); the snow guns keep a little.
 // So the time of day, the night and the floodlights light it without anyone tinting the material. Fogged.
 // Vertex streams (RiderBodySpray.Streams): Position, Color, UV (uv0.xy), Center (uv0.zw, uv1.x), StableRandom.x (uv1.y)
 Shader "Summit/SnowSpray"
