@@ -27,6 +27,9 @@ namespace Summit
         /// <summary>A fir planted by a windfall (WindfallLook's stand: not the forest's own): how tall it stands out of
         /// the snow (m), for a snowball to know it by (Snowballs.TreeKind). 0 for anything else.</summary>
         public float standHeight;
+        /// <summary>m: the snow drawn banked against it (a house's walls: Hamlets), out this far from its side, waist deep
+        /// at the wall; drawn, not solid, so no one is stood up in it (StandClear). 0 for anything else.</summary>
+        public float drift;
 
         /// <summary>
         /// This obstacle's own colliders, into `into` (cleared first): those under it that are not under another Obstacle

@@ -38,18 +38,19 @@ namespace Summit
         // ---------------------------------------------------------------- what can be built
 
         /// <summary>A building: its footprint in its own frame (x across, z out of the front, downhill), and the
-        /// most the ground may fall under it (its base or stilts go further down than that).</summary>
-        public class Kind { public string name, label; public float hx, zBack, zFront, maxDrop; public bool house; }
+        /// most the ground may fall under it (its base or stilts go further down than that). drift: how far out from its
+        /// walls the snow banked against them is drawn (Obstacle.drift; measured off the models, the deepest side).</summary>
+        public class Kind { public string name, label; public float hx, zBack, zFront, maxDrop, drift; public bool house; }
 
         // (the footprints are printed by Tools/MakeCabins.py; keep them in step with the models)
         public static readonly Kind[] Kinds =
         {
-            new Kind { name = "Chalet", label = "Cabin!", hx = 5.65f, zBack = -3.90f, zFront = 3.90f, maxDrop = 7.6f, house = true },
-            new Kind { name = "Lodge", label = "Cabin!", hx = 4.10f, zBack = -3.35f, zFront = 3.35f, maxDrop = 7.2f, house = true },
-            new Kind { name = "CabinA", label = "Cabin!", hx = 2.40f, zBack = -2.40f, zFront = 3.40f, maxDrop = 6.0f, house = true },
-            new Kind { name = "CabinB", label = "Cabin!", hx = 2.40f, zBack = -2.60f, zFront = 3.70f, maxDrop = 6.0f, house = true },
-            new Kind { name = "CabinC", label = "Cabin!", hx = 3.00f, zBack = -2.20f, zFront = 3.00f, maxDrop = 6.0f, house = true },
-            new Kind { name = "CabinD", label = "Cabin!", hx = 2.20f, zBack = -2.20f, zFront = 2.10f, maxDrop = 6.0f, house = true },
+            new Kind { name = "Chalet", label = "Cabin!", hx = 5.65f, zBack = -3.90f, zFront = 3.90f, maxDrop = 7.6f, drift = 1.6f, house = true },
+            new Kind { name = "Lodge", label = "Cabin!", hx = 4.10f, zBack = -3.35f, zFront = 3.35f, maxDrop = 7.2f, drift = 1.4f, house = true },
+            new Kind { name = "CabinA", label = "Cabin!", hx = 2.40f, zBack = -2.40f, zFront = 3.40f, maxDrop = 6.0f, drift = 1.1f, house = true },
+            new Kind { name = "CabinB", label = "Cabin!", hx = 2.40f, zBack = -2.60f, zFront = 3.70f, maxDrop = 6.0f, drift = 1.1f, house = true },
+            new Kind { name = "CabinC", label = "Cabin!", hx = 3.00f, zBack = -2.20f, zFront = 3.00f, maxDrop = 6.0f, drift = 1.1f, house = true },
+            new Kind { name = "CabinD", label = "Cabin!", hx = 2.20f, zBack = -2.20f, zFront = 2.10f, maxDrop = 6.0f, drift = 1.1f, house = true },
             new Kind { name = "CarDeck", label = "Car!", hx = 3.10f, zBack = -1.70f, zFront = 1.70f, maxDrop = 5.0f },
             new Kind { name = "Lamp", label = "Lamp post!", hx = 0.20f, zBack = -0.20f, zFront = 0.20f, maxDrop = 99f },
         };
@@ -681,7 +682,8 @@ namespace Summit
                 var g = new GameObject(name);
                 g.transform.SetParent(t, false); g.transform.localPosition = c;
                 var box = g.AddComponent<BoxCollider>(); box.size = size;
-                g.AddComponent<Obstacle>().label = kind.label;
+                var ob = g.AddComponent<Obstacle>(); ob.label = kind.label;
+                if (name.StartsWith("COL_body")) ob.drift = kind.drift;   // (the snow banked against the walls: no one stands in it)
                 b.solid.Add(box);
             }
             else if (name == "FX_smoke")

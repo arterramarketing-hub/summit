@@ -73,6 +73,8 @@ namespace Summit
             public bool wasNear, three;
             public float bornAt;                     // (when it last started riding: nobody can hit you on their first moments)
             public Ragdoll down; public float downT, downStill;   // knocked over by the rider (ridercrash): thrown, limp
+            public Vector3 home;                     // where they were when knocked over (where they go if nowhere near is clear: standclear)
+            public Vector3 slideFrom, slideTo; public float slideT, slideTime;   // up again: slid clear as they get up (StandClear)
         }
         public class Group { public Rider lead; public readonly List<Rider> members = new List<Rider>(); public float nextStop; }
 
@@ -480,6 +482,7 @@ namespace Summit
         {
             if (!Pick(out var at, out float bias, anywhere)) return false;
             NewRider(r, at, bias);
+            r.slideTime = r.slideT = 0f;
             // some come in twos, threes and fours: friends who ride together and stop together
             if (Random.value < 0.35f)
             {
@@ -897,7 +900,16 @@ namespace Summit
         {
             // down: a slide to a stop, sat in the snow; a moment; up again
             r.speed = Mathf.MoveTowards(r.speed, 0f, 7f * dt);
-            Advance(r, dt);
+            if (r.slideT < r.slideTime)
+            {
+                // knocked over and up again away from where they lay: sliding there as they get up (Down, StandClear);
+                // not Advance, which would put them back on the run in one step
+                r.slideT += dt;
+                r.pos = StandClear.Slide(r.slideFrom, r.slideTo, r.slideT, r.slideTime);
+                if (r.slideT >= r.slideTime) r.pos = r.slideTo;
+                r.pos.y = Slope.DrawnHeight(r.pos.x, r.pos.z);
+            }
+            else Advance(r, dt);
             r.skid = r.speed > 0.5f ? 1f : 0f;
             if (r.t < r.until) r.sitW = Mathf.MoveTowards(r.sitW, 1f, dt * 4f);
             else r.sitW = Mathf.MoveTowards(r.sitW, 0f, dt * 0.8f);
@@ -1156,6 +1168,7 @@ namespace Summit
             // (their own capsule off first: Begin looks for anything solid the body starts inside, and found this one
             // round every body thrown, shoving each 0.45-0.6 m back toward the rider before it flew: RagStuckTest)
             if (r.solid != null) { r.solid.gameObject.SetActive(false); r.solid = null; }
+            r.home = r.pos; r.slideTime = 0f;
             rag.Begin(throwVelocity);
             r.down = rag; r.downT = 0f; r.downStill = 0f;
             r.act = Act.Fall; r.t = 0f; r.until = 0f; r.speed = 0f; r.sitW = 0f;
@@ -1166,23 +1179,33 @@ namespace Summit
         {
             var p = r.near;
             if (p == null) return null;
-            if (rags.TryGetValue(p, out var rag)) return rag;
-            var rig = new RiderRig(p.Model);
-            if (!rig.Ok) return null;
-            Transform board;
-            if (p.Board != null && !r.ski) board = p.Board.transform;
-            else
+            if (!rags.TryGetValue(p, out var rag))
             {
-                // (a skier: the skis stay on their feet, hidden while thrown; a token board flies off, unseen)
-                var g = new GameObject("KnockToken"); g.transform.SetParent(p.transform, false); board = g.transform;
+                var rig = new RiderRig(p.Model);
+                if (!rig.Ok) return null;
+                var heroCol = player != null ? player.GetComponent<Collider>() : null;
+                rag = new Ragdoll(rig, Token(p), heroCol);
+                rag.MakeBystander();   // (cheaper physics than the hero's, and none left on them once they're up: Ragdoll)
+                PeopleBlood.Hook(rag, rig);   // (they bleed as the rider does: rides2)
+                rags[p] = rag;
             }
-            var heroCol = player != null ? player.GetComponent<Collider>() : null;
-            rag = new Ragdoll(rig, board, heroCol);
-            rag.MakeBystander();   // (cheaper physics than the hero's, and none left on them once they're up: Ragdoll)
-            if (p.Board == null || r.ski) rag.SetBoard(board, new Vector3(0.08f, 0.02f, 0.2f), Vector3.zero, false);
-            PeopleBlood.Hook(rag, rig);   // (they bleed as the rider does: rides2)
-            rags[p] = rag;
+            // what flies off with them, for who they are this time (the pool's people are dressed afresh: a boarder one
+            // lap, a skier the next). A boarder's board, strapped on, as a box its own size in its own space: the kit's
+            // board is scaled by about 100 (Person), and the hero's board's size there made a box 150 m long that flew
+            // off with them, holding the body up in the air or wedged in a tree, never still (standclear, RagStuckTest).
+            // A skier: the skis stay on their feet, hidden while thrown; a token board flies off, unseen
+            var mf = p.Board != null && !r.ski ? p.Board.GetComponent<MeshFilter>() : null;
+            if (mf != null && mf.sharedMesh != null) { var b = mf.sharedMesh.bounds; rag.SetBoard(p.Board.transform, b.size, b.center, true); }
+            else rag.SetBoard(Token(p), new Vector3(0.08f, 0.02f, 0.2f), Vector3.zero, false);
             return rag;
+        }
+
+        /// <summary>A person's token board (an empty, unseen): what flies off a skier, as their board.</summary>
+        static Transform Token(Person p)
+        {
+            var t = p.transform.Find("KnockToken");
+            if (t == null) { var g = new GameObject("KnockToken"); g.transform.SetParent(p.transform, false); t = g.transform; }
+            return t;
         }
 
         /// <summary>The thrown riders' physics: a fixed step's worth (FixedUpdate; the tests call it).</summary>
@@ -1207,12 +1230,24 @@ namespace Summit
             if ((!seen && r.downT > 1.5f) || r.downT > 40f && !seen) { GoneDown++; Up(r); Recycle(r); return; }
             if (r.downStill > 3.2f || r.downT > 25f)
             {
-                // up, where they lie: sat in the snow, then on their feet (their own fall's getting up)
+                // up, where they lie: sat in the snow, then on their feet (their own fall's getting up); or, where the body
+                // lay against something a standing rider doesn't fit (a wall, a fence, a station), or off the groomed run
+                // (where they would be put back on it the next step), slid clear onto the run as they get up (StandClear)
+                Vector3 clear = rag.LastClear;
                 GotUp++; Up(r);
                 r.act = Act.Fall; r.t = 0f; r.until = 0.6f; r.sitW = 1f; r.speed = 0f;
                 r.heading = 0f; r.board = r.ski ? Mathf.PI / 2f : -Mathf.PI / 2f;
+                Vector3 heroAt = player != null ? player.transform.position : Vector3.zero, heroV = player != null ? player.Velocity : Vector3.zero;
+                bool moved = StandClear.Find(c, clear, r.home, offRun, heroAt, heroV, out var lay, out var feet);
+                lay.y = Slope.DrawnHeight(lay.x, lay.z); feet.y = Slope.DrawnHeight(feet.x, feet.z);   // (a rider is on the snow)
+                r.pos = lay; r.slideFrom = lay; r.slideTo = feet; r.slideT = 0f;
+                r.slideTime = moved ? StandClear.SlideTime(lay, feet) : 0f;
+                r.until = Mathf.Max(r.until, r.slideTime - 1f);   // (sat until nearly there, up as they arrive)
             }
         }
+
+        /// <summary>Off the groomed run, where Advance would put them back on it (StandClear: a rider gets up on the run).</summary>
+        static readonly System.Func<Vector3, bool> offRun = p => Mathf.Abs(p.x - Slope.Centre(p.z)) > LaneMax(p.z, 1.2f) - 0.05f;
 
         /// <summary>Back from thrown to posed (the skeleton home, the skis back on).</summary>
         void Up(Rider r)

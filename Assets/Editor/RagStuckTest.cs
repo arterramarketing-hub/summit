@@ -16,12 +16,18 @@ using Summit;
 /// in front of each kind of thing and thrown into it (as run into by the rider or run down by the car), into the gap
 /// between two things, and a crowd of them at once into a chalet, past Ragdoll.BystanderCap, through the game's own
 /// LiftEnds.Down: each must lie still and get up before the game's 25 s timer stands them up anyway, never jitter, never
-/// be left inside anything, and never more than the cap tumbling at once.
+/// be left inside anything, and never more than the cap tumbling at once. A run's rider (MountainRiders, their own
+/// getting up) is thrown the same way from the same place for the "stood against" and "run down" throws.
+/// Once each is up (standclear), where they stand is checked as a standing body (a capsule 0.35 m round, 1.8 m tall):
+/// clear of anything solid, nothing over the head lower than that, feet on ground a person stands on, not in a lift's
+/// queue; and getting there never snaps (StandFault, AfterUp).
 /// Fails (exit 1) on any throw stuck, jittering more than a second or left more than 0.15 m inside something; any
-/// bystander up only by the timer; the cap exceeded; any exception; or no throws at all (hero or bystander).
+/// bystander up only by the timer, stood up badly, or snapped getting up; the cap exceeded; any exception; or no
+/// throws at all (hero or bystander).
 /// The last line: "RAGSTUCK done: ... N failure(s)".
 /// Run: Unity -batchmode -nographics -projectPath . -executeMethod RagStuckTest.Run
-///   RAG_SEEDS (default 3), RAG_PER (throws per kind and way per mountain, default 2), RAG_KINDS (comma list to limit)
+///   RAG_SEEDS (default 3), RAG_PER (throws per kind and way per mountain, default 2), RAG_KINDS (comma list to limit),
+///   RAG_STANDCLEAR=0 (people stood up where the body lay, as before StandClear: the before numbers)
 /// </summary>
 public static class RagStuckTest
 {
@@ -34,7 +40,8 @@ public static class RagStuckTest
     static Hamlets hamlets; static SkiLift lifts; static CourseDressing dress;
     static MethodInfo hamUpd, liftUpd;
 
-    class Result { public string kind, way, where; public float up, end, jitter, pen, penEnd, restSpeed, latePelvis, lateBoard; public bool stuck, frozen, dead, nan; public float stoodIn; public int unwedged; public string stoodNear; public float shift, beginShift; public bool atThrow; }
+    class Result { public string kind, way, where; public float up, end, jitter, pen, penEnd, restSpeed, latePelvis, lateBoard; public bool stuck, frozen, dead, nan; public int unwedged; public float shift, beginShift; public bool atThrow;
+                   public string standFault, standCat; public float upJump, slideV, slid; public bool snapped, gone; }
     /// <summary>A thing found in the census: streamed things come and go, so it is found again, by place, when thrown at.</summary>
     struct Spot { public Vector3 at; public string name; }
     static readonly List<Result> results = new List<Result>();
@@ -74,7 +81,8 @@ public static class RagStuckTest
         int per = int.TryParse(System.Environment.GetEnvironmentVariable("RAG_PER"), out int pv) ? pv : 2;
         var only = System.Environment.GetEnvironmentVariable("RAG_KINDS");
         Ragdoll.Unstick = System.Environment.GetEnvironmentVariable("RAG_UNSTICK") != "0";   // 0: the game as it was, for the before numbers
-        Debug.Log($"RAGSTUCK unstick {(Ragdoll.Unstick ? "on" : "off")}");
+        StandClear.On = System.Environment.GetEnvironmentVariable("RAG_STANDCLEAR") != "0";   // 0: stood up where the body lay, as before (standclear)
+        Debug.Log($"RAGSTUCK unstick {(Ragdoll.Unstick ? "on" : "off")}, stand clear {(StandClear.On ? "on" : "off")}");
         var sw = System.Diagnostics.Stopwatch.StartNew();
         failures = 0;
         Application.logMessageReceived += Logged;
@@ -124,7 +132,7 @@ public static class RagStuckTest
         Debug.Log($"RAGSTUCK took {sw.Elapsed.TotalSeconds:0} s");
         Debug.Log($"RAGSTUCK done: {results.Count} throws, {byResults.Count} bystander throws, {failures} failure(s)");
         Physics.simulationMode = SimulationMode.FixedUpdate;
-        Ragdoll.Unstick = true;
+        Ragdoll.Unstick = true; StandClear.On = true;
         TestPrefs.Restore();
         TestHarness.Exit(failures == 0);
     }
@@ -799,6 +807,26 @@ public static class RagStuckTest
     {
         public LiftEnds.Agent a; public Ragdoll rag; public Result res; public List<Rigidbody> rbs; public bool done;
         public readonly Queue<Vector3> hist = new Queue<Vector3>(); public float jitterRun; public string deepNote = "";
+        public Vector3 lastDown;   // where the game had them the last step they were down (LiftEnds.Down: a.pos)
+        public MountainRiders.Rider rider;   // (a run's rider, MountainRiders, instead of a lift's person)
+    }
+
+    /// <summary>
+    /// Where a person to be thrown at `at` along d stands: `back` m short of it; something in the way of standing there,
+    /// closer in (0.6 m); and anywhere a person can't stand (StandFault: in something, in a house's drift, in a queue),
+    /// further back, up to 3 m more (a person is never put where no one could stand before they are thrown, so where
+    /// they stood is somewhere to go back to: StandClear's home).
+    /// </summary>
+    static Vector3 StandAt(Vector3 at, Vector3 d, float back)
+    {
+        Vector3 s = at - d * back;
+        if (back > 0.6f && Physics.CheckCapsule(new Vector3(s.x, Slope.DrawnHeight(s.x, s.z) + 0.35f, s.z), new Vector3(s.x, Slope.DrawnHeight(s.x, s.z) + 1.5f, s.z), 0.35f, ~0, QueryTriggerInteraction.Ignore))
+            s = at - d * 0.6f;
+        Vector3 Feet(Vector3 q) => new Vector3(q.x, Slope.DrawnHeight(q.x, q.z), q.z);
+        if (StandFault(Feet(s), out _) == null) return s;
+        for (float b = back + 0.15f; b <= back + 3f; b += 0.15f)
+            if (StandFault(Feet(at - d * b), out _) == null) return at - d * b;
+        return s;
     }
 
     static void ByThrow(string kind, string way, Vector3 at, Vector3 d, float v, float upV, float back, int seed)
@@ -807,31 +835,61 @@ public static class RagStuckTest
         foreach (char ch in kind + way) h = h * 31 + ch;
         var a = NextAgent(h & 0x7fffffff);
         if (a == null) { Debug.LogError($"RAGSTUCK bystander {kind} | {way}: nobody left to throw"); failures++; return; }
-        Vector3 s = at - d * back;
-        // something in the way of standing there: closer in
-        if (back > 0.6f && Physics.CheckCapsule(new Vector3(s.x, Slope.DrawnHeight(s.x, s.z) + 0.35f, s.z), new Vector3(s.x, Slope.DrawnHeight(s.x, s.z) + 1.5f, s.z), 0.35f, ~0, QueryTriggerInteraction.Ignore))
-            s = at - d * 0.6f;
+        Vector3 s = StandAt(at, d, back);
         r.ResetAt(s.x, s.z - 8f); Stream(4);
         var cam = Camera.main; if (cam != null) cam.transform.SetPositionAndRotation(s + new Vector3(0f, 3f, -8f), Quaternion.LookRotation(new Vector3(0f, -3f, 8f)));
         Random.InitState(h);
         int unw0 = Ragdoll.Unwedged;
-        if (!Knock(a, s, d, Vector3.ProjectOnPlane(d, Slope.Normal(s.x, s.z)).normalized * v + Vector3.up * upV))
+        Vector3 vel = Vector3.ProjectOnPlane(d, Slope.Normal(s.x, s.z)).normalized * v + Vector3.up * upV;
+        throwDir = d;
+        if (!Knock(a, s, d, vel))
         { Debug.LogError($"RAGSTUCK bystander {kind} | {way}: not knocked over"); failures++; return; }
         var w = Begin(a, kind, "bystander " + way, unw0);
         Tumble(new List<Watch> { w }, seed);
         Report(w, v);
         PutBy(a);
+        // and a run's rider (MountainRiders: their own getting up) thrown the same way from the same place
+        if (upHook == null && (way == "stood against" || way == "run down")) RiderThrow(kind, way, s, at, d, vel, v, seed, h);
     }
 
-    static Watch Begin(LiftEnds.Agent a, string kind, string way, int unw0)
+    static Watch Begin(LiftEnds.Agent a, string kind, string way, int unw0, MountainRiders.Rider rider = null)
     {
-        var w = new Watch { a = a, rag = a.down, res = new Result { kind = kind, way = way, up = -1f, end = -1f }, rbs = new List<Rigidbody>() };
+        var rag = rider != null ? rider.down : a.down;
+        var w = new Watch { a = a, rider = rider, rag = rag, res = new Result { kind = kind, way = way, up = -1f, end = -1f }, rbs = new List<Rigidbody>() };
         foreach (var rb in w.rag.Bodies) if (rb != null) w.rbs.Add(rb);
         if (Ragdoll.Unwedged != unw0) { w.res.atThrow = true; w.res.beginShift = Ragdoll.LastUnwedge; w.res.unwedged = Ragdoll.Unwedged - unw0; }
         return w;
     }
 
-    /// <summary>The thrown people, as the game steps them (FixedUpdate, then Update's LiftEnds.Down, then LateUpdate), until all are up.</summary>
+    /// <summary>(RAGSLOW: what solid things the body's parts are in, and how deep)</summary>
+    static string InWhat(List<Rigidbody> rbs)
+    {
+        var deep = new Dictionary<string, float>();
+        foreach (var rb in rbs)
+        {
+            if (rb == null) continue;
+            var pc = rb.GetComponent<Collider>();
+            if (pc == null || !pc.enabled) continue;
+            var b = pc.bounds;
+            foreach (var o in Physics.OverlapBox(b.center, b.extents + Vector3.one * 0.02f, Quaternion.identity, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (!StandSolid(o)) continue;
+                if (!Physics.ComputePenetration(pc, pc.transform.position, pc.transform.rotation, o, o.transform.position, o.transform.rotation, out _, out float d)) continue;
+                string k = $"{o.name}/{(o.transform.parent != null ? o.transform.parent.name : "")}";
+                deep.TryGetValue(k, out float was); deep[k] = Mathf.Max(was, d);
+            }
+        }
+        string n = "";
+        foreach (var kv in deep) n += $" {kv.Key} {kv.Value:0.00}";
+        return n == "" ? "" : ", in:" + n;
+    }
+
+    static Ragdoll DownOf(Watch w) => w.rider != null ? w.rider.down : w.a.down;
+    static float DownT(Watch w) => w.rider != null ? w.rider.downT : w.a.downT;
+    static float DownStill(Watch w) => w.rider != null ? w.rider.downStill : w.a.downStill;
+    static Vector3 PosOf(Watch w) => w.rider != null ? w.rider.pos : w.a.pos;
+
+    /// <summary>The thrown people, as the game steps them (FixedUpdate, then Update's LiftEnds.Down or MountainRiders.Down, then LateUpdate), until all are up.</summary>
     static void Tumble(List<Watch> ws, int seed)
     {
         int window = Mathf.RoundToInt(0.5f / Dt);
@@ -841,8 +899,14 @@ public static class RagStuckTest
             bool any = false;
             foreach (var w in ws) if (!w.done) any = true;
             if (!any) break;
-            ends.PhysicsStep(); Physics.Simulate(Dt);
-            foreach (var w in ws) if (!w.done && w.a.down != null) endsDown.Invoke(ends, new object[] { w.a, Dt });
+            ends.PhysicsStep(); if (mr != null) mr.PhysicsStep(); Physics.Simulate(Dt);
+            foreach (var w in ws)
+            {
+                if (w.done || DownOf(w) == null) continue;
+                w.lastDown = PosOf(w);
+                if (w.rider != null) mrDown.Invoke(mr, new object[] { w.rider, Dt });
+                else endsDown.Invoke(ends, new object[] { w.a, Dt });
+            }
             endsLate.Invoke(ends, null);
             if (n % 24 == 0) Stream(1);
             burstMax = Mathf.Max(burstMax, Ragdoll.BystandersTumbling);
@@ -850,21 +914,21 @@ public static class RagStuckTest
             {
                 if (w.done) continue;
                 var res = w.res;
-                if (w.a.down != w.rag)
+                if (DownOf(w) != w.rag)
                 {
-                    // up: lay still long enough (LiftEnds.Down), or stood up by the timer however they lay
+                    // up: lay still long enough (LiftEnds.Down, MountainRiders.Down), or stood up by the timer however they lay
                     w.done = true;
-                    res.up = res.end = w.a.downT;
-                    res.stuck = w.a.downT >= ByTimer - 0.01f;
-                    res.stoodIn = StoodInside(w.a, out res.stoodNear);
-                    PutBy(w.a);   // (up: put by at once, not left stood about as a solid where the test last posed them)
+                    res.up = res.end = DownT(w);
+                    res.stuck = DownT(w) >= ByTimer - 0.01f;
+                    if (w.rider != null) { if (w.rider.active) AfterUpRider(w); else res.gone = true; }   // (out of sight: gone, not up)
+                    else { AfterUp(w); upHook?.Invoke(w); PutBy(w.a); }   // (up: put by at once, not left stood about as a solid where the test last posed them)
                     continue;
                 }
                 var rag = w.rag;
                 Vector3 c = rag.Centre;
                 if (float.IsNaN(c.x)) { res.nan = true; continue; }
                 // (still down long after any slide should have stopped: how it is going, every two seconds)
-                if (w.a.downT > 8f && n % 240 == 0) Debug.Log($"RAGSLOW bystander {res.kind} | {res.way} t={w.a.downT:0.0}: speed {rag.Speed:0.00} still {w.a.downStill:0.0}s at ({c.x:0.0},{c.y - Slope.DrawnHeight(c.x, c.z):0.00} over the snow,{c.z:0.0}) slope normal.y {Slope.Normal(c.x, c.z).y:0.00} frozen {rag.Frozen}");
+                if (DownT(w) > 8f && n % 240 == 0) Debug.Log($"RAGSLOW bystander {res.kind} | {res.way} t={DownT(w):0.0}: speed {rag.Speed:0.00} still {DownStill(w):0.0}s at ({c.x:0.0},{c.y - Slope.DrawnHeight(c.x, c.z):0.00} over the snow,{c.z:0.0}) slope normal.y {Slope.Normal(c.x, c.z).y:0.00} frozen {rag.Frozen}, the board {rag.BoardCentre.y - Slope.DrawnHeight(rag.BoardCentre.x, rag.BoardCentre.z):0.00} m over the snow, in something {rag.Embedded(out _):0.00} m{InWhat(w.rbs)}");
                 if (rag.Frozen) res.frozen = true;
                 w.hist.Enqueue(c); if (w.hist.Count > window) w.hist.Dequeue();
                 bool nowhere = w.hist.Count == window && (c - w.hist.Peek()).magnitude < 0.3f;
@@ -882,7 +946,7 @@ public static class RagStuckTest
                         if (pc == null || !pc.enabled) continue;
                         foreach (var o in Physics.OverlapSphere(rb.position, 1f, ~0, QueryTriggerInteraction.Ignore))
                         {
-                            if (o == w.a.hit || KindOf(o) == null) continue;
+                            if ((w.a != null && o == w.a.hit) || KindOf(o) == null) continue;
                             if (Physics.ComputePenetration(pc, pc.transform.position, pc.transform.rotation, o, o.transform.position, o.transform.rotation, out _, out float depth))
                             {
                                 if (depth > deepest) w.deepNote = $"{rb.name} {depth:0.00} m into {o.name} v={rb.linearVelocity.magnitude:0.0} t={t:0.0} frozen={rag.Frozen}";
@@ -898,33 +962,253 @@ public static class RagStuckTest
         {
             if (w.done) continue;
             w.res.stuck = true;
-            if (w.a.down != null) endsUp.Invoke(ends, new object[] { w.a });   // (put away)
+            if (w.rider != null) { if (w.rider.down != null) mrRelease.Invoke(mr, new object[] { w.rider }); }
+            else if (w.a.down != null) endsUp.Invoke(ends, new object[] { w.a });   // (put away)
         }
     }
 
-    /// <summary>Stood up where the body lay (LiftEnds.Down: at the pelvis, on the snow): how far is their capsule inside something solid?</summary>
-    static float StoodInside(LiftEnds.Agent a, out string near)
+    // ---- a run's riders (MountainRiders): thrown as the lift's people are, from the same places, and up by their own
+    // game code (MountainRiders.Down, then their fall's getting up, Falling, until they ride again)
+
+    static MountainRiders mr;
+    static MethodInfo mrDown, mrMove, mrTake, mrRelease;
+    static CapsuleCollider riderSolid;
+
+    static bool RidersReady()
     {
-        near = "";
-        if (a.hit == null) return 0f;
-        a.p.gameObject.SetActive(true); a.hit.enabled = true;
-        a.p.transform.position = a.pos;
+        if (mr != null && mr == MountainRiders.Current) return true;
+        mr = MountainRiders.Current;
+        if (mr == null) return false;
+        var T = typeof(MountainRiders); var R = typeof(MountainRiders.Rider);
+        mrDown = T.GetMethod("Down", NP, null, new[] { R, typeof(float) }, null);
+        mrMove = T.GetMethod("Move", NP, null, new[] { R, typeof(float) }, null);
+        mrTake = T.GetMethod("TakePerson", NP, null, new[] { R }, null);
+        mrRelease = T.GetMethod("Release", NP, null, new[] { R }, null);
+        return mrDown != null && mrMove != null && mrTake != null && mrRelease != null;
+    }
+
+    /// <summary>MountainRiders.Down asks whether they're in sight (out of it they're gone, not up): the test's camera.</summary>
+    static void RidersSee(Camera cam)
+    {
+        if (cam == null) return;
+        typeof(MountainRiders).GetField("eye", NP).SetValue(mr, cam.transform.position);
+        GeometryUtility.CalculateFrustumPlanes(cam, (Plane[])typeof(MountainRiders).GetField("planes", NP).GetValue(mr));
+    }
+
+    static void RiderThrow(string kind, string way, Vector3 s, Vector3 at, Vector3 d, Vector3 vel, float v, int seed, int h)
+    {
+        if (!RidersReady()) { if (riderThrows == 0) { Debug.LogError("RAGSTUCK no MountainRiders to throw"); failures++; riderThrows = -1; } return; }
+        var rd = mr.All[0];
+        if (rd == null || rd.down != null) return;
+        // (a run's riders ride the groomed run, never off it: MountainRiders.Advance keeps them on it. Thrown from the
+        // run's edge nearest, toward the same thing, if it is near enough the run for a throw to reach it)
+        float cx = Slope.Centre(s.z), lane = MountainRiders.LaneMax(s.z, 1.2f) - 0.1f;
+        if (Mathf.Abs(s.x - cx) > lane)
+        {
+            Vector3 e = new Vector3(cx + Mathf.Sign(s.x - cx) * lane, 0f, s.z);
+            Vector3 to = at - e; to.y = 0f;
+            if (to.magnitude > 7f || to.magnitude < 0.3f) return;
+            d = to.normalized; s = e;
+            vel = Vector3.ProjectOnPlane(d, Slope.Normal(s.x, s.z)).normalized * v + Vector3.up * vel.y;
+        }
+        rd.look = PersonLook.Random(h & 0x7fffffff); rd.ski = rd.look.gear == PersonGear.Skis;
+        rd.active = true; rd.act = MountainRiders.Act.Ride; rd.t = 0f; rd.until = 0f; rd.speed = 0f; rd.sitW = 0f; rd.air = 0f; rd.group = null;
+        rd.pos = new Vector3(s.x, Slope.DrawnHeight(s.x, s.z), s.z); rd.ground = rd.snow = rd.pos.y;
+        rd.heading = Mathf.Atan2(d.x, d.z); rd.board = 0f;
+        if (rd.near == null && !(bool)mrTake.Invoke(mr, new object[] { rd })) { Debug.LogError($"RAGSTUCK rider {kind} | {way}: no person to draw them"); failures++; return; }
+        if (riderSolid == null)
+        {
+            var g = new GameObject("RiderSolid");
+            var rb = g.AddComponent<Rigidbody>(); rb.isKinematic = true; rb.useGravity = false;
+            riderSolid = g.AddComponent<CapsuleCollider>(); riderSolid.radius = 0.32f; riderSolid.height = 1.8f; riderSolid.direction = 1;
+            g.AddComponent<Obstacle>().person = mr;
+        }
+        riderSolid.gameObject.SetActive(true);
+        riderSolid.transform.SetPositionAndRotation(rd.pos + Vector3.up * 0.9f, Quaternion.identity);
+        rd.solid = riderSolid;
         Physics.SyncTransforms();
-        float deepest = 0f;
-        var h = a.hit;
-        foreach (var c in Physics.OverlapSphere(a.pos + Vector3.up * 0.9f, 1.5f, ~0, QueryTriggerInteraction.Ignore))
-            if (c != h && KindOf(c) != null && Physics.ComputePenetration(h, h.transform.position, h.transform.rotation, c, c.transform.position, c.transform.rotation, out _, out float d) && d > deepest) { deepest = d; near = c.name; }
+        RidersSee(Camera.main);
+        Random.InitState(h + 1);
+        int unw0 = Ragdoll.Unwedged;
+        if (!mr.Knock(riderSolid, vel, rd.pos + Vector3.up) || rd.down == null) { Debug.LogError($"RAGSTUCK rider {kind} | {way}: not knocked over"); failures++; mrRelease.Invoke(mr, new object[] { rd }); return; }
+        riderThrows = Mathf.Max(0, riderThrows) + 1;
+        var w = Begin(null, kind, "rider " + way, unw0, rd);
+        Tumble(new List<Watch> { w }, seed);
+        Report(w, v);
+        mrRelease.Invoke(mr, new object[] { rd }); rd.active = false;
+        if (riderSolid != null) riderSolid.gameObject.SetActive(false);
+    }
+    static int riderThrows;
+
+    // ---- standing up clear (standclear): once a thrown person is up, where they stand is checked as a standing body,
+    // a capsule 0.35 m round and 1.8 m tall from their feet: clear of anything solid, nothing over their head lower than
+    // that, their feet on ground a person can stand on (the snow, not too steep, not down in a crevasse, not more than
+    // 0.3 m deep in the snow a house's model draws banked against its walls; or the top of a deck or step), and not in
+    // a lift's queue. And the way they got there: never a jump (LiftEnds.Down has
+    // them where the body lay the step before; from there, at most a walk's pace, never a snap).
+
+    const float StandR = 0.35f, StandH = 1.8f;
+    const float SnapJump = 0.15f, SnapSpeed = 3f;   // m on the step they're up, m/s after: more is a visible snap
+    static CapsuleCollider standCap;
+    static MethodInfo endsMove;
+
+    /// <summary>Solid for a person standing: anything solid but the thrown bodies, their snow, the rider, and people (who move).</summary>
+    static bool StandSolid(Collider c)
+    {
+        if (!Solid(c)) return false;
+        var ob = c.GetComponentInParent<Obstacle>();
+        return ob == null || ob.person == null;
+    }
+
+    /// <summary>Within a metre of a bottom station's queue (the maze's places, in order, and on to where they load)?</summary>
+    static bool InQueue(Vector3 p)
+    {
+        if (ends == null) return false;
+        foreach (var e in ends.Ends)
+        {
+            if (e.root == null || e.top || e.queue.Count == 0) continue;
+            Vector3 prev = e.load;
+            foreach (var q in e.queue)
+            {
+                Vector3 a = new Vector3(prev.x, 0f, prev.z), b = new Vector3(q.x, 0f, q.z), f = new Vector3(p.x, 0f, p.z);
+                Vector3 ab = b - a;
+                float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector3.Dot(f - a, ab) / ab.sqrMagnitude) : 0f;
+                if ((a + ab * t - f).sqrMagnitude < 1f) return true;
+                prev = q;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// How deep feet at p are in the snow a house's model draws banked against its walls (its "Snow" mesh: drawn, no
+    /// collider), measured off the mesh itself under 1.6 m (not the eaves' snow); 0 if none.
+    /// </summary>
+    static float DrawnDrift(Vector3 p, out string house)
+    {
+        house = null; float deepest = 0f;
+        Vector3 q = p + Vector3.up * 0.3f;
+        foreach (var rr in Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+        {
+            if (rr.name != "Snow" || !rr.enabled || !rr.bounds.Contains(q) || rr.GetComponentInParent<Hamlets>() == null) continue;
+            var mf = rr.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null) continue;
+            var go = new GameObject("DriftProbe") { hideFlags = HideFlags.HideAndDontSave };
+            go.transform.SetPositionAndRotation(rr.transform.position, rr.transform.rotation); go.transform.localScale = rr.transform.lossyScale;
+            var mc = go.AddComponent<MeshCollider>(); mc.sharedMesh = mf.sharedMesh;
+            Physics.SyncTransforms();
+            if (mc.Raycast(new Ray(p + Vector3.up * 1.6f, Vector3.down), out var h, 1.6f) && h.point.y - p.y > deepest)
+            {
+                deepest = h.point.y - p.y;
+                var t = rr.transform.parent != null && rr.transform.parent.parent != null ? rr.transform.parent.parent : rr.transform;
+                house = t.name;
+            }
+            Object.DestroyImmediate(go);
+        }
         return deepest;
+    }
+
+    /// <summary>What is wrong with a person stood with their feet at p (null: nothing), and which sort of fault it is.</summary>
+    static string StandFault(Vector3 p, out string cat)
+    {
+        cat = null;
+        if (standCap == null)
+        {
+            var g = new GameObject("StandProbe") { hideFlags = HideFlags.HideAndDontSave };
+            standCap = g.AddComponent<CapsuleCollider>(); standCap.direction = 1;
+            g.SetActive(false);
+        }
+        standCap.radius = StandR; standCap.height = StandH - 0.05f; standCap.center = Vector3.zero;
+        Vector3 mid = p + Vector3.up * (0.05f + (StandH - 0.05f) * 0.5f);
+        standCap.gameObject.SetActive(true);
+        standCap.transform.SetPositionAndRotation(mid, Quaternion.identity);
+        Physics.SyncTransforms();
+        string fault = null; float worst = 0.02f;
+        foreach (var c in Physics.OverlapCapsule(p + Vector3.up * (0.05f + StandR), p + Vector3.up * (StandH - StandR), StandR, ~0, QueryTriggerInteraction.Ignore))
+        {
+            if (c == standCap || !StandSolid(c)) continue;
+            if (!Physics.ComputePenetration(standCap, mid, Quaternion.identity, c, c.transform.position, c.transform.rotation, out _, out float d) || d <= worst) continue;
+            worst = d;
+            // over their head (its underside above their waist: a deck, a roof, an overhang), or in it
+            bool over = c.bounds.min.y > p.y + 0.9f;
+            cat = over ? "head" : "inside";
+            fault = $"{(over ? "no head room under" : "inside")} {c.name} ({d:0.00} m)";
+        }
+        standCap.gameObject.SetActive(false);
+        if (fault != null) return fault;
+        // their feet: on the snow (walkable) or on top of something solid
+        float snow = Slope.DrawnHeight(p.x, p.z);
+        bool onTop = false;
+        foreach (var h in Physics.RaycastAll(p + Vector3.up * 0.5f, Vector3.down, 0.7f, ~0, QueryTriggerInteraction.Ignore))
+            if (StandSolid(h.collider) && h.normal.y > 0.7f && Mathf.Abs(h.point.y - p.y) < 0.12f) onTop = true;
+        if (!onTop)
+        {
+            cat = "ground";
+            if (p.y > snow + 0.12f) return $"stood {p.y - snow:0.00} m up in the air";
+            if (p.y < snow - 0.12f) return $"stood {snow - p.y:0.00} m down in the snow";
+            if (Slope.Normal(p.x, p.z).y < 0.64f) return $"on a face too steep to stand on (normal.y {Slope.Normal(p.x, p.z).y:0.00})";
+            if (Course.CrevasseCut(p.x, p.z) > 0.1f) return "in a crevasse";
+            float buried = DrawnDrift(p, out string house);
+            if (buried > 0.3f) return $"buried {buried:0.00} m in the snow drawn against {house}";
+        }
+        cat = "line";
+        if (InQueue(p)) return "in a lift's queue";
+        cat = null;
+        return null;
+    }
+
+    /// <summary>
+    /// Just up (LiftEnds.Down has stood them up): the game's own Move takes them on for a few seconds (any slide out of
+    /// where they lay), watched for a snap; then where they stand is checked.
+    /// </summary>
+    static void AfterUp(Watch w)
+    {
+        var a = w.a; var res = w.res;
+        if (endsMove == null) endsMove = typeof(LiftEnds).GetMethod("Move", NP, null, new[] { typeof(LiftEnds.Agent), typeof(float) }, null);
+        Vector3 p0 = a.pos, last = p0;
+        res.upJump = new Vector2(p0.x - w.lastDown.x, p0.z - w.lastDown.z).magnitude;
+        // (4 s, or to the end of a longer slide)
+        var stf = typeof(LiftEnds.Agent).GetField("slideTime");   // (by name: so the before numbers build against the game without it)
+        float slideTime = stf != null ? (float)stf.GetValue(a) : 0f;
+        for (float t = 0f; t < Mathf.Max(4f, slideTime + 0.5f); t += Dt)
+        {
+            endsMove.Invoke(ends, new object[] { a, Dt });
+            res.slideV = Mathf.Max(res.slideV, (a.pos - last).magnitude / Dt);
+            last = a.pos;
+            if (a.job != LiftEnds.Job.Sit) break;
+        }
+        res.slid = new Vector2(a.pos.x - p0.x, a.pos.z - p0.z).magnitude;
+        res.snapped = res.upJump > SnapJump || res.slideV > SnapSpeed;
+        res.standFault = StandFault(a.pos, out res.standCat);
+    }
+
+    /// <summary>A run's rider just up (MountainRiders.Down): their fall's getting up (Move: Falling) until they ride again, watched for a snap; then where they stand.</summary>
+    static void AfterUpRider(Watch w)
+    {
+        var rd = w.rider; var res = w.res;
+        Vector3 p0 = rd.pos, last = p0;
+        res.upJump = new Vector2(p0.x - w.lastDown.x, p0.z - w.lastDown.z).magnitude;
+        for (float t = 0f; t < 6f; t += Dt)
+        {
+            mrMove.Invoke(mr, new object[] { rd, Dt });
+            res.slideV = Mathf.Max(res.slideV, new Vector2(rd.pos.x - last.x, rd.pos.z - last.z).magnitude / Dt);
+            last = rd.pos;
+            if (rd.act != MountainRiders.Act.Fall) break;   // (riding again: from here it's their riding)
+        }
+        res.slid = new Vector2(rd.pos.x - p0.x, rd.pos.z - p0.z).magnitude;
+        res.snapped = res.upJump > SnapJump || res.slideV > SnapSpeed;
+        // (a rider is always on the snow: their feet on it, whatever bump lifts the board)
+        res.standFault = StandFault(new Vector3(rd.pos.x, Slope.DrawnHeight(rd.pos.x, rd.pos.z), rd.pos.z), out res.standCat);
     }
 
     static void Report(Watch w, float v)
     {
-        var res = w.res; var c = w.a.pos;
+        var res = w.res; var c = PosOf(w);
         res.where = $"at ({c.x:0.0},{c.z:0.0}) x-c={c.x - Slope.Centre(c.z):0.0}";
         if (res.nan) res.stuck = true;
         byResults.Add(res);
         if (res.penEnd > 0.15f) Debug.Log($"RAGSTUCK-PEN bystander {res.kind} | {res.way}: last deepest {w.deepNote}");
-        Debug.Log($"RAGSTUCK bystander {res.kind} | {res.way} v{v:0}: up {Fmt(res.up)} jitter {res.jitter:0.0}s pen {res.pen:0.00}m (end {res.penEnd:0.00}) lifted clear as thrown {res.beginShift:0.00} m frozen {res.frozen}{(res.stoodIn > 0.05f ? $" stood up {res.stoodIn:0.00} m inside {res.stoodNear}" : "")}{(res.nan ? " NaN" : "")}{(res.stuck ? "  STUCK" : "")}  {res.where}");
+        string stood = res.gone ? " gone (out of sight)" : res.up < 0f ? "" : $" stood {(res.standFault == null ? "clear" : "BADLY: " + res.standFault)}, slid {res.slid:0.00} m at most {res.slideV:0.0} m/s (jump {res.upJump:0.00} m){(res.snapped ? " SNAPPED" : "")}";
+        Debug.Log($"RAGSTUCK bystander {res.kind} | {res.way} v{v:0}: up {Fmt(res.up)} jitter {res.jitter:0.0}s pen {res.pen:0.00}m (end {res.penEnd:0.00}) lifted clear as thrown {res.beginShift:0.00} m frozen {res.frozen}{stood}{(res.nan ? " NaN" : "")}{(res.stuck ? "  STUCK" : "")}  {res.where}");
     }
 
     /// <summary>A crowd thrown at once into one thing, more than the cap: never more than the cap tumbling, and every one up.</summary>
@@ -945,8 +1229,7 @@ public static class RagStuckTest
             float ang = Mathf.Lerp(-70f, 70f, i / (BurstSize - 1f)) * Mathf.Deg2Rad;
             Vector3 d = new Vector3(-Mathf.Sin(ang), 0f, Mathf.Cos(ang));
             Vector3 hit = col.ClosestPoint(new Vector3(bc.x, Slope.DrawnHeight(bc.x, bc.z) + 0.9f, bc.z) - d * (col.bounds.extents.magnitude + 4f));
-            Vector3 s = hit - d * (2.5f + (i % 3) * 1.2f);
-            if (Physics.CheckCapsule(new Vector3(s.x, Slope.DrawnHeight(s.x, s.z) + 0.35f, s.z), new Vector3(s.x, Slope.DrawnHeight(s.x, s.z) + 1.5f, s.z), 0.35f, ~0, QueryTriggerInteraction.Ignore)) s = hit - d * 0.6f;
+            Vector3 s = StandAt(hit, d, 2.5f + (i % 3) * 1.2f);
             int unw0 = Ragdoll.Unwedged;
             if (!Knock(a, s, d, d * 12f + Vector3.up * 2f)) { Debug.LogError($"RAGSTUCK burst: person {i} not knocked over"); failures++; continue; }
             ws.Add(Begin(a, kind, "bystander crowd", unw0));
@@ -961,31 +1244,162 @@ public static class RagStuckTest
         if (ws.Count <= Ragdoll.BystanderCap) { Debug.Log($"RAGSTUCK FAIL burst seed{seed}: only {ws.Count} people, not past the cap"); failures++; }
     }
 
+    static Vector3 throwDir;   // (the last lift person's throw: the way they were thrown)
+    static System.Action<Watch> upHook;   // (StandShot: each lift person just up, before they are put by)
+
+    /// <summary>
+    /// Stills of people stood up where their body lay against or under something (standclear): the lift's people
+    /// thrown as Run throws them, with StandClear off, until a throw leaves one stood up badly; that throw is shot (the
+    /// person sat up where they lay), then thrown again with StandClear on and shot from the same place (slid clear).
+    /// Needs the GPU (no -nographics). STAND_SHOTS: the folder (default the project's), STAND_N: how many cases (2),
+    /// STAND_PREFIX: the files' prefix ("16-"). Writes {prefix}{n}-{before,after}.png.
+    /// </summary>
+    public static void StandShot()
+    {
+        SummitImport.EnsureSnowTextures(); SummitImport.EnsureSky(); SummitImport.EnsureBackdrop();
+        game = TestHarness.Boot();
+        Physics.simulationMode = SimulationMode.Script;
+        r = F<Rider>("rider"); body = F<RiderBody>("body"); terrain = F<SlopeStreamer>("terrain"); props = F<Forest>("props");
+        typeof(SummitGame).GetMethod("ToRiding", NP).Invoke(game, null);
+        r.input = null;
+        hamlets = Object.FindFirstObjectByType<Hamlets>(); lifts = Object.FindFirstObjectByType<SkiLift>();
+        hamUpd = typeof(Hamlets).GetMethod("Update", NP); liftUpd = typeof(SkiLift).GetMethod("Update", NP);
+        var cam = Camera.main; var chase = cam.GetComponent<ChaseCamera>();
+        var atmo = Object.FindFirstObjectByType<Atmosphere>();
+        var pose = typeof(LiftEnds).GetMethod("Pose", NP);
+        string dir = System.Environment.GetEnvironmentVariable("STAND_SHOTS") ?? ".";
+        string prefix = System.Environment.GetEnvironmentVariable("STAND_PREFIX") ?? "16-";
+        int want = int.TryParse(System.Environment.GetEnvironmentVariable("STAND_N"), out int wn) ? wn : 2, found = 0;
+        Vector3 camPos = default; Quaternion camRot = default; string tag = "", fault = "";
+        upHook = w =>
+        {
+            if (tag == "before" && w.res.standFault == null) return;
+            var a = w.a;
+            a.p.gameObject.SetActive(true); a.p.SetLod(0);
+            pose.Invoke(ends, new object[] { a, 0f }); a.p.Apply(0f); pose.Invoke(ends, new object[] { a, 0.5f }); a.p.Apply(0.5f);
+            if (tag == "before")
+            {
+                // from the open side, back the way the body was thrown, up a little and to one side
+                fault = w.res.standFault;
+                Vector3 at = a.pos + Vector3.up * 0.7f, back = -throwDir; back.y = 0f;
+                back = back.sqrMagnitude > 0.01f ? back.normalized : Vector3.back;
+                Vector3 side = Vector3.Cross(Vector3.up, back);
+                // (the snow has no collider: the line is also kept above the drawn snow)
+                bool OverSnow(Vector3 from, Vector3 to)
+                {
+                    for (int k = 0; k <= 16; k++)
+                    {
+                        Vector3 q = Vector3.Lerp(from, to, k / 16f);
+                        if (q.y < Slope.DrawnHeight(q.x, q.z) + (k < 15 ? 0.25f : 0f)) return false;
+                    }
+                    return true;
+                }
+                Vector3 first = default; bool any = false, ok = false;
+                foreach (var (b, sd, up) in new[] { (4.5f, 1.8f, 1.8f), (3.5f, -1.8f, 1.6f), (4.5f, 3.5f, 2.6f), (3f, 0f, 2.8f), (6f, -3f, 3f),
+                                                    (4f, 4f, 3.5f), (4f, -4f, 3.5f), (2.5f, 2.5f, 4f), (2.5f, -2.5f, 4f), (5f, 0f, 5f), (0f, 4.5f, 3.5f), (0f, -4.5f, 3.5f) })
+                {
+                    camPos = at + (back * b + side * sd + Vector3.up * up) * 1.6f;   // (back far enough that a slide clear stays in the narrow frame)
+                    if (Physics.CheckSphere(camPos, 0.3f, ~0, QueryTriggerInteraction.Ignore) || Physics.Linecast(camPos, at, ~0, QueryTriggerInteraction.Ignore)) continue;
+                    if (!any) { first = camPos; any = true; }
+                    if (OverSnow(camPos, at)) { ok = true; break; }
+                }
+                if (!ok && any) camPos = first;
+                camRot = Quaternion.LookRotation(at - camPos);
+            }
+            chase.enabled = false; cam.fieldOfView = 55f;
+            cam.transform.SetPositionAndRotation(camPos, camRot);
+            typeof(Atmosphere).GetMethod("LateUpdate", NP).Invoke(atmo, null);
+            Shoot(cam, System.IO.Path.Combine(dir, $"{prefix}{found + 1}-{tag}.png"));
+            Debug.Log($"STANDSHOT {found + 1} {tag}: {w.res.kind} | {w.res.way}: {(w.res.standFault ?? "stood clear")}, slid {w.res.slid:0.00} m to ({a.pos.x:0.0},{a.pos.y:0.0},{a.pos.z:0.0})");
+            if (tag == "before") tag = "shot";
+        };
+        try
+        {
+            for (int seed = 0; seed < 3 && found < want; seed++)
+            {
+                NewMountain(seed);
+                var targets = Census(seed);
+                if (!Crowd(seed)) continue;
+                foreach (var kv in targets)
+                {
+                    if (found >= want) break;
+                    var list = kv.Value;
+                    var rng = new System.Random(seed * 37 + kv.Key.Length + 5);
+                    for (int i = 0; i < Mathf.Min(2, list.Count) && found < want; i++)
+                    {
+                        var spot = list[rng.Next(list.Count)];
+                        float side = rng.Next(2) == 0 ? 1f : -1f;
+                        foreach (var (way, yaw, v, upV, back) in new[] { ("stood against", 0f, 14f, 0f, 0.45f), ("glancing", 35f * side, 14f, 0f, 2.5f),
+                                                                          ("head-on", 0f, 12f, 0f, 4f), ("run down", 0f, 18f, 5f, 3f) })
+                        {
+                            if (found >= want) break;
+                            Vector3 hit = default, d = default;
+                            bool Aim()
+                            {
+                                var col = Find(kv.Key, spot);
+                                if (col == null) return false;
+                                Vector3 bc = col.bounds.center; d = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                                hit = col.ClosestPoint(new Vector3(bc.x, Slope.DrawnHeight(bc.x, bc.z) + 0.9f, bc.z) - d * (col.bounds.extents.magnitude + 4f));
+                                return true;
+                            }
+                            if (!Aim()) continue;
+                            StandClear.On = false; tag = "before";
+                            ByThrow(kv.Key, way, hit, d, v, upV, back, seed);
+                            if (tag != "shot") continue;   // (stood up clear anyway: not a case)
+                            StandClear.On = true; tag = "after";
+                            if (Aim()) ByThrow(kv.Key, way, hit, d, v, upV, back, seed);
+                            Debug.Log($"STANDSHOT {found + 1}: {kv.Key} | {way} seed{seed}: before {fault}");
+                            found++;
+                        }
+                    }
+                }
+            }
+        }
+        catch (System.Exception e) { Debug.LogError("STANDSHOT exception " + e); }
+        upHook = null; StandClear.On = true;
+        Physics.simulationMode = SimulationMode.FixedUpdate;
+        TestPrefs.Restore();
+        Debug.Log($"STANDSHOT done: {found} case(s)");
+        TestHarness.Exit(found > 0);
+    }
+
     static int ByTable()
     {
         int fails = 0;
         var kinds = new SortedDictionary<string, List<Result>>();
         foreach (var x in byResults) { if (!kinds.TryGetValue(x.kind, out var l)) kinds[x.kind] = l = new List<Result>(); l.Add(x); }
-        int stuck = 0, jit = 0, sunk = 0, stood = 0, laid = 0, lifted = 0;
-        Debug.Log("RAGSTUCK-BY kind | throws | stuck (up by the timer) | jittered>1s | left inside>0.15m | stood up >0.15m inside (not failed) | lifted clear as thrown | laid still | up mean/max");
+        int stuck = 0, jit = 0, sunk = 0, stood = 0, laid = 0, lifted = 0, snaps = 0, moved = 0;
+        var cats = new SortedDictionary<string, int>();
+        Debug.Log("RAGSTUCK-BY kind | throws | stuck (up by the timer) | jittered>1s | left inside>0.15m | stood up badly | snapped | lifted clear as thrown | laid still | up mean/max");
         foreach (var kv in kinds)
         {
-            int s = 0, j = 0, k = 0, si = 0, fz = 0, uw = 0, un = 0; float um = 0f, ux = 0f;
+            int s = 0, j = 0, k = 0, si = 0, sn = 0, fz = 0, uw = 0, un = 0; float um = 0f, ux = 0f;
             foreach (var x in kv.Value)
             {
                 if (x.stuck) s++;
                 if (x.jitter > 1f) j++;
                 if (x.penEnd > 0.15f) k++;
-                if (x.stoodIn > 0.15f) si++;
+                if (x.standFault != null) { si++; cats.TryGetValue(x.standCat ?? "?", out int cn); cats[x.standCat ?? "?"] = cn + 1; }
+                if (x.snapped) sn++;
+                if (x.slid > 0.05f) moved++;
                 if (x.frozen) fz++;
                 if (x.atThrow) uw++;
                 if (x.up >= 0f) { um += x.up; ux = Mathf.Max(ux, x.up); un++; }
             }
-            stuck += s; jit += j; sunk += k; stood += si; laid += fz; lifted += uw;
-            Debug.Log($"RAGSTUCK-BY {kv.Key} | {kv.Value.Count} | {s} | {j} | {k} | {si} | {uw} | {fz} | {(un > 0 ? um / un : 0f):0.0}/{ux:0.0}s");
+            stuck += s; jit += j; sunk += k; stood += si; snaps += sn; laid += fz; lifted += uw;
+            Debug.Log($"RAGSTUCK-BY {kv.Key} | {kv.Value.Count} | {s} | {j} | {k} | {si} | {sn} | {uw} | {fz} | {(un > 0 ? um / un : 0f):0.0}/{ux:0.0}s");
         }
-        Debug.Log($"RAGSTUCK bystanders: {byResults.Count} throws, {stuck} stuck, {jit} jittered, {sunk} left inside something, {stood} stood up more than 0.15 m inside something (reported, not failed), {lifted} lifted clear as thrown, {laid} laid still; {bursts} crowd(s), {capFails} over the cap");
-        fails += stuck + jit + sunk + capFails;
+        string cs = ""; foreach (var kv in cats) cs += $"{kv.Key} {kv.Value}, ";
+        int liftN = 0, liftBad = 0, ridN = 0, ridBad = 0, ridGone = 0;
+        foreach (var x in byResults)
+        {
+            bool rid = x.way.StartsWith("rider");
+            if (rid) { ridN++; if (x.standFault != null) ridBad++; if (x.gone) ridGone++; } else { liftN++; if (x.standFault != null) liftBad++; }
+        }
+        Debug.Log($"RAGSTUCK stood up badly by sort: {(cs == "" ? "none" : cs)}; the lift's people {liftBad} of {liftN}, the run's riders {ridBad} of {ridN} ({ridGone} gone out of sight first); {moved} moved clear after getting up (StandClear moved {StandClear.Moved}, {StandClear.Homed} of them home; its longest look {StandClear.MaxMs:0.0} ms)");
+        if (ridN - ridGone == 0) { Debug.Log("RAGSTUCK FAIL no run's rider got up in sight: their getting up was not tested"); fails++; }
+        Debug.Log($"RAGSTUCK bystanders: {byResults.Count} throws, {stuck} stuck, {jit} jittered, {sunk} left inside something, {stood} stood up badly (inside, no head room, off walkable ground or in a queue), {snaps} snapped getting up, {lifted} lifted clear as thrown, {laid} laid still; {bursts} crowd(s), {capFails} over the cap");
+        fails += stuck + jit + sunk + capFails + stood + snaps;
         if (byResults.Count == 0) { Debug.Log("RAGSTUCK FAIL no bystander throws: the bystander body was not tested"); fails++; }
         return fails;
     }

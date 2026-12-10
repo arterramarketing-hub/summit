@@ -87,6 +87,8 @@ namespace Summit
             public bool shown;
             public Ragdoll down;      // run down (rides2): thrown, and lying where they landed
             public float downT, downStill;
+            public Vector3 home;      // where they stood when they were run down (where they go if nowhere near is clear: standclear)
+            public Vector3 slideFrom, slideTo; public float slideT, slideTime;   // up again: slid clear (StandClear)
             public float lookAt;      // when next to ask whether anyone can see them (HiddenDue)
         }
 
@@ -892,6 +894,7 @@ namespace Summit
             // (their own capsule off first: Begin looks for anything solid the body starts inside, and found this one
             // round every body thrown, shoving each 0.45-0.6 m back toward the rider before it flew: RagStuckTest)
             if (a.hit != null) a.hit.enabled = false;
+            a.home = a.pos; a.slideTime = 0f;
             rag.Begin(throwVelocity);
             a.down = rag; a.downT = 0f; a.downStill = 0f; a.speed = 0f;
             return true;
@@ -914,7 +917,11 @@ namespace Summit
             return rag;
         }
 
-        /// <summary>A thrown person, a frame: lying still a moment, laid to rest, then sat up where they lie.</summary>
+        /// <summary>
+        /// A thrown person, a frame: lying still a moment, laid to rest, then sat up where they lie; or, where the body
+        /// lay against or under something a sitting or standing person doesn't fit (a wall, a deck, the station), slid
+        /// clear of it as they sit up (StandClear), on the level they lay at, never into the queue or the rider's way.
+        /// </summary>
         void Down(Agent a, float dt)
         {
             var rag = a.down;
@@ -927,11 +934,38 @@ namespace Summit
             if (a.downStill > 3.2f || a.downT > 25f)
             {
                 var face = rag.Velocity; face.y = 0f;
+                Vector3 clear = rag.LastClear;
                 Up(a);
                 a.job = Job.Sit; a.t = 0f; a.until = 0f; a.speed = 0f;
                 if (face.sqrMagnitude > 0.01f) a.yaw = Yaw(face, Vector3.forward);
+                Vector3 heroAt = hero != null ? hero.transform.position : Vector3.zero, heroV = hero != null ? hero.Velocity : Vector3.zero;
+                bool moved = StandClear.Find(c, clear, a.home, InLine, heroAt, heroV, out var lay, out var feet);
+                a.pos = lay;
+                a.slideFrom = lay; a.slideTo = feet; a.slideT = 0f;
+                a.slideTime = moved ? StandClear.SlideTime(lay, feet) : 0f;
                 if (a.hit != null) a.hit.enabled = true;
             }
+        }
+
+        /// <summary>In a bottom station's queue: within a metre of its places, in order, and on to where they load; or on the way onto a top's unload wing.</summary>
+        public bool InLine(Vector3 p)
+        {
+            if (LiftLine.InUnload(p.x, p.z, 0f)) return true;
+            foreach (var e in ends)
+            {
+                if (e.root == null || e.top || e.queue.Count == 0) continue;
+                Vector3 prev = e.load;
+                foreach (var q in e.queue)
+                {
+                    float ax = prev.x, az = prev.z, bx = q.x - ax, bz = q.z - az, fx = p.x - ax, fz = p.z - az;
+                    float l2 = bx * bx + bz * bz;
+                    float t = l2 > 1e-6f ? Mathf.Clamp01((fx * bx + fz * bz) / l2) : 0f;
+                    float dx = fx - bx * t, dz = fz - bz * t;
+                    if (dx * dx + dz * dz < 1f) return true;
+                    prev = q;
+                }
+            }
+            return false;
         }
 
         void Up(Agent a)
@@ -993,7 +1027,7 @@ namespace Summit
                 pool.Add(a);
             }
             else a.p.Dress(look);
-            a.end = e; a.job = job; a.t = 0f; a.until = 0f; a.partner = null; a.shown = true; a.speed = 0f; a.handed = false; a.intoCamp = false;
+            a.end = e; a.job = job; a.t = 0f; a.until = 0f; a.partner = null; a.shown = true; a.speed = 0f; a.handed = false; a.intoCamp = false; a.slideTime = 0f;
             a.p.gameObject.SetActive(true);
             e.people.Add(a);
             return a;
@@ -1052,6 +1086,13 @@ namespace Summit
             var e = a.end;
             if (e == null) return;
             a.t += dt;
+            if (a.slideT < a.slideTime)
+            {
+                // up from where they were thrown: sliding clear as they sit up (Down, StandClear)
+                a.slideT += dt;
+                a.pos = StandClear.Slide(a.slideFrom, a.slideTo, a.slideT, a.slideTime);
+                if (a.slideT >= a.slideTime) a.pos = a.slideTo;
+            }
             switch (a.job)
             {
                 case Job.Queue:

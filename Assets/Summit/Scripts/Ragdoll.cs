@@ -383,6 +383,7 @@ namespace Summit
             if (back.sqrMagnitude < 0.01f) back = Vector3.back;
             if (Cornered(false)) UnwedgeOne(back.normalized, true, false);
             if (!Strapped() && Cornered(true)) UnwedgeOne(back.normalized, true, true);   // (the board on its own: it is its own body)
+            LastClear = parts[0].bone.position;   // (where they stood: clear)
         }
 
         /// <summary>Is the board strapped to the feet this crash (a snowboard, both legs still on)?</summary>
@@ -782,6 +783,7 @@ namespace Summit
             CarriedFor -= Time.fixedDeltaTime;
             if (Bystander && ++stepsSinceLook >= 30) { stepsSinceLook = 0; Interpolation(); }   // (a quarter second)
             if (Frozen) { LooseStep(); return; }   // laid to rest where it lay (Settle); the loose gear still keeps to the snow
+            if (Bystander && stepsSinceLook % 6 == 0) TrackClear();   // (twenty times a second)
             if (sinceBegin <= PoweredTime) { sinceBegin += Time.fixedDeltaTime; Drives(sinceBegin); }
             // tumbling into a sign or a flag breaks it / knocks it down (see Breakables)
             if (parts.Count > 0) Breakable.Probe(parts[0].rb.position, parts[0].rb.position, 0.9f, parts[0].col);
@@ -1175,6 +1177,21 @@ namespace Summit
                 foreach (var p in parts) if (!p.gone && !p.free) p.rb.position += o;
                 if (Held && boardRb != null) boardRb.position += o;   // (strapped on: it comes too)
             }
+        }
+
+        /// <summary>
+        /// The last place the pelvis passed (a bystander's: tracked every few steps) that was inside nothing solid. A body
+        /// can come to rest with its middle in a wall or a deck; getting up, the person stands up from here, on this side
+        /// of it, never through it to the far side (StandClear).
+        /// </summary>
+        public Vector3 LastClear { get; private set; }
+
+        void TrackClear()
+        {
+            Vector3 c = parts[0].rb.position;
+            int n = Physics.OverlapSphereNonAlloc(c, 0.06f, nearBuf, ~0, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (Solid(nearBuf[i])) return;
+            LastClear = c;
         }
 
         /// <summary>Off only for the test tools' before-and-after numbers: no lifting clear, no settling.</summary>
