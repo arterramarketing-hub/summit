@@ -13,7 +13,15 @@ namespace Summit
         Text riderLabel;
         /// <summary>The start pad's RIDER label: what is being ridden, by name ("SNOWBOARD", "SKIS", "TOBOGGAN", "SNOW TUBE").</summary>
         /// <summary>The start pad's RIDE button: what is ridden, and that ride's own best score beside it (none yet: only the name).</summary>
-        public void SetRider(string ride, int best = 0) { riderLabel.text = "RIDE   " + ride + (best > 0 ? "   ·   " + best.ToString("N0") : ""); }
+        public void SetRider(string ride, int best = 0)
+        {
+            riderLabel.text = "RIDE   " + ride + (best > 0 ? "   ·   " + best.ToString("N0") : "");
+            // (fixui) fitted inside its button, a margin each side: a long name with a big best shrinks to fit
+            float w = Brand.Width(riderLabel), room = riderBtn.rect.width - 2f * RiderPad;
+            float k = w > room && w > 0f ? room / w : 1f;
+            riderLabel.rectTransform.localScale = new Vector3(k, k, 1f);
+        }
+        const float RiderPad = 28f;
         public bool OnRider(Vector2 p) => Inside(riderBtn, p);
         Text modeLabel;
         Text playLabel;
@@ -127,7 +135,7 @@ namespace Summit
                 Brand.Place(pip.rectTransform, new Vector2(1f, 1f), new Vector2(-40f - i * 52f, -176f - PauseRoom), new Vector2(42f, 42f), new Vector2(1f, 1f));
                 fallPips[i] = pip;
             }
-            // the timed power-ups running (Mountain Zoom, Super Jump, Invincible): a name, the seconds left
+            // the timed power-ups running (Gnarberry, Super Jump, Invincible): a name, the seconds left
             // and a bar draining, one row each, stacked under the shields
             timerBg = new Image[TimerNames.Length]; timerFill = new Image[TimerNames.Length];
             timerText = new Text[TimerNames.Length]; lastTimer = new int[TimerNames.Length];
@@ -258,8 +266,9 @@ namespace Summit
             playLabel.text = playText;
         }
 
-        static bool Inside(RectTransform r, Vector2 p) =>
-            r.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(r, p, null);
+        // (fixui: through the canvas's camera when it has one, as the settings sheet does; none on the phone, an overlay)
+        bool Inside(RectTransform r, Vector2 p) =>
+            r.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(r, p, canvasRef != null && canvasRef.renderMode == RenderMode.ScreenSpaceCamera ? canvasRef.worldCamera : null);
         public bool OnPlay(Vector2 p) => Inside(playBtn, p);
         public bool OnRestart(Vector2 p) => Inside(restartBtn, p);
 
@@ -290,11 +299,14 @@ namespace Summit
             shade.rectTransform.anchorMin = new Vector2(0f, 1f); shade.rectTransform.anchorMax = Vector2.one;
             shade.rectTransform.pivot = new Vector2(0.5f, 1f); shade.rectTransform.sizeDelta = new Vector2(0f, 760f);
             PauseSettings = new SettingsSheet(root, false);
+            // (fixui) over the sheet: PAUSED's top (PauseLift + PausedY + the title's line) and a little air under the
+            // safe area's top. The sheet is never taller than that leaves: its rows scroll instead (the TUNE tab)
+            PauseSettings.HeadRoom = PauseLift + PausedY + Brand.Type.Title.size * 1.4f + 16f;
             PauseSettings.Resized = () => { if (pausePanel != null && pausePanel.activeSelf) LayoutPause(); };   // (the TUNE tab is taller)
             // over the sheet: PAUSED, and the two ways on, set as the start page's VISIT CAMP | GO FOR A RUN
             pauseTop = Brand.New("PauseTop", root);
             Brand.Place(pauseTop, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(SettingsSheet.Width, 0f), new Vector2(0.5f, 0f));
-            pauseTitle = Brand.Line("PausedTitle", pauseTop, Brand.Type.Title, TextAnchor.MiddleCenter, Brand.Snow, new Vector2(0.5f, 0f), new Vector2(0f, 300f), 900f, true);
+            pauseTitle = Brand.Line("PausedTitle", pauseTop, Brand.Type.Title, TextAnchor.MiddleCenter, Brand.Snow, new Vector2(0.5f, 0f), new Vector2(0f, PausedY), 900f, true);
             pauseTitle.text = "PAUSED";
             // RESUME is the gold one; starting the run again is the quieter choice beside it
             againBtn = Brand.Button("RestartRun", pauseTop, "RESTART RUN", Brand.Kind.Secondary, new Vector2(0.5f, 0f), new Vector2(-232f, 130f), new Vector2(440f, Brand.Control));
@@ -309,8 +321,10 @@ namespace Summit
         {
             PauseSettings.Layout();
             pauseTop.localScale = PauseSettings.Safe.localScale;
-            pauseTop.anchoredPosition = new Vector2(0f, PauseSettings.Top + 20f);
+            pauseTop.anchoredPosition = new Vector2(0f, PauseSettings.Top + PauseLift);
         }
+        /// <summary>PAUSED's foot over the top of what sits on the sheet, and that over the sheet's top.</summary>
+        const float PausedY = 300f, PauseLift = 20f;
 
         bool restartWas;   // the PAUSE button was showing when the menu came up (it would sit on the sheet: hidden meanwhile)
         /// <summary>The pause menu, on a run: PAUSED, RESTART RUN and RESUME over every setting.</summary>
@@ -328,6 +342,7 @@ namespace Summit
             if (on) { restartWas = restartBtn.gameObject.activeSelf; restartBtn.gameObject.SetActive(false); }
             else if (restartWas) restartBtn.gameObject.SetActive(true);
             if (!on) return;
+            PauseSettings.ShowTab(0);   // (fixui) it opens on its first tab, every time (TUNE is long: never straight back into it)
             pausePanel.transform.SetAsLastSibling();
             // a passing message ("Close call +175") would sit in the middle of the menu: let it go
             if (flashT > 0f) { flashT = 0f; big.text = ""; small.text = ""; }
@@ -456,7 +471,7 @@ namespace Summit
             }
         }
 
-        static readonly string[] TimerNames = { "MOUNTAIN ZOOM", "SUPER JUMP", "INVINCIBLE" };
+        static readonly string[] TimerNames = { "GNARBERRY", "SUPER JUMP", "INVINCIBLE" };
         static readonly Color[] TimerColors = { Brand.Gold, Brand.Gold, Brand.Gold };   // (one accent: the name tells them apart)
 
         /// <summary>
@@ -501,6 +516,8 @@ namespace Summit
 
         /// <summary>Down after a fall, waiting for the tap: a dark dot with a gold ring spreading from it, fading in, no words (Brand.TapCue).</summary>
         public void SetTapCue(bool on) { if (tapCue != null) tapCue.Set(on); }
+        /// <summary>(fixui) The tap-to-get-up cue is up.</summary>
+        public bool TapCueShown => tapCue != null && tapCue.Showing;
 
         public void SetPrompt(string text)
         {

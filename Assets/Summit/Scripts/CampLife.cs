@@ -35,6 +35,8 @@ namespace Summit
         public const int Crowd = 8;                  // the camp's own people at once
         public const float FullRange = 14f, SimpleRange = 110f;
         public const int FullCap = 3;
+        /// <summary>The full model is taken inside FullRange - FullBand and kept out to FullRange + FullBand, by whoever has it first (no popping at 14 m).</summary>
+        public const float FullBand = 1.5f;
 
         Camp camp;
         Transform props, crowd;
@@ -734,6 +736,7 @@ namespace Summit
 
         Vector3 hero; float heroSpeed; bool heroHere;
         readonly List<Agent> byDistance = new List<Agent>();
+        bool[] fullPick = new bool[64];
         public float LastStepMs { get; private set; }
 
         /// <summary>One frame of camp life (public for the test tools, which have no frame time).</summary>
@@ -809,11 +812,23 @@ namespace Summit
             foreach (var a in agents) if (a.p != null && a.p.gameObject.activeSelf) byDistance.Add(a);
             byEye.eye = eye;
             byDistance.Sort(byEye);
+            // the full model: those who have it keep it out to FullRange + FullBand, then the nearest others inside
+            // FullRange - FullBand, FullCap in all
+            if (fullPick.Length < byDistance.Count) fullPick = new bool[byDistance.Count * 2];
+            int fullLeft = FullCap;
+            for (int i = 0; i < byDistance.Count; i++)
+            {
+                var a = byDistance[i];
+                fullPick[i] = fullLeft > 0 && a.p.Lod == 0 && (a.pos - eye).magnitude < FullRange + FullBand;
+                if (fullPick[i]) fullLeft--;
+            }
+            for (int i = 0; i < byDistance.Count && fullLeft > 0; i++)
+                if (!fullPick[i] && (byDistance[i].pos - eye).magnitude < FullRange - FullBand) { fullPick[i] = true; fullLeft--; }
             for (int i = 0; i < byDistance.Count; i++)
             {
                 var a = byDistance[i];
                 float d = (a.pos - eye).magnitude;
-                a.p.SetLod(d < FullRange && i < FullCap ? 0 : d < SimpleRange ? 1 : 2);
+                a.p.SetLod(fullPick[i] ? 0 : d < SimpleRange ? 1 : 2);
                 if (a.held) continue;   // (posed by whoever holds them)
                 Pose(a, dt);
                 a.p.Apply(dt);

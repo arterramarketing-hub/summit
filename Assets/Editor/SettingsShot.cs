@@ -126,7 +126,8 @@ public static class SettingsShot
                 hud.OnPauseSettings(sheet.SliderPoint(cam_, 1f)); hud.PauseDrag(Vector2.zero, false);
                 Check(ChaseCamera.YawEase > 0.45f, $"CAMERA EASE moves the camera's own number ({ChaseCamera.YawEase:0.00} s)");
                 Shoot(cam, Path.Combine(outDir, "pause_tune_moved.png"));
-                hud.OnPauseSettings(sheet.RowPoint(rs, true));
+                // (fixui: TUNE's rows scroll, so a touch there is a tap once the finger lifts without moving)
+                hud.OnPauseSettings(sheet.RowPoint(rs, true)); hud.PauseDrag(sheet.RowPoint(rs, true), false);
                 Check(Mathf.Approximately(Rider.CarveRadius, def) && !PlayerPrefs.HasKey(Tuning.Prefix + "radius") && !Tuning.Changed, $"RESET TO DEFAULTS puts every knob back ({Rider.CarveRadius:0.00}, camera ease {ChaseCamera.YawEase:0.00} s)");
                 Debug.Log("SETTINGSSHOT tune rows: " + string.Join(" | ", System.Linq.Enumerable.Select(Tuning.Knobs, k => k.label + " " + k.Text)));
             }

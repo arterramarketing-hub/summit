@@ -118,7 +118,7 @@ namespace Summit
             bool wasSwitch = gsSwitch;
             if ((halves & 1) != 0 && CanSwitch) Switch = !Switch;
             gsHalves = 0; gsNow = 0f;
-            Emit(GroundSpinName(halves, wasSwitch), GroundSpinPoints(halves), LinkKind.Trick, false, false);
+            Emit(GroundSpinName(halves, wasSwitch), GroundSpinPoints(halves), LinkKind.Trick, false, true, false);   // (a trick, scored as one; not an air's "360" for a named mission: fixplay)
         }
 
         /// <summary>Off the snow mid-spin into an air long enough to trick: the spin goes on as that air's own (RiderTricks).</summary>

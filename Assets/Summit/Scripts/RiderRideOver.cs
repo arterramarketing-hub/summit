@@ -225,6 +225,10 @@ namespace Summit
             contactClock = 0f; lastPersonId = -1; lastPersonAt = -99f; lastV = Vector3.zero;
         }
 
+        /// <summary>(fixplay) Back on your feet after a fall: no lift left over from a low rock it happened on (the next
+        /// OverStep finds what is under the board now).</summary>
+        void RideOverClear() { overLift = 0f; overLiftVel = 0f; overRiding = false; }
+
         // the tall things the board is in touch with, and when it last was (a touch is one meeting: its first step
         // decides crash or glance; after that it is only slid along)
         readonly Dictionary<Collider, float> touched = new Dictionary<Collider, float>();

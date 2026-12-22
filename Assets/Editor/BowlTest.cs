@@ -95,6 +95,10 @@ public static class BowlTest
             }
         }
         catch (System.Exception e) { Fail("exception " + e); }
+        // coverage: a run with none of the feature checked nothing (tests.md T7). On the default seeds the round has
+        // made 7 (rounds to 77); about half is the floor. With BOWL_SEEDS set, one will do.
+        int floorbowls = System.Environment.GetEnvironmentVariable("BOWL_SEEDS") != null ? 1 : 4;
+        if (bowls < floorbowls) Fail($"only {bowls} bowls were made (at least {floorbowls}): nothing was checked");
         Debug.Log($"BOWL done: {bowls} bowls on {bowls + none} mountains; out of sight past the crest from 30 m above: {hiddenSum / Mathf.Max(1, bowls):0} m on average; {rides} rides, {fails} failure(s)");
         Physics.simulationMode = SimulationMode.FixedUpdate;
         TestPrefs.Restore();

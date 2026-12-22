@@ -315,6 +315,8 @@ namespace Summit
                 Place(core.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(16f, 16f), new Vector2(0.5f, 0.5f));
                 dot.enabled = ripple.enabled = false; core.enabled = false;
             }
+            /// <summary>(fixui) It is up (a toast keeps clear of it).</summary>
+            public bool Showing => at >= 0f;
             public void Set(bool show)
             {
                 if (show && at < 0f) at = Time.unscaledTime;

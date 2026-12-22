@@ -88,6 +88,11 @@ namespace Summit
             Vector3 lastMark; float lastTime;
             void OnCollisionEnter(Collision c)
             {
+                contact++;
+                try { Enter(c); } finally { contact--; }
+            }
+            void Enter(Collision c)
+            {
                 Vector3 at = c.contactCount > 0 ? c.GetContact(0).point : transform.position;
                 lastMark = at; lastTime = Time.time;
                 if (owner != null) owner.LastHitObject = c.collider.GetComponentInParent<Obstacle>() != null;   // a tree, rock, sign... not snow
@@ -420,8 +425,8 @@ namespace Summit
         /// <summary>The bindings come off (a leg torn off, or the crash over).</summary>
         void Unbind(Transform shin = null)
         {
-            if (bindL != null && (shin == null || shin == rig.ShinL || (shin != null && rig.ShinL.IsChildOf(shin)))) { Kill(bindL); bindL = null; }
-            if (bindR != null && (shin == null || shin == rig.ShinR || (shin != null && rig.ShinR.IsChildOf(shin)))) { Kill(bindR); bindR = null; }
+            if (bindL != null && (shin == null || shin == rig.ShinL || (shin != null && rig.ShinL.IsChildOf(shin)))) { Tear(bindL); bindL = null; }
+            if (bindR != null && (shin == null || shin == rig.ShinR || (shin != null && rig.ShinR.IsChildOf(shin)))) { Tear(bindR); bindR = null; }
         }
 
         /// <summary>The board still held by a binding?</summary>
@@ -704,7 +709,7 @@ namespace Summit
             if (!Active || Frozen) return false;
             var p = PartOf(bone);
             if (p == null || p.free || p.parentRb == null) return false;
-            if (p.joint != null) Kill(p.joint);
+            Tear(p.joint);
             p.joint = null;
             Unbind(bone);   // a leg torn off takes its binding with it (the board stays on the other foot)
             var piece = new List<Part>();
@@ -731,6 +736,42 @@ namespace Summit
                 q.rb.maxAngularVelocity = 30f;   // a loose arm spins faster than one on a body
             }
             return true;
+        }
+
+        // A joint torn off from inside a contact callback (Impact: a limb struck hard enough to come off, and a leg's
+        // binding with it): PhysX refuses
+        // to destroy a component immediately there ("Destroying components immediately is not permitted during physics
+        // trigger/contact"), and the joint stayed, the limb still hinged to the body while it was counted as off. So
+        // there it is let go of at once (every motion free, no drive: it holds nothing from the next step on) and
+        // destroyed outside the callback, at the next physics step (or End), before anything can be built on that bone.
+        static int contact;   // (Impact's callbacks running)
+        readonly List<Joint> torn = new List<Joint>();
+
+        /// <summary>The test tools: run this as if inside a contact callback (batch mode sends no collision messages).</summary>
+        public static void TestInContact(System.Action a) { contact++; try { a(); } finally { contact--; } }
+        /// <summary>Joints torn off in a callback and not yet destroyed (the test tools).</summary>
+        public int TornPending => torn.Count;
+
+        void Tear(Joint j)
+        {
+            if (j == null) return;
+            if (contact == 0) { Kill(j); return; }
+            j.breakForce = j.breakTorque = 0f;   // (any joint: broken by the next step, if it is still there then)
+            if (j is ConfigurableJoint c)
+            {
+                c.xMotion = c.yMotion = c.zMotion = ConfigurableJointMotion.Free;
+                c.angularXMotion = c.angularYMotion = c.angularZMotion = ConfigurableJointMotion.Free;
+                c.slerpDrive = new JointDrive();
+                c.angularXDrive = c.angularYZDrive = new JointDrive();
+            }
+            torn.Add(j);
+        }
+
+        void FlushTorn()
+        {
+            if (torn.Count == 0 || contact > 0) return;
+            foreach (var j in torn) Kill(j);
+            torn.Clear();
         }
 
         /// <summary>Put every torn-off piece back on (called by End, with the bones home).</summary>
@@ -779,6 +820,7 @@ namespace Summit
         /// <summary>Each physics step: keep a slab of snow under the body and under the board.</summary>
         public void PhysicsStep()
         {
+            FlushTorn();
             if (!Active) return;
             CarriedFor -= Time.fixedDeltaTime;
             if (Bystander && ++stepsSinceLook >= 30) { stepsSinceLook = 0; Interpolation(); }   // (a quarter second)
@@ -928,6 +970,7 @@ namespace Summit
         /// <summary>Done with for good (the rider's model is being swapped for another): the snow slabs go too.</summary>
         public void Dispose()
         {
+            FlushTorn();
             if (Active) End();
             if (groundBody != null) Kill(groundBody.gameObject);
             if (boardGroundBody != null) Kill(boardGroundBody.gameObject);
@@ -940,6 +983,7 @@ namespace Summit
         /// <summary>Back on the board: physics off, bones home, model and board back on the rider.</summary>
         public void End()
         {
+            FlushTorn();
             if (!Active) return;
             Active = false;
             Frozen = false; CarriedFor = 0f;

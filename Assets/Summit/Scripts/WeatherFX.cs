@@ -4,10 +4,11 @@ using UnityEngine.Rendering;
 namespace Summit
 {
     /// <summary>
-    /// What the weather adds to the world besides its light (Weather.cs), all of it scaled by the Look and off at zero:
+    /// What the weather adds to the world besides its light (Weather.cs), all of it scaled by the Look and off at zero
+    /// (no diamond dust: twinkling crystals in clear air, the same glitter that was taken out from round the rider, and
+    /// as faint round points it read as specks on the lens, not ice in the air):
     ///  - flakes on the lens: snow (or fog's droplets) landing on the camera and melting, more at speed and into the wind;
     ///  - ground drift: snow snaking down the slope ahead in the wind, a hand's breadth to half a metre off the surface;
-    ///  - diamond dust: ice crystals glittering in the air on the coldest clear mornings and nights;
     ///  - the cloud sea's deck: a sheet of cloud filling the valley below the run, thinning to nothing at its shore,
     ///    that you ride down into;
     ///  - on the start page (its own layer, FarMountain.Layer): falling snow before the helicopter, the far mountain's
@@ -21,15 +22,15 @@ namespace Summit
         readonly Camera cam;
         readonly Transform root;
         readonly Texture2D cloudTex;
-        ParticleSystem lens, drift, dust, farSnow, near;
-        Material lensMat, dustMat, deckMat, farCloudMat;
+        ParticleSystem lens, drift, farSnow, near;
+        Material lensMat, deckMat, farCloudMat;
         Material spray;   // the game's soft particle (Atmosphere's snowfall): DayNight tints it for the time of day
         Transform deck; Mesh deckMesh; Vector2 deckAt = new Vector2(1e9f, 0f); float deckY = float.NaN;
         readonly System.Func<StartPage> getStartPage;   // (handed over by the game: never searched for)
         StartPage startPage; FarMountain far; Material farMat;
         float farHaze0 = -1f, farMist0, farMistH0;
         ParticleSystem farCloud;
-        float lensCarry, driftCarry, dustCarry, nearCarry;
+        float lensCarry, driftCarry, nearCarry;
 
         public bool OnStartPage => startPage != null && startPage.Showing;
         /// <summary>For the test tools' log.</summary>
@@ -48,7 +49,6 @@ namespace Summit
             var unlit = Shader.Find("Universal Render Pipeline/Particles/Unlit");
             if (unlit == null || cam == null) return;   // (never stop the game for weather)
             lensMat = Particle(unlit, Droplet(), false);
-            dustMat = Particle(unlit, Sparkle(), true);
             lens = System("LensFlakes", lensMat, 120, ParticleSystemSimulationSpace.Local);
             lens.transform.SetParent(cam.transform, false);
             var lm = lens.main; lm.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 3.4f);
@@ -59,10 +59,6 @@ namespace Summit
             Fade(drift, new[] { 0f, 0.2f, 0.7f, 1f }, new[] { 0f, 0.5f, 0.4f, 0f });
             var dr = drift.GetComponent<ParticleSystemRenderer>();
             dr.renderMode = ParticleSystemRenderMode.Stretch; dr.velocityScale = 0.09f; dr.lengthScale = 1.2f; dr.cameraVelocityScale = 0f;
-            dust = System("DiamondDust", dustMat, 300, ParticleSystemSimulationSpace.World);
-            var um = dust.main; um.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 1.6f);
-            var us = dust.sizeOverLifetime; us.enabled = true;   // a twinkle: flash up and gone
-            us.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.25f, 1f), new Keyframe(0.5f, 0.2f), new Keyframe(0.7f, 0.9f), new Keyframe(1f, 0f)));
             // the snow close to the lens: what makes falling snow read on a phone (the far box is all specks)
             near = System("NearSnow", spray != null ? spray : lensMat, 1500, ParticleSystemSimulationSpace.World);
             var nm = near.main; nm.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
@@ -74,7 +70,7 @@ namespace Summit
 
         public void Destroy()
         {
-            foreach (var o in new Object[] { lensMat, dustMat, deckMat, farCloudMat, deckMesh })
+            foreach (var o in new Object[] { lensMat, deckMat, farCloudMat, deckMesh })
                 if (o != null) { if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
             if (lens != null) { if (Application.isPlaying) Object.Destroy(lens.gameObject); else Object.DestroyImmediate(lens.gameObject); }
             RestoreFar();
@@ -113,10 +109,6 @@ namespace Summit
                 driftCarry += dt * l.drift * (200f + 320f * gust);
                 n = Mathf.Min((int)driftCarry, 40); driftCarry -= (int)driftCarry;
                 if (n > 0) Drift(n, cp, f, side, wind3, gust);
-                // diamond dust: tiny glitter in the air close by
-                dustCarry += dt * l.dust * 110f;
-                n = Mathf.Min((int)dustCarry, 20); dustCarry -= (int)dustCarry;
-                if (n > 0) Dust(n, cp, f, side);
             }
             Deck(l, cp, page);
             FarWeather(l, dt, page);
@@ -188,19 +180,6 @@ namespace Summit
             }
         }
 
-        void Dust(int n, Vector3 cp, Vector3 f, Vector3 side)
-        {
-            var ep = new ParticleSystem.EmitParams();
-            for (int i = 0; i < n; i++)
-            {
-                float dist = Random.Range(1.5f, 18f);
-                ep.position = cp + f * dist + side * Random.Range(-dist * 0.6f, dist * 0.6f) + Vector3.up * Random.Range(-2.5f, 3f);
-                ep.velocity = new Vector3(Random.Range(-0.2f, 0.4f), Random.Range(-0.25f, 0.05f), Random.Range(-0.2f, 0.2f));
-                ep.startSize = Random.Range(0.012f, 0.035f) * (0.6f + dist * 0.05f);
-                dust.Emit(ep, 1);
-            }
-        }
-
         /// <summary>The weather's colours this frame (Weather, after DayNight): the deck, the far cloud, the lens.</summary>
         public void Light(Color cloudLit, Color fog, Weather.Look l)
         {
@@ -220,9 +199,6 @@ namespace Summit
             // the droplets take the light's tint (the game's soft particle carries it: dim and blue by moonlight)
             Color t = spray != null && spray.HasProperty("_BaseColor") ? spray.GetColor("_BaseColor") : Color.white;
             if (lensMat != null) lensMat.SetColor("_BaseColor", new Color(t.r, t.g, t.b, 1f));
-            var sun = RenderSettings.sun;
-            float shine = sun != null ? Mathf.Clamp01(sun.intensity / 1.2f) : 0.3f;
-            if (dustMat != null) dustMat.SetColor("_BaseColor", new Color(1.8f * shine + 0.25f, 1.8f * shine + 0.25f, 1.9f * shine + 0.3f, 1f));
             Vector2 s = weather.CloudScroll;
             if (deckMat != null) deckMat.SetVector("_Scroll", new Vector4(s.x * 0.6f, s.y * 0.6f, -s.y * 1.4f, s.x * 1.4f));
             if (farCloudMat != null) farCloudMat.SetVector("_Scroll", new Vector4(s.x * 3f, s.y * 3f, -s.y * 5f, s.x * 5f));
@@ -343,7 +319,7 @@ namespace Summit
                 position = t.position + t.forward * 3f, velocity = Vector3.zero, startSize = 0.05f, startLifetime = 1f,
                 startColor = new Color32(255, 255, 255, 0), applyShapeToPosition = false,
             };
-            foreach (var ps in new[] { near, drift, dust, snowfall }) if (ps != null) ps.Emit(ep, 1);
+            foreach (var ps in new[] { near, drift, snowfall }) if (ps != null) ps.Emit(ep, 1);
             if (lens != null) { ep.position = new Vector3(0f, 0f, 0.3f); lens.Emit(ep, 1); }
             if (warmQuad != null)
             {
@@ -538,25 +514,6 @@ namespace Summit
                     px[y * n + x] = new Color(v, v, v, a);
                 }
             t.SetPixels(px); t.Apply(true, true);
-            return t;
-        }
-
-        /// <summary>A four-point glint with a soft core (as SnowFX's).</summary>
-        static Texture2D Sparkle()
-        {
-            const int n = 32;
-            var t = new Texture2D(n, n, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "DustGlint" };
-            float c = (n - 1) * 0.5f;
-            var px = new Color[n * n];
-            for (int y = 0; y < n; y++)
-                for (int x = 0; x < n; x++)
-                {
-                    float dx = Mathf.Abs(x - c) / c, dy = Mathf.Abs(y - c) / c, d = Mathf.Sqrt(dx * dx + dy * dy);
-                    float core = Mathf.Clamp01(1f - d * 2.2f);
-                    float rays = Mathf.Clamp01(1f - dx * 1.05f) * Mathf.Clamp01(1f - dy * 9f) + Mathf.Clamp01(1f - dy * 1.05f) * Mathf.Clamp01(1f - dx * 9f);
-                    px[y * n + x] = new Color(1f, 1f, 1f, Mathf.Clamp01(core * core * 1.5f + rays * rays));
-                }
-            t.SetPixels(px); t.Apply();
             return t;
         }
     }

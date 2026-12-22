@@ -45,7 +45,7 @@ namespace Summit
             public float cloud, dark, cloudAmp, cirrus, halo;   // the sky: overcast cover, how dark its deck, its masses; high veil; halo
             public float fog, fogLift;                          // extra fog (exp2 density) and the fog's brightness in the light
             public float snow, flake, fall, streak;            // falling snow: amount, size (0 fine .. 1 big), fall speed, driven streaks
-            public float wind, drift, dust, lens;              // wind 0..1, ground drift, diamond dust, flakes on the lens
+            public float wind, drift, lens;                    // wind 0..1, ground drift, flakes on the lens
             public float hush, howl;                           // sound: muffling, the storm's wind bed
             public float powder, crust;                        // the snow underfoot
             public float veil, ceil, ceilV, sea, seaV, cap, plume;   // the photo backdrop: haze, summit in cloud, sea of cloud, cap, plume
@@ -60,7 +60,7 @@ namespace Summit
                     cloud = L(a.cloud, b.cloud), dark = L(a.dark, b.dark), cloudAmp = L(a.cloudAmp, b.cloudAmp), cirrus = L(a.cirrus, b.cirrus), halo = L(a.halo, b.halo),
                     fog = L(a.fog, b.fog), fogLift = L(a.fogLift, b.fogLift),
                     snow = L(a.snow, b.snow), flake = L(a.flake, b.flake), fall = L(a.fall, b.fall), streak = L(a.streak, b.streak),
-                    wind = L(a.wind, b.wind), drift = L(a.drift, b.drift), dust = L(a.dust, b.dust), lens = L(a.lens, b.lens),
+                    wind = L(a.wind, b.wind), drift = L(a.drift, b.drift), lens = L(a.lens, b.lens),
                     hush = L(a.hush, b.hush), howl = L(a.howl, b.howl), powder = L(a.powder, b.powder), crust = L(a.crust, b.crust),
                     veil = L(a.veil, b.veil), ceil = L(a.ceil, b.ceil), ceilV = L(a.ceilV, b.ceilV), sea = L(a.sea, b.sea), seaV = L(a.seaV, b.seaV),
                     cap = L(a.cap, b.cap), plume = L(a.plume, b.plume), sat = L(a.sat, b.sat), contrast = L(a.contrast, b.contrast), deck = L(a.deck, b.deck),
@@ -290,10 +290,7 @@ namespace Summit
         Look Target()
         {
             Look l = Preset(Base, Windy);
-            float clock = TimeOfDay.Clock;
-            float coldness = Mathf.Max(Mathf.Clamp01(1f - Mathf.Abs(clock - 0.3f) / 0.5f), Mathf.Clamp01(1f - Mathf.Abs(clock - 3.5f) / 0.6f));
             Vector3 cp = cam != null ? cam.transform.position : Vector3.zero;
-            if (Base == Kind.Clear && !Windy) l.dust = coldness;   // diamond dust: the coldest clear mornings and nights
             if (Base == Kind.Fog)
             {
                 // the cloud thickens and thins down the mountain: visibility opens and closes as you ride
@@ -302,7 +299,7 @@ namespace Summit
             }
             if (Base == Kind.CloudSea)
             {
-                Look above = ClearLook; above.sea = 1f; above.deck = 1f; above.dust = coldness * 0.6f;
+                Look above = ClearLook; above.sea = 1f; above.deck = 1f;
                 float h = wfx != null && wfx.OnStartPage ? 2000f : cp.y - SeaTop;
                 // the sea's top as the backdrop shows it: down toward the valley from high above, up to the horizon close to it
                 above.seaV = Mathf.Clamp((Mathf.Atan2(-Mathf.Max(h, 1f), 3000f) + 0.95f) / 1.16f, 0.25f, 0.8f);

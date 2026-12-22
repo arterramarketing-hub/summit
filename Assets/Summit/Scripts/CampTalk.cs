@@ -89,7 +89,7 @@ namespace Summit
         public static Line[] Next()
         {
             int i = PlayerPrefs.GetInt(Pref, 0);
-            PlayerPrefs.SetInt(Pref, (i + 1) % Conversations.Length);
+            if (!DeviceTest.HoldSave(Pref + "=" + (i + 1) % Conversations.Length)) PlayerPrefs.SetInt(Pref, (i + 1) % Conversations.Length);
             return Conversations[((i % Conversations.Length) + Conversations.Length) % Conversations.Length];
         }
 

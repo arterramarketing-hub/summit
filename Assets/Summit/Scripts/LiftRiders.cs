@@ -29,6 +29,8 @@ namespace Summit
     {
         public static bool On = true;
         public const float NearRange = 15f, FullRange = 8f, MidRange = 75f, FarRange = 250f;   // (past FarRange: the distant bakes, as far as the chairs go)
+        /// <summary>The full model is taken inside FullRange - FullBand and kept out to FullRange + FullBand (no popping to and fro at 8 m).</summary>
+        public const float FullBand = 1.5f;
         public const int NearCap = 6;
 
         // the chair, in its own frame: the grip on the cable at the origin, +z the way it travels (Tools/MakeLift.py)
@@ -356,7 +358,7 @@ namespace Summit
             var seatM = r.chairM * SeatLocal(r.seat);
             p.transform.SetPositionAndRotation(seatM.GetColumn(3), seatM.rotation);
             float d = Mathf.Sqrt(r.d2);
-            p.SetLod(d < FullRange ? 0 : 1);
+            p.SetLod(d < (p.Lod == 0 ? FullRange + FullBand : FullRange - FullBand) ? 0 : 1);
             Hands(p, r.pose, r.chairM, r.seat);
             // (lifttop2) nearing the top: a hand up to the bar as it swings up (and down again after loading), then
             // up off the seat as the chair comes onto the deck, the feet to it

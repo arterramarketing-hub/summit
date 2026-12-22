@@ -202,11 +202,29 @@ namespace Summit
         /// <summary>A link for the combo: every trick, grind, close call and air (name, points, kind).</summary>
         public System.Action<TrickLink> Link;
 
-        void Emit(string name, int points, LinkKind kind, bool sketchy = false, bool counts = true)
+        void Emit(string name, int points, LinkKind kind, bool sketchy = false, bool counts = true, bool named = true)
         {
             Link?.Invoke(new TrickLink { name = name, points = points, kind = kind, sketchy = sketchy });
-            if (counts) Trick?.Invoke(name, points);
+            if (!counts) return;
+            // (fixplay) what the day's missions hear it as: a trick (the end card's "Tricks", "Land N tricks") only if it
+            // is one, and its name toward a named mission ("Land 3 360s") only if it was done in the air
+            TrickCounts = IsTrick(kind);
+            TrickNamed = TrickCounts && named;
+            Trick?.Invoke(name, points);
+            TrickCounts = TrickNamed = false;
         }
+
+        /// <summary>
+        /// (fixplay) A trick, as the end card's "Tricks" and the "Land N tricks" mission count them: a spin, a flip, a grab
+        /// (in the air or spun on the snow), a new stance on a rail or a box, a toboggan's bonk off a rail. Never the air
+        /// itself, a close call, a smash, a chair hopped, a line's bonus, a roof, or a snowball's size and speed.
+        /// </summary>
+        public static bool IsTrick(LinkKind k) => k == LinkKind.Trick || k == LinkKind.Grind || k == LinkKind.Bonk;
+        /// <summary>While Trick is being raised: it is a trick (IsTrick), for the end card and the "Land N tricks" mission.</summary>
+        public bool TrickCounts { get; private set; }
+        /// <summary>While Trick is being raised: its name (and TrickAlias) counts toward a named mission ("Land 2 Indy grabs").
+        /// Not a spin on the snow.</summary>
+        public bool TrickNamed { get; private set; }
 
         /// <summary>
         /// Points for something done, from anywhere, into the same feed as every trick: a chair hopped on a cable,
@@ -543,7 +561,6 @@ namespace Summit
                 {
                     pts = TrickPoints(halves, flips, grabLevel, grabHeldFor, GrabBonusNow());
                     if (sketchy) pts = Mathf.RoundToInt(pts * 0.5f / 5f) * 5;
-                    TrickAlias = GrabAlias();
                 }
                 if (!onto)
                 {
@@ -561,7 +578,8 @@ namespace Summit
                 if (Snowball) airPts = Mathf.RoundToInt(airPts * Snowballs.SizeFactor(BallDiameter) / 5f) * 5;   // (snowball: a big ball's air pays more)
                 if (name == null || air != "Air") Emit(air, airPts, LinkKind.Air);   // (a small air with a trick in it is the trick)
             }
-            if (name != null) Emit(sketchy ? "Sketchy " + name : name, pts, LinkKind.Trick, sketchy);
+            // (fixplay) the grab's namesakes only for the trick itself: set before the air, a Big Air counted as the grab too
+            if (name != null) { TrickAlias = GrabAlias(); Emit(sketchy ? "Sketchy " + name : name, pts, LinkKind.Trick, sketchy); }
             if (sketchy && !onto) RoughLanding?.Invoke("Sketchy landing");
         }
 

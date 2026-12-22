@@ -18,6 +18,9 @@ namespace Summit
             Time.maximumDeltaTime = 0.05f;
             Physics.simulationMode = SimulationMode.FixedUpdate;   // never left on manual by a test tool
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            // the device checks' autoplay is silent: the owner's phone plays it in the background. The volume, not a pause,
+            // so the mixer does the same work and the frame rate measured is the player's (nothing else sets it)
+            if (DeviceTest.Autoplay) { AudioListener.volume = 0f; Debug.Log("SUMMIT AUTOPLAY silent (AudioListener.volume 0) and saving nothing"); }
             Screen.orientation = ScreenOrientation.Portrait;
             Slope.Init(Slope.TodaysSeed());
             best = TopScores.Overall;   // (the best on anything; each ride's own is TopScores')

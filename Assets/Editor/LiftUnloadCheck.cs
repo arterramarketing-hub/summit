@@ -122,10 +122,8 @@ public static class LiftUnloadCheck
                   $"clear width {LiftLine.WingWidth + LiftLine.StationHalfWid - LiftLine.ChairReach:0.0} m at {full} of {wings} (least {leastClear:0.0} m, mean {(wings > 0 ? clearSum / wings : 0f):0.0} m; {widths}); flights clear {clearLines}/{lines} (turned from the edges {edgeTurnedClear}/{edgeTurned}), " +
                   $"{minFly:0}-{maxFly:0} m long, the lip {minLaunch:0.0}-{maxLaunch:0.0} m over the snow, straight flights nearest their own chairs' box {minGap:0.0} m; " +
                   $"{crossedTops} tops with another lift's line across the landing further down ({crossings} flights meet its chairs or towers, none within {CrossNear:0} m at {TurnedTop:0} m/s or less); {fails} failures");
-        if (Application.isBatchMode) EditorExit(fails == 0 ? 0 : 1);
+        if (Application.isBatchMode) TestHarness.Exit(fails == 0);   // (through the harness: settings put back, and the TESTHARNESS exit line round.sh reads)
     }
-
-    static void EditorExit(int code) => UnityEditor.EditorApplication.Exit(code);
 
     /// <summary>Anything solid standing on the wing or its lane's first metres (another lift's tower or station, a tree, a rock).</summary>
     static string Standing(LiftLine.Lift l, LiftLine.Wing w)

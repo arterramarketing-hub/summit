@@ -2,8 +2,11 @@
 // centimetres up, drawn additively after the opaque world. Each corner carries its lamp, so the light is worked out
 // per pixel exactly as URP lights a spot (1/d^2 with the range's smooth falloff, the cone's soft edge squared, the
 // snow's facing) on the snow's albedo: the same light the real spot gives where NightLights makes it real, which
-// is why a pool whose lamp is real (_NLReal: id, weight) leaves its share out. On top, the lit snow sparkles: each
-// little cell of it has a crystal facing its own way, and the few that mirror the lamp into the eye flash.
+// is why a pool whose lamp is real (_NLReal: id, weight) leaves its share out. On top, a faint sheen of glints:
+// each little cell of the snow has a crystal facing its own way, and the few that mirror the lamp into the eye
+// catch it, held under the bloom (a glint that blooms reads as glitter), never a point under a pixel and a half (it
+// only crawls), and gone where a whole cell is under a pixel or two. The cells are finer near and coarser far, and between two sizes the two patterns are
+// blended by distance (switched at once, the pattern reshuffled in rings at 14, 28 and 56 m).
 //   uv0: the lens (xyz) and power      uv1: the aim (xyz) and cos(outer half angle)
 //   uv2: cos(inner half angle), 1 / range^2, the lamp's id
 Shader "Summit/NightLights/LightPool"
@@ -11,7 +14,7 @@ Shader "Summit/NightLights/LightPool"
     Properties
     {
         _Albedo ("Snow albedo", Float) = 0.83
-        _Glitter ("Glitter", Float) = 5
+        _Glitter ("Glitter", Float) = 2
     }
     SubShader
     {
@@ -68,6 +71,23 @@ Shader "Summit/NightLights/LightPool"
             float hash12(float2 p) { float3 p3 = frac(float3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return frac((p3.x + p3.y) * p3.z); }
             float3 hash32(float2 p) { float3 p3 = frac(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yxz + 33.33); return frac((p3.xxy + p3.yzz) * p3.zyx); }
 
+            // one size of cell's glint (cell in m; px: how many pixels a metre of snow spans across here)
+            float Glint(float2 xz, float cell, float px, float3 n, float3 h)
+            {
+                float2 uvc = xz / cell;
+                float2 c = floor(uvc);
+                float3 r = hash32(c) - 0.5;
+                float3 crystal = normalize(n + r * 1.7);
+                // a round point of light somewhere in its cell, not the whole square: a fifth of the cell across, but
+                // never under a pixel and a half (smaller, it only crawls), dimmer as it grows (the same light spread
+                // over more of the snow); and none in cells under a pixel or two
+                float cpx = cell * px;
+                float rad = clamp(0.75 / max(cpx, 1e-3), 0.213, 0.42);
+                float2 at = frac(uvc) - (0.3 + 0.4 * r.xz + 0.2);
+                float dot2 = saturate(1.0 - dot(at, at) / (rad * rad)) * (0.0454 / (rad * rad));
+                return smoothstep(0.9965, 0.9995, dot(crystal, h)) * step(0.35, hash12(c + 17.0)) * dot2 * saturate(cpx - 1.5);
+            }
+
             half4 frag(Varyings i) : SV_Target
             {
                 float3 L = i.lamp.xyz - i.positionWS;
@@ -83,20 +103,21 @@ Shader "Summit/NightLights/LightPool"
                 // the faintest edge dropped smoothly to nothing (the mesh stops where it is this faint)
                 float diffuse = max(0.0, i.lamp.w * e * ndl * _Albedo - 0.006 * _NLOn);
 
-                // the sparkle: one crystal per cell (finer near, coarser far, so it never shimmers to grey)
+                // the sheen: one crystal per cell (finer near, coarser far, so it never shimmers to grey), the two
+                // nearest sizes blended by distance
                 float3 v = GetCameraPositionWS() - i.positionWS;
                 float dist = length(v); v /= dist;
-                float cell = 0.03 * exp2(floor(log2(max(1.0, dist / 7.0))));
-                float2 uvc = i.positionWS.xz / cell;
-                float2 c = floor(uvc);
-                float3 r = hash32(c) - 0.5;
-                float3 crystal = normalize(n + r * 1.7);
                 float3 h = normalize(l + v);
-                // a round point of light somewhere in its cell, not the whole square
-                float2 at = frac(uvc) - (0.3 + 0.4 * r.xz + 0.2);
-                float dot2 = saturate(1.0 - dot(at, at) * 22.0);
-                float glint = smoothstep(0.9965, 0.9995, dot(crystal, h)) * step(0.35, hash12(c + 17.0)) * dot2 * saturate(1.6 - dist / 60.0);
+                float lv = log2(max(1.0, dist / 7.0));
+                float k = floor(lv), mix2 = lv - k;
+                float cell = 0.03 * exp2(k);
+                float2 fw = fwidth(i.positionWS.xz);
+                float px = rsqrt(max(fw.x * fw.y, 1e-10));   // (the mean of the two ways: foreshortened along the view)
+                float glint = lerp(Glint(i.positionWS.xz, cell, px, n, h), Glint(i.positionWS.xz, cell * 2.0, px, n, h), mix2)
+                            * saturate(1.6 - dist / 60.0);
                 float spark = glint * e * i.glit * _NLSpark * _Glitter;
+                // never past the bloom: at most a little over the snow's own light here, and the two under 0.9
+                spark = min(spark, max(0.0, min(0.6 * diffuse + 0.04, 0.9 - diffuse)));
                 half3 col = _NLColor.rgb * (diffuse + spark);
                 return half4(MixFogColor(col, half3(0, 0, 0), i.cone.w), 1);
             }

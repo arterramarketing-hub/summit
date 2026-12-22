@@ -71,6 +71,10 @@ public static class LedgeTest
             }
         }
         catch (System.Exception e) { Fail("exception " + e); }
+        // coverage: a run with none of the feature checked nothing (tests.md T7). On the default seeds the round has
+        // made 4 to 7 (rounds to 77); half the least is the floor. With LEDGE_SEEDS set, one will do.
+        int floorlines = System.Environment.GetEnvironmentVariable("LEDGE_SEEDS") != null ? 1 : 2;
+        if (lines < floorlines) Fail($"only {lines} ledge lines were made (at least {floorlines}): nothing was checked");
         Debug.Log($"LEDGE done: {lines} ledge lines, {ledges} ledges, {rides} rides, {fails} failure(s)");
         Physics.simulationMode = SimulationMode.FixedUpdate;
         TestPrefs.Restore();

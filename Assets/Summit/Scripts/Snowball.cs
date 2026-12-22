@@ -230,6 +230,7 @@ namespace Summit
             if (migrated) return;
             migrated = true;
             if (PlayerPrefs.GetInt(SplitKey, 0) == 1) return;
+            if (DeviceTest.HoldSave(SplitKey + "=1")) return;
             PlayerPrefs.SetInt(SplitKey, 1);
             PlayerPrefs.Save();
         }
@@ -251,6 +252,13 @@ namespace Summit
         {
             Migrate();
             bool record = score > PlayerPrefs.GetInt(Key(slot), 0);
+            if (DeviceTest.NoSave)   // (a device test's run: told, not kept)
+            {
+                int was = PlayerPrefs.GetInt(Key(slot), 0), wasAll = PlayerPrefs.GetInt(OverallKey, 0);
+                if (record) DeviceTest.HoldSave($"{Key(slot)}={score} (saved best {was})");
+                if (score > wasAll) DeviceTest.HoldSave($"{OverallKey}={score} (saved best {wasAll})");
+                return record;
+            }
             if (record) PlayerPrefs.SetInt(Key(slot), score);
             if (score > PlayerPrefs.GetInt(OverallKey, 0)) PlayerPrefs.SetInt(OverallKey, score);
             if (record) PlayerPrefs.Save();

@@ -64,7 +64,7 @@ namespace Summit
         // The lens. The field of view is top to bottom: on a tall phone 108 is about 64 degrees across.
         public static float PovFov = 108f;           // deg at rest, with the LENS row on WIDE
         public static float PovFovSpeed = 6f;        // deg wider at full speed
-        public static float PovFovBoost = 5f;        // deg wider on a Mountain Zoom
+        public static float PovFovBoost = 5f;        // deg wider on a Gnarberry
         public static float PovLensScale = 0.6f;     // share of the LENS row's widening used here (STANDARD -8, WIDER +5, FISHEYE +11)
         public static float PovFovMax = 124f;        // deg: never wider than this
         // Streaking at the frame edges (Resources/LensEdge.shader): the one strength value, and the speeds it grows between.

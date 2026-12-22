@@ -139,6 +139,34 @@ public static class TapResumeTest
         for (int i = 0; i < 3 && riding; i++) riding = Frame(0, centre);
         Check("a tap during the last fall's tumble: on to the end screen at once", !riding && State() == "Buried", $"state={State()}, body moving when tapped={tumbling}");
 
+        // (fixui) paused while down after the run's last fall: the finger on RESUME (down as it unpauses, lifted just
+        // after) is not the tap that gets you up, nor the one that ends the run; a tap after it is
+        Throw(18f, true);
+        for (int i = 0; i < 30; i++) Frame(0, centre);
+        var setPaused = typeof(SummitGame).GetMethod("SetPaused", NP);
+        setPaused.Invoke(game, new object[] { true });
+        RiderInput.TestFingers = 1; RiderInput.TestPos = centre;   // (the finger comes down on RESUME, and it unpauses)
+        setPaused.Invoke(game, new object[] { false });
+        riding = true;
+        for (int i = 0; i < 4; i++) riding &= Frame(1, centre);
+        for (int i = 0; i < 30; i++) riding &= Frame(0, centre);
+        Check("down after the last fall, paused: the tap on RESUME neither gets the rider up nor ends the run", riding && rider.Crashed, $"state={State()} crashed={rider.Crashed}");
+        for (int i = 0; i < 5; i++) riding &= Frame(1, centre);
+        for (int i = 0; i < 3 && riding; i++) riding = Frame(0, centre);
+        Check("then a tap: on to the end screen", !riding && State() == "Buried", $"state={State()}");
+        // and on an ordinary fall: RESUME, still down; then a tap, up
+        Throw(18f, false);
+        for (int i = 0; i < 30; i++) Frame(0, centre);
+        setPaused.Invoke(game, new object[] { true });
+        RiderInput.TestFingers = 1;
+        setPaused.Invoke(game, new object[] { false });
+        for (int i = 0; i < 4; i++) Frame(1, centre);
+        for (int i = 0; i < 30; i++) Frame(0, centre);
+        bool stillDown = rider.Crashed;
+        for (int i = 0; i < 5; i++) Frame(1, centre);
+        for (int i = 0; i < 6 && rider.Crashed; i++) Frame(0, centre);
+        Check("down after a fall, paused: RESUME leaves the rider down; the next tap gets them up", stillDown && !rider.Crashed, $"down after RESUME={stillDown} up after the tap={!rider.Crashed}");
+
         // a tap while the fall isn't decided: it waits, then gets up once it is
         Throw(18f, false);
         for (int i = 0; i < 20; i++) Frame(0, centre, true);

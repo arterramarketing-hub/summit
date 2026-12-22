@@ -91,6 +91,10 @@ public static class BlindRollTest
             }
         }
         catch (System.Exception e) { Fail("exception " + e); }
+        // coverage: a run with none of the feature checked nothing (tests.md T7). On the default seeds the round has
+        // made 6 to 11 (rounds to 77); about half is the floor. With BLIND_SEEDS set, one will do.
+        int floorblinds = System.Environment.GetEnvironmentVariable("BLIND_SEEDS") != null ? 1 : 3;
+        if (blinds < floorblinds) Fail($"only {blinds} blind rolls were made (at least {floorblinds}): nothing was checked");
         Debug.Log($"BLIND done: {blinds} blind rolls ({steps} with a rock step), {plains} plain; out of sight past the lip from 30 m above: blind {hiddenBlind / Mathf.Max(1, blinds):0.0} m on average, plain {hiddenPlain / Mathf.Max(1, plains):0.0} m; {rides} rides, {fails} failure(s)");
         Physics.simulationMode = SimulationMode.FixedUpdate;
         TestPrefs.Restore();

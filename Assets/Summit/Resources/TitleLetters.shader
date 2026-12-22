@@ -92,14 +92,12 @@ Shader "Summit/TitleLetters"
                 col += light * rim * saturate(facing) * _Edge * 0.6;
                 col *= 1 - rim * saturate(-facing) * 0.35 * _Edge;
 
-                // snow: soft-lit and bright, a little blue where it thins, glinting
+                // snow: soft-lit and bright, a little blue where it thins (no blinking glints: the same twinkle as
+                // the glitter taken out of the game)
                 float sn = t.g;
                 float wrap = saturate((dot(N, L) + 0.35) / 1.35);
                 float3 snowC = _SnowCol.rgb * (_Ambient.rgb * 1.1 + light * (0.35 + 0.75 * wrap));
                 snowC = lerp(snowC * float3(0.82, 0.9, 1.05), snowC, smoothstep(0.2, 0.8, sn));
-                float2 cell = floor(uv * _TexSize.xy * 0.5);
-                float glint = step(0.993, hash(cell)) * (0.5 + 0.5 * sin(_Time.y * 3 + hash(cell + 7) * 40));
-                snowC += light * glint * 0.9 * sn;
                 col = lerp(col, snowC, smoothstep(0.15, 0.6, sn));
 
                 // the sweep: one band of light across the finished letters

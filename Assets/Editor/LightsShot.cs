@@ -12,12 +12,14 @@ using Summit;
 /// camp; a lift station; a hamlet; the hill from above; and logs what they cost (draw calls, triangles, the GPU
 /// time of a frame with and without them, their CPU per frame).
 /// Batch: -executeMethod LightsShot.Run -logFile x.log   (no -nographics: it renders)
-/// Writes into $LIGHTS_OUT (or LightsShots/ in the project folder).
+/// Writes into $LIGHTS_OUT (or LightsShots/ in the project folder). $LIGHTS_FULL=1: at the phone's full resolution.
 /// </summary>
 public static class LightsShot
 {
     const BindingFlags NP = BindingFlags.NonPublic | BindingFlags.Instance;
-    const int W = 590, H = 1278;
+    // $LIGHTS_FULL=1: the phone's full 1179 x 2556 (the snow's glints are a pixel or two at half that)
+    static readonly bool Full = System.Environment.GetEnvironmentVariable("LIGHTS_FULL") == "1";
+    static readonly int W = Full ? 1179 : 590, H = Full ? 2556 : 1278;
     const float Dt = 1f / 30f;
     static SummitGame game; static Camera cam; static Rider rider; static RiderBody body; static SlopeStreamer terrain; static Forest props;
     static DayNight dayNight; static Camp camp; static Atmosphere atmo; static Weather weather; static ChaseCamera chase;

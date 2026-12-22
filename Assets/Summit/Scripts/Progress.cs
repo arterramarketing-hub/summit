@@ -46,6 +46,13 @@ namespace Summit
         static int points, lifetime;
         static readonly int[] levels = new int[System.Enum.GetValues(typeof(Up)).Length];
         static int ride;
+        // device testing: SUMMIT_RIDE=<ride> (snowboard, skis, toboggan, kayak, car, bear, bike, snowball, or tube) rides
+        // that for this launch and never saves it: what the player picked (savedRide) is what Save writes. -1: not set,
+        // or a ride picked by hand since (PickRide, PickTube).
+        static int envRide = -1, savedRide;
+        static bool envTube;
+        // (DeviceTest.NoSave) the tube put on or taken off this launch, held here instead of written; -1: as saved
+        static int tubeHeld = -1;
         // per closet category: what is worn, and a bit for each item owned (the first is everyone's). The jackets and
         // boards keep the keys they had before the closet, so old saves carry over; the ride has its own key
         static readonly int[] worn = new int[Wardrobe.Count], owned = new int[Wardrobe.Count];
@@ -81,6 +88,7 @@ namespace Summit
             lifetime = PlayerPrefs.GetInt("summit_points_life", 0);
             for (int i = 0; i < levels.Length; i++) levels[i] = PlayerPrefs.GetInt("summit_up_" + (Up)i, 0);
             ride = Mathf.Clamp(PlayerPrefs.GetInt("summit_ride", 0), 0, Rides.Count - 1);
+            EnvRide();
             if (Tube) ride = (int)RideKind.Snowboard;   // (camproll: the tube goes over the board; see PickTube)
             for (int c = 0; c < Wardrobe.Count; c++)
             {
@@ -106,12 +114,28 @@ namespace Summit
             worn[gi] = GraphicFor(worn[(int)Wardrobe.Cat.Rider]);
         }
 
+        /// <summary>SUMMIT_RIDE: a ride's name (any case), its number, or "tube". Unknown names are ignored.</summary>
+        static void EnvRide()
+        {
+            var env = System.Environment.GetEnvironmentVariable("SUMMIT_RIDE");
+            if (string.IsNullOrEmpty(env)) return;
+            env = env.Trim();
+            bool tube = env.Equals("tube", System.StringComparison.OrdinalIgnoreCase);
+            int k = -1;
+            if (tube) k = (int)RideKind.Snowboard;   // (the tube goes over the board: PickTube)
+            else if (System.Enum.TryParse(env, true, out RideKind named) && System.Enum.IsDefined(typeof(RideKind), named)) k = (int)named;
+            if (k < 0 || k >= Rides.Count) { Debug.Log("SUMMIT RIDE '" + env + "' is not a ride: the saved one is ridden"); return; }
+            savedRide = ride; ride = envRide = k; envTube = tube;
+            Debug.Log("SUMMIT RIDE " + (tube ? "tube" : ((RideKind)k).ToString()) + " for this launch (from SUMMIT_RIDE; not saved)");
+        }
+
         static void Save()
         {
+            if (DeviceTest.HoldSave($"progress: summit_points={points} summit_points_life={lifetime} summit_ride={(envRide >= 0 ? savedRide : ride)} upgrades=[{string.Join(",", levels)}] (and the outfit)")) return;
             PlayerPrefs.SetInt("summit_points", points);
             PlayerPrefs.SetInt("summit_points_life", lifetime);
             for (int i = 0; i < levels.Length; i++) PlayerPrefs.SetInt("summit_up_" + (Up)i, levels[i]);
-            PlayerPrefs.SetInt("summit_ride", ride);
+            PlayerPrefs.SetInt("summit_ride", envRide >= 0 ? savedRide : ride);   // (SUMMIT_RIDE's is never saved)
             for (int c = 0; c < Wardrobe.Count; c++)
             {
                 var cat = (Wardrobe.Cat)c;
@@ -231,22 +255,29 @@ namespace Summit
         {
             Load();
             ride = Mathf.Clamp((int)k, 0, Rides.Count - 1);
+            envRide = -1;   // (picked by hand: SUMMIT_RIDE's is forgotten)
             // (camproll) a ride picked is the ride ridden: not the snow tube any more. (It stayed on: the toboggan picked
             // in the closet with the tube on was ridden as the tube, and no toboggan showed before the run)
-            PlayerPrefs.SetInt(TubeKey, 0);
+            SetTube(false);
             Save(); Changed?.Invoke();
         }
 
         /// <summary>(camproll) The snow tube: a way of riding over the ride picked (Rider.Tube), the RIDE list's last row.</summary>
         public const string TubeKey = "summit_tube";
-        public static bool Tube => PlayerPrefs.GetInt(TubeKey, 0) == 1;
+        public static bool Tube { get { Load(); return envRide >= 0 ? envTube : tubeHeld >= 0 ? tubeHeld == 1 : PlayerPrefs.GetInt(TubeKey, 0) == 1; } }
+        static void SetTube(bool on)
+        {
+            if (DeviceTest.HoldSave(TubeKey + "=" + (on ? 1 : 0))) tubeHeld = on ? 1 : 0;
+            else { tubeHeld = -1; PlayerPrefs.SetInt(TubeKey, on ? 1 : 0); }
+        }
         /// <summary>The tube picked. The ride under it is the snowboard's: stepped to from the snowball (the RIDE button's
         /// last ride), the tube was put on over the ball, which drew the ball and rolled as one, and no tube showed.</summary>
         public static void PickTube()
         {
             Load();
             ride = (int)RideKind.Snowboard;
-            PlayerPrefs.SetInt(TubeKey, 1);
+            envRide = -1;
+            SetTube(true);
             Save(); Changed?.Invoke();
         }
 
@@ -298,7 +329,7 @@ namespace Summit
             Load();
             points = lifetime = 0;
             for (int i = 0; i < levels.Length; i++) levels[i] = 0;
-            ride = 0; PlayerPrefs.SetInt(TubeKey, 0);
+            ride = 0; envRide = -1; SetTube(false);
             for (int c = 0; c < Wardrobe.Count; c++) { worn[c] = 0; owned[c] = 1; }
             System.Array.Clear(kept, 0, kept.Length);
             System.Array.Clear(graphicBy, 0, graphicBy.Length);
@@ -312,6 +343,28 @@ namespace Summit
             points = pts;
             foreach (var u in owned) levels[(int)u] = Mathf.Max(levels[(int)u], 1);
             Save(); Changed?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// The device checks' launch switches (rounds/round.sh and fps.sh start the phone app with them in its environment).
+    /// SUMMIT_AUTOPLAY=1: the game plays itself, silent (SummitGame.Awake mutes the listener), and nothing it does is
+    /// written to the player's save (NoSave): no best, points, mission progress, ride or outfit pick, the camp's talk,
+    /// the clock or the tree look. Each write held back is logged as "SUMMIT NOSAVE ..." so a run shows what it would
+    /// have changed. (A run's points, missions and so on still count in memory for the end screen; they are simply
+    /// gone at the next launch.) SUMMIT_RIDE: Progress.EnvRide.
+    /// </summary>
+    public static class DeviceTest
+    {
+        public static readonly bool Autoplay = System.Environment.GetEnvironmentVariable("SUMMIT_AUTOPLAY") == "1";
+        /// <summary>Nothing is written to PlayerPrefs (test tools may set it to try the guards).</summary>
+        public static bool NoSave = Autoplay;
+        /// <summary>True (and the write logged) when a save must be held back: `if (DeviceTest.HoldSave("what")) return;`.</summary>
+        public static bool HoldSave(string what)
+        {
+            if (!NoSave) return false;
+            Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", "SUMMIT NOSAVE " + what);
+            return true;
         }
     }
 }

@@ -233,6 +233,9 @@ namespace Summit
             hitStopT = -1f; Time.fixedDeltaTime = FixedStep;   // a pause ends any crash slow-mo
             Time.timeScale = on ? 0f : 1f;
             if (!on) { rider.CancelPop(); input.SwallowCurrentPress(); }   // a menu tap is never a jump
+            // (fixui) nor, down after a fall, the tap that gets you up: the finger on RESUME is still on the glass, and the
+            // crash tap (which doesn't step while paused) would count its lift. Whatever is down now doesn't count
+            if (!on) { crashTap.Arm(RiderInput.PointerHeld(), RiderInput.SpaceHeld()); crashTapQueued = false; }
             AudioListener.pause = on;
             hud.ShowPause(on);   // (it reads every setting as it comes up)
             FramePace.Set(InMenu);
@@ -273,7 +276,7 @@ namespace Summit
         float traceT, traceNext, readyT;
         float screamT, screamSlowT;   // how long this fall's screaming has gone on, and how long the body has been slow
         bool ledgeCued, ledgeFading;   // the first-ledge sting has played this run / is on its way out
-        static readonly bool autoplay = System.Environment.GetEnvironmentVariable("SUMMIT_AUTOPLAY") == "1";
+        static readonly bool autoplay = DeviceTest.Autoplay;   // (SUMMIT_AUTOPLAY=1: silent, and nothing saved: DeviceTest)
 
         // ---------------------------------------------------------------- the meta game: camp, points, missions
 
@@ -304,6 +307,9 @@ namespace Summit
             camp.Rolled += (at, dir) => { audioFx.Play(Sfx.Spin); audioFx.Play(Sfx.Scrape); };
             camp.Furrowed += (at, travel) => { body.SnowMark(at, travel, 0.4f, 0.07f); fx?.Puff(at, 1.2f); };
             Missions.Completed += m => { meta.Toast(m); audioFx.Play(Sfx.ShieldFull); };
+            // (fixui) where the toast may go: on the end screen only once it has settled; on a run, clear of the tap cue
+            meta.EndSettled = () => endFade >= 1f && hud.EndSlipSettled;
+            meta.TapCueShowing = () => hud.TapCueShown;
             Progress.Changed += ApplyOutfit;
             ApplyOutfit();
         }
@@ -590,12 +596,22 @@ namespace Summit
             meta.SetMode(MetaUi.Mode.End);
         }
 
+        // (the hitch log) the collector's count and the managed heap at the last frame: a hitch with collections in it
+        // (gcd > 0) is the garbage collector's; one with none and the heap barely grown is more likely a shader's first
+        // draw (perf.md P2)
+        int gcPrev = -1; long heapPrev;
+
         void Diagnostics()
         {
+            if (!autoplay) return;
             float r = Time.unscaledDeltaTime;
-            if (r > 0.034f && autoplay)   // logging every hitch on the phone makes the hitch worse
+            int gcNow = System.GC.CollectionCount(0); long heapNow = System.GC.GetTotalMemory(false);
+            if (gcPrev < 0) { gcPrev = gcNow; heapPrev = heapNow; }
+            if (r > 0.034f)   // logging every hitch on the phone makes the hitch worse
                 Debug.LogFormat(LogType.Log, LogOption.NoStacktrace, null, "{0}", "SUMMIT HITCH " + (r * 1000f).ToString("0") + " ms  state=" + state + "  air=" + rider.Airborne +
-                          "  speed=" + rider.Speed.ToString("0.0") + "  gc=" + System.GC.CollectionCount(0));   // (no stack trace: measuring must not cost)
+                          "  speed=" + rider.Speed.ToString("0.0") + "  gc=" + gcNow + "  gcd=" + (gcNow - gcPrev) +
+                          "  heapd=" + ((heapNow - heapPrev) / 1024) + "KB  frame=" + Time.frameCount);   // (no stack trace: measuring must not cost)
+            gcPrev = gcNow; heapPrev = heapNow;
         }
 
         void Update()
@@ -919,7 +935,7 @@ namespace Summit
             if (kind == PowerUps.Kind.Soda)
             {
                 rider.AddBoost(ZoomSeconds * Progress.PowerUpTime);
-                hud.Flash("MOUNTAIN ZOOM", "", 0.9f);
+                hud.Flash("GNARBERRY", "", 0.9f);
                 audioFx.Play(Sfx.Soda);
             }
             else if (kind == PowerUps.Kind.SuperJump)

@@ -81,9 +81,10 @@ namespace Summit
 
         void Setup()
         {
-            // the mist: soft and only a shade off white; the flakes: fine, a little sparkle
-            mistMat = SprayMaterial("SnowGunMist", new Color(0.86f, 0.88f, 0.92f, 1f), 0.8f, 0.05f, 0.35f);
-            flakeMat = SprayMaterial("SnowGunFlakes", new Color(0.9f, 0.92f, 0.96f, 1f), 2.2f, 0.7f, 0.6f);
+            // the mist: soft and only a shade off white; the flakes: fine. No twinkle on either (_Sparkle 0, as the
+            // rider's own spray): a plume of man-made snow is a soft white cloud, not a scatter of flashing points
+            mistMat = SprayMaterial("SnowGunMist", new Color(0.86f, 0.88f, 0.92f, 1f), 0.8f, 0f, 0.35f);
+            flakeMat = SprayMaterial("SnowGunFlakes", new Color(0.9f, 0.92f, 0.96f, 1f), 2.2f, 0f, 0.6f);
             for (int i = 0; i < Plumes; i++) plumes[i] = MakePlume(i);
             for (int i = 0; i < Voices; i++)
             {

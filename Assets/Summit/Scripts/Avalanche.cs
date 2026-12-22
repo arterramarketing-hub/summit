@@ -216,7 +216,8 @@ namespace Summit
         {
             Enter(Stage.Chasing);
             Elapsed = 0f;   // the grace and the four-minute ramp count from here
-            Z = r.Z - ReleaseGap - Progress.HeadStart;   // the early-warning upgrade buys a longer lead
+            headLead = Progress.HeadStart;
+            Z = r.Z - ReleaseGap - headLead;   // the early-warning upgrade buys a longer lead
             Speed = 4f;
             ema = 0f; sinceDown = 99f;
             FlowX = r.transform.position.x;
@@ -273,6 +274,8 @@ namespace Summit
         /// and never closes faster than a set creep, however slow you are. It has momentum: it speeds up and
         /// slows down gradually, so it never jumps at you.
         /// </summary>
+        float headLead;   // (fixplay) the early-warning upgrade's extra lead (m), taken at the release
+
         void Chase(float dt, Rider r)
         {
             float d = Mathf.Clamp01(Elapsed / 240f);                     // harder over four minutes
@@ -284,7 +287,9 @@ namespace Summit
             float vRun = r.Vz / Slope.Squash(r.Z);
             if (sinceDown > 6f) ema = Mathf.Lerp(ema, Mathf.Max(0f, vRun), 1f - Mathf.Exp(-dt / 8f));
             float cruise = Mathf.Max(ema * Mathf.Lerp(0.93f, 0.985f, d), Mathf.Lerp(9f, 17f, d));
-            float comfort = Mathf.Lerp(110f, 80f, d);                    // where it hangs back when you ride well
+            // where it hangs back when you ride well; (fixplay) the early-warning upgrade's lead held all the way down, not
+            // only at the release (the catch-up closed the gap back to the same comfort for everyone within 20 s)
+            float comfort = Mathf.Lerp(110f, 80f, d) + headLead;
             float gap = Gap(r);
             float want = cruise + Mathf.Clamp((gap - comfort) * 0.12f, 0f, 14f);
             want = Mathf.Min(want, Mathf.Max(vRun, 0f) + Mathf.Lerp(CreepEasy, CreepHard, d));

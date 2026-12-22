@@ -27,6 +27,7 @@ public static class NudgeTest
     const float Settle = 0.25f;          // s after the finger moves: the camera's jolts then are the finger's doing
     const float AccOn = 2.5f;            // m/s^2 across the path that the model's own pulls do not account for: a nudge has begun
     const float MinSwing = 0.25f;        // m/s the sideways speed must move for it to count
+    const float MinTravel = 500f;        // m down the hill each 75 s run must cover (it rides about 2700 m): less, and the run measured nothing
     const float KinkVy = 0.8f;           // m/s the board's vertical speed jumps in one step on the snow: a kink
     static SummitGame game; static Rider r; static RiderBody body; static SlopeStreamer terrain; static Forest props;
     static ChaseCamera chase; static MethodInfo camStep;
@@ -137,6 +138,7 @@ public static class NudgeTest
         // the camera
         Vector3 camRelPrev = default, camRelVelPrev = default, camPosPrev = default; float camVyPrev = 0f; float camYawPrev = 0f, camYawRatePrev = 0f; int camN = 0; float camJoltT = -9f;
         float x0 = x, drift = 0f; int n = 0;
+        Vector3 start = r.Body.position;
         var ranks = new List<string>();
         int Rank(string w) { int i = ranks.IndexOf(w); if (i < 0) { ranks.Add(w); i = ranks.Count - 1; } return i; }
         void Close()
@@ -167,7 +169,7 @@ public static class NudgeTest
             r.Steer = r.Crashed ? 0f : steer;
             if (hold && r.Speed > v0 && !r.Airborne && !r.Crashed) r.Body.linearVelocity *= v0 / r.Speed;
             r.TestContacts(Dt);
-            if (!r.Crashed) r.Tick(Dt); else TestHarness.Step(r, body, Dt);
+            TestHarness.Step(r, body, Dt);   // (the one world step: Tick alone never moves the rider with simulationMode = Script)
             if (n % 24 == 0) { terrain.Prewarm(); props.Prewarm(); }
             if (n % 2 == 0) body.Apply(2 * Dt);
             Vector3 p = r.Body.position, v = r.Body.linearVelocity;
@@ -270,6 +272,9 @@ public static class NudgeTest
         }
         Close(); CloseDrift();
         ChaseCamera.TestDt = 0f;
+        // coverage, every ride: a rider that was never carried anywhere measured nothing (tests.md T1)
+        float went = Vector3.Distance(r.Body.position, start), need = Mathf.Min(MinTravel, 0.3f * v0 * secs);
+        if (went < need) { fails++; Debug.Log($"NUDGE-FAIL {name}: carried only {went:0.0} m in {secs:0.0} s from {v0 * 3.6f:0} km/h (at least {need:0} m): the ride measured nothing"); }
         if (finger == null) Debug.Log($"NUDGE-HANDSOFF {name}: carried {drift:0.00} m off its line in {secs:0} s, hands off, from {v0 * 3.6f:0} km/h (now {r.Speed * 3.6f:0} km/h at z={r.Z:0}, crashed={r.Crashed})");
         if (r.Crashed) { r.RequestUp = true; for (int i = 0; i < 400 && r.Crashed; i++) { TestHarness.Step(r, body, Dt); body.Apply(Dt); if (r.CanGetUp) r.RequestUp = true; } }
     }
@@ -314,6 +319,10 @@ public static class NudgeTest
                 float z0 = Course.First + 20f;
                 Ride($"seed{seed} run", Slope.Centre(z0), z0, 8f, 75f, Bot(seed), T, true);
                 Debug.Log($"NUDGE-RUN seed{seed}: to z={r.Z:0}, {T.Count(false)} nudges ({T.Count(true)} on open piste) in {T.secs:0} s, {T.kinks} height kinks, {T.airs} airs ({T.micro} hops), {T.camJolts} camera jolts, {T.crashes} crashes");
+                // coverage: a run that never got down the hill, or never touched the snow, measured nothing (tests.md T1:
+                // from round 61 to 77 the rider never moved and every tally was zero, and this still passed)
+                if (r.Z - z0 < MinTravel) { fails++; Debug.Log($"NUDGE-FAIL seed{seed}: only {r.Z - z0:0} m down the hill in {T.secs:0} s (at least {MinTravel:0} m): the ride measured nothing"); }
+                if (T.secs <= 0f || T.groundSecs <= 0f) { fails++; Debug.Log($"NUDGE-FAIL seed{seed}: {T.groundSecs:0.0} s on the snow of {T.secs:0.0} s ridden: the ride measured nothing"); }
                 Merge(all, T);
             }
             Print("runs", all);

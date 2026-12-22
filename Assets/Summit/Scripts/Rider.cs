@@ -191,7 +191,7 @@ namespace Summit
         public void AddBoost(float seconds)
         {
             BoostTime = Mathf.Max(BoostTime, 0f) + seconds;
-            Flow = Mathf.Min(1f, Flow + 0.25f);   // a Mountain Zoom is speed you keep
+            Flow = Mathf.Min(1f, Flow + 0.25f);   // a Gnarberry is speed you keep
             if (Running && !Crashed && rb != null) rb.linearVelocity += Velocity.normalized * 4f;
         }
 
@@ -199,7 +199,18 @@ namespace Summit
         Collider ownCol;
         float groundVy, airLock, crashTimer, popHold, missClock;
         bool popPending;
-        int lastMiss, lastGrind = -1;
+        // (fixplay) how long a jump has been waiting in the air: only one tapped just before the touchdown is kept for it
+        float popAge;
+        /// <summary>How long before touchdown a jump tapped in a small hop still fires on landing (s). Older taps are dropped.</summary>
+        public static float JumpBuffer = 0.18f;
+        int lastGrind = -1;
+        // (fixplay) the obstacles passed close this pass, by instance id: when each was last in reach (missT). Each pays
+        // one close call, then not again until it has been out of reach for MissForget
+        readonly System.Collections.Generic.Dictionary<int, float> missed = new System.Collections.Generic.Dictionary<int, float>();
+        readonly System.Collections.Generic.List<int> missedOld = new System.Collections.Generic.List<int>();
+        float missT;
+        /// <summary>How long something passed close must be out of reach before passing it close again counts again (s).</summary>
+        public static float MissForget = 1f;
         readonly System.Collections.Generic.List<Course.Feature> grindNear = new System.Collections.Generic.List<Course.Feature>();   // (TryGrind's, reused)
         string crashCause = "";
         readonly Collider[] near = new Collider[64];   // (snowlook: 16 was room for what is round a board; a 9 m ball has more in reach)
@@ -256,7 +267,7 @@ namespace Summit
             Underfoot = default; snowFeel = Summit.SnowFeel.Firm;
             // (and the clocks behind the wobble and the churn: carried over, the same landing swung the board a
             // different way depending on every wobble before it, so a ride never came out the same twice)
-            churnT = 0f; OnRock = false; rockScrapeT = 0f; popHold = 0f; missClock = 0f; lastMiss = 0;
+            churnT = 0f; OnRock = false; rockScrapeT = 0f; popHold = 0f; missClock = 0f; missed.Clear(); missT = 0f; popAge = 0f;
             RoofReset(); RideOverReset(); LineReset(); VehicleReset(); LipReset(); BallReset();
         }
 
@@ -289,10 +300,11 @@ namespace Summit
             // (groundspin) a swipe on the snow spins the rider round (RiderGroundSpin); the touch it began with is noted
             if (input.TouchBegan) SwipeSnap();
             if (input.Swipe != 0 && !trick && !Grinding) GroundSwipe(input.Swipe, input.SwipeLength);
-            if (input.Jump && !trick && !Grinding)
+            if (input.Jump && !trick && !Grinding && !Crashed)   // (fixplay: a tap while down is the get-up's, never a jump saved for after it)
             {
                 popPending = true;
                 popHold = TapPop;
+                popAge = 0f;
             }
         }
 
@@ -308,7 +320,7 @@ namespace Summit
         public static float TapPop = 0.5f;
 
         /// <summary>A jump as if the thumb had just lifted after holding this long (for the test tools).</summary>
-        public void QueuePop(float hold) { popPending = true; popHold = hold; }
+        public void QueuePop(float hold) { popPending = true; popHold = hold; popAge = 0f; }
 
 
         /// <summary>One physics step of riding (public so the test harness can drive it).</summary>
@@ -320,6 +332,9 @@ namespace Summit
                 Tuck = Mathf.MoveTowards(Tuck, input.Hold && !Airborne ? 1f : 0f, dt * 5f);
             }
             TrickInput(dt);   // (the trick inputs, before the wobble and the churn get into the steering)
+            // (fixplay) a jump tapped in a hop too short to trick in is kept for the landing only if it came just before
+            // it, as a jump is buffered in most games: one tapped early in the air, or by accident, is dropped
+            if (popPending && Airborne && !Grinding) { popAge += dt; if (popAge > JumpBuffer) popPending = false; }
             BoostTime = Mathf.Max(0f, BoostTime - dt);
             SuperJumpTime = Mathf.Max(0f, SuperJumpTime - dt);
             InvincibleTime = Mathf.Max(0f, InvincibleTime - dt);
@@ -649,7 +664,7 @@ namespace Summit
                 // ease onto the line over a few frames instead of snapping onto it
                 grindOff = p - (onLine + Vector3.up * R);
                 LockBegin(feat, locked, p, s, along);
-                if (Airborne) LandTrick(true);   // a trick come round as the board met the rail still counts
+                if (Airborne) { LandTrick(true); popPending = false; }   // a trick come round as the board met the rail still counts (and a jump tapped on the way down is not a pop straight off it: fixplay)
                 Airborne = false;
                 ClearTrick();
                 Lean = 0f; edge = 0f; edgeVel = 0f;
@@ -700,7 +715,7 @@ namespace Summit
         /// <summary>Put the rider on a cable (announced, like boarding a rail) or a ramp (not).</summary>
         public void CableBoard(Course.Feature f, bool announce)
         {
-            if (Airborne && announce) LandTrick(true);   // a trick come round as the board met the cable still counts
+            if (Airborne && announce) { LandTrick(true); popPending = false; }   // a trick come round as the board met the cable still counts (a jump tapped on the way down is not a pop off it)
             Grinding = true; GrindFeature = f; Airborne = false; fixVy = 0f;
             ClearTrick(); Lean = 0f; edge = 0f; edgeVel = 0f;
             if (announce) { GrindBegin(true, true); GrindStart?.Invoke(f); }
@@ -770,22 +785,52 @@ namespace Summit
 
         void CloseCalls(float dt, Vector3 p)
         {
+            missT += dt;
             missClock -= dt;
-            if (missClock > 0f || Airborne || Speed < 14f) return;
+            if (missClock > 0f) return;
             missClock = 0.1f;
+            // (fixplay) looked at all the while (in the air and slow too), so whatever stays in reach is known and pays
+            // only once: a close call is passing something, once a pass, never two in reach taking turns every look
+            bool scoring = !Airborne && Speed >= 14f;
             int k = Physics.OverlapSphereNonAlloc(p, 1.9f + BallRadius, near, ~0, QueryTriggerInteraction.Ignore);
+            // first what is ridden over (a low rock under the board) or was met (glanced off): never a close call
             for (int i = 0; i < k; i++)
             {
-                if (near[i].attachedRigidbody == rb) continue;
-                var o = near[i].GetComponentInParent<Obstacle>();
-                if (o == null || o.roof || Held(near[i])) continue;   // (a roof under the board is ridden, not missed; nor the windfall it is sliding)
+                var o = MissCandidate(near[i]);
+                if (o != null && (RidesOver(near[i]) || MetLately(near[i]))) missed[o.GetInstanceID()] = missT;
+            }
+            bool paid = false;
+            for (int i = 0; i < k; i++)
+            {
+                var o = MissCandidate(near[i]);
+                if (o == null) continue;
                 int id = o.GetInstanceID();
-                if (id == lastMiss) continue;
-                lastMiss = id;
+                bool known = missed.TryGetValue(id, out float seen) && missT - seen <= MissForget;
+                if (known) { missed[id] = missT; continue; }   // (still in reach: still the same pass)
+                if (!scoring || paid) continue;                // (counted at the next look, if it is still in reach then)
+                missed[id] = missT;
+                paid = true;
                 Emit("Close call", 50, LinkKind.CloseCall);
-                return;
+            }
+            if (missed.Count > 64)
+            {
+                missedOld.Clear();
+                foreach (var kv in missed) if (missT - kv.Value > MissForget) missedOld.Add(kv.Key);
+                for (int i = 0; i < missedOld.Count; i++) missed.Remove(missedOld[i]);
             }
         }
+
+        /// <summary>What a collider in reach would be passed close as: its Obstacle, or null (the board's own, a roof under it, the windfall it is sliding).</summary>
+        Obstacle MissCandidate(Collider c)
+        {
+            if (c == null || c.attachedRigidbody == rb) return null;
+            var o = c.GetComponentInParent<Obstacle>();
+            if (o == null || o.roof || Held(c)) return null;   // (a roof under the board is ridden, not missed; nor the windfall it is sliding)
+            return o;
+        }
+
+        /// <summary>Met (Contact) within the last two seconds: glanced off, not missed.</summary>
+        bool MetLately(Collider c) => touched.TryGetValue(c, out float at) && contactClock - at < 2f;
 
         public void DoCrash(string why)
         {
@@ -798,6 +843,7 @@ namespace Summit
             rb.detectCollisions = false;
             Carve = 0f; Skid = 0f; Lean = 0f; edge = 0f; edgeVel = 0f; Sliding = false; wasSliding = false;
             crashCause = why;
+            popPending = false;   // (fixplay: a jump asked for before the fall is not taken on getting up)
             ClearTrick(); SwitchOff(); GroundSpinClear(); grindScoring = false;   // (up again the normal way round)
             Crash?.Invoke(why);
         }
@@ -849,6 +895,10 @@ namespace Summit
             HasCrashFollow = false;
             RequestUp = false;
             rb.detectCollisions = true;
+            // (fixplay) nothing from before the fall carried into the first step on your feet: no jump tapped while
+            // down, and no lift from a low rock ridden over (or flown off) as it happened, which hopped the board
+            popPending = false;
+            RideOverClear();
             invulnerable = Mathf.Max(invulnerable, 1.5f);   // a moment to get going before anything can knock you down again
             if (Snowball) BallReform();   // (a new small ball)
             Heading = 0f;

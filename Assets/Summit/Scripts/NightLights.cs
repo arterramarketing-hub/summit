@@ -742,7 +742,8 @@ namespace Summit
         /// <summary>
         /// Snow falling through the beams near the camera: flakes put straight into the nearest lamps' cones (where the
         /// box of snowfall round the camera is too thin to make a wall of light), lit by the flake shader like the rest.
-        /// A sprinkle of glittering crystals in clear air, a blizzard of light in a storm.
+        /// Only while snow is falling (fog thickens it then): nothing in clear air, where flakes only inside the beams
+        /// read as glitter (snow can't fall only where the light is); a blizzard of light in a storm.
         /// </summary>
         void BeamSnow(float on, float snow, float fog, Weather w)
         {
@@ -750,7 +751,7 @@ namespace Summit
             float dt = Application.isPlaying ? Time.deltaTime : ChaseCamera.TestDt;
             int lampsN = Mathf.Min(NearCount, 4);
             if (dt <= 0f || lampsN == 0) return;
-            float rate = (160f + 1700f * snow + 300f * fog) * on;
+            float rate = (1700f + 300f * fog) * snow * on;
             beamCarry += rate * dt;
             int n = Mathf.Min((int)beamCarry, 120);
             beamCarry -= (int)beamCarry;

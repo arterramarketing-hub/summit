@@ -19,6 +19,9 @@ namespace Summit
     public partial class Hud
     {
         const float RW = 640f, RHead = 58f, RRow = 46f, RTotal = 82f, REdge = 14f, RPadX = 24f;
+        /// <summary>(fixui) The most an amount stamps in over its own size (1 + this, easing to 1), and the space it keeps
+        /// clear of its name as it does.</summary>
+        const float StampMost = 0.8f, StampClear = 12f;
         const int RFont = 36;
 
         /// <summary>One line on a slip: a name on the left, an amount on the right (the combo uses them too).</summary>
@@ -27,6 +30,8 @@ namespace Summit
             public RectTransform rt; public Text name, amount;
             public string full; public int chars = -1;
             public float age = 9f, fit = 1f, y;
+            /// <summary>(fixui) How much bigger than itself the amount may stamp in before it would reach the name.</summary>
+            public float stampMax = StampMost;
             public int grade; public bool service, typed;
             public Color col;
         }
@@ -104,8 +109,8 @@ namespace Summit
             // the riding hit's slip: over the corner's total (where it folds to), above the combo
             rideRt = new GameObject("RideHit", typeof(RectTransform)).GetComponent<RectTransform>();
             rideRt.SetParent(pts, false);
-            Brand.Place(rideRt, one, new Vector2(-24f, -214f), new Vector2(RideW, RideH), new Vector2(1f, 0.5f));
-            rideRt.anchoredPosition = new Vector2(-24f, -214f - RideH * 0.5f);
+            Brand.Place(rideRt, one, new Vector2(-24f, RideTop), new Vector2(RideW, RideH), new Vector2(1f, 0.5f));
+            rideRt.anchoredPosition = new Vector2(-24f, RideTop - RideH * 0.5f);
             rideSlip = Brand.Img("Slip", rideRt, Paper);
             rideSlip.sprite = panelSprite; rideSlip.type = Image.Type.Sliced;
             Brand.Stretch(rideSlip.rectTransform);
@@ -161,6 +166,9 @@ namespace Summit
             float nw = Wide(row.name);
             row.fit = nw > room && nw > 0f ? Mathf.Max(0.6f, room / nw) : 1f;
             row.name.rectTransform.localScale = new Vector3(row.fit, row.fit, 1f);
+            // (fixui) the amount stamps in from bigger than itself, about its right edge: never so big it reaches the name
+            float aw = Wide(row.amount), free = w - aw - nw * row.fit - StampClear;
+            row.stampMax = aw > 0f ? Mathf.Clamp(free / aw, 0f, StampMost) : StampMost;
             row.name.color = c; row.amount.color = c;
             row.typed = typed;
             row.chars = typed ? 0 : name.Length;
@@ -280,6 +288,10 @@ namespace Summit
         /// <summary>The end screen's slip is still on its way from where the fall left it (the rest of the screen waits:
         /// it would cross the title).</summary>
         public bool EndSlipMoving => rmode == RMode.End && rMoveT >= 0f && rMoveT < 1f;
+        /// <summary>(fixui) The end screen's slip is done: every row printed and stamped, the total counted up, the slip
+        /// where it goes (or there is none). It may still scroll slowly through a long bill.</summary>
+        public bool EndSlipSettled => rmode != RMode.End ||
+            (rQueue.Count == 0 && !EndSlipMoving && (rLines.Count == 0 || rLines[rLines.Count - 1].age > 0.5f) && Mathf.Abs(rTotalShown - rTotalTarget) < 0.5f);
 
         /// <summary>What the slip's amounts are in: dollars (the bill), or nothing (a score's points).</summary>
         string rUnit = "$";
@@ -343,7 +355,7 @@ namespace Summit
                     if (n != r.chars) { r.chars = n; r.name.text = r.full.Substring(0, n); }
                 }
                 float k = Mathf.Clamp01((r.age - 0.1f) / 0.12f);
-                float s = 1f + 0.8f * (1f - k) * (1f - k);
+                float s = 1f + r.stampMax * (1f - k) * (1f - k);
                 r.amount.rectTransform.localScale = new Vector3(s, s, 1f);
                 var ac = r.col; ac.a = k; r.amount.color = ac;
             }
@@ -441,7 +453,7 @@ namespace Summit
             else if (rmode == RMode.Tear)
             {
                 // a jerk as it tears, then off to the corner's total, turning as it goes
-                var corner = new Vector2(-40f, -226f);
+                var corner = new Vector2(-40f, MedTop + 6f);   // (fixui: the corner's total, wherever it stands)
                 // the top edge torn ragged, and a slip of paper left behind for a moment where it tore
                 rEdgeTop.color = new Color(Paper.r, Paper.g, Paper.b, Paper.a);
                 if (rT < 0.12f)
@@ -492,7 +504,7 @@ namespace Summit
             int n = Mathf.Clamp(Mathf.CeilToInt(r.full.Length * r.age / 0.12f), 0, r.full.Length);
             if (n != r.chars) { r.chars = n; r.name.text = r.full.Substring(0, n); }
             float k = Mathf.Clamp01((r.age - 0.09f) / 0.12f);
-            float s = 1f + 0.8f * (1f - k) * (1f - k);
+            float s = 1f + r.stampMax * (1f - k) * (1f - k);
             r.amount.rectTransform.localScale = new Vector3(s, s, 1f);
             var ac = r.col; ac.a = k; r.amount.color = ac;
             float a = 1f; Vector3 sc = Vector3.one; float x = 0f;
@@ -510,7 +522,7 @@ namespace Summit
                 }
             }
             rideRt.localScale = sc;
-            rideRt.anchoredPosition = new Vector2(-24f + x, -214f - RideH * 0.5f);
+            rideRt.anchoredPosition = new Vector2(-24f + x, RideTop - RideH * 0.5f);
             rideSlip.color = new Color(Paper.r, Paper.g, Paper.b, Paper.a * a);
             var nc = r.col; nc.a = a; r.name.color = nc;
             if (rideT > 0.14f) { var c2 = r.col; c2.a = a; r.amount.color = c2; }
@@ -522,6 +534,11 @@ namespace Summit
             }
             else if (rideGlint.color.a > 0f) rideGlint.color = new Color(0.85f, 0.94f, 1f, 0f);
         }
+
+        /// <summary>(fixui) The top of the corner's total (MEDICAL $, under the pause button: PauseRoom), and the riding
+        /// hit's slip's top over it. Read from where the total stands, so the two cannot drift apart again.</summary>
+        float MedTop => medical != null ? medical.rectTransform.anchoredPosition.y : -232f - PauseRoom;
+        float RideTop => MedTop + 18f;
 
         /// <summary>The corner's total is under the riding hit's slip just now (it hides while that shows).</summary>
         bool RideHitShowing => rideT >= 0f;

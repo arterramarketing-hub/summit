@@ -97,6 +97,7 @@ namespace Summit
         {
             if (TestClock >= 0f) return;
             saveT = 0f;
+            if (DeviceTest.HoldSave(ClockKey + "=" + clock.ToString("0.000") + " " + LockKey + "=" + lockLevel)) return;
             PlayerPrefs.SetFloat(ClockKey, clock);
             PlayerPrefs.SetInt(LockKey, lockLevel);
             PlayerPrefs.Save();

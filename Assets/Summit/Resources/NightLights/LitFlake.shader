@@ -1,7 +1,8 @@
 // The falling snow at night under the floodlights (NightLights.Flakes): the soft particle the game always drew
 // (URP Particles/Unlit, alpha blended: its texture times the particle's colour times _BaseColor, the time of day's
 // tint, and fogged), plus the light of the lamps nearest the camera (_NLPos/_NLDir/_NLCone, up to eight), worked out
-// per flake at its centre. A flake in a beam lights up white, a little bigger, and twinkles as it turns; snow
+// per flake at its centre. A flake in a beam lights up white and a little bigger, each a shade brighter or dimmer
+// than the next (steady: no twinkle, which read as glitter); snow
 // throws light forward, so looking back into a beam it blazes; a flake outside every beam stays as dark as the
 // night. With the lamps off (_NLCount 0) it is the plain particle exactly.
 // Vertex streams (NightLights.FlakeStreams): Position, Color, UV (uv0.xy), Center (uv0.zw, uv1.x), StableRandom.x (uv1.y)
@@ -63,8 +64,9 @@ Shader "Summit/NightLights/LitFlake"
                     float phase = 0.45 + 0.55 * fwd + 2.4 * pow(fwd, 6.0);
                     lit += _NLPos[k].w * sm * ang * phase / d2;
                 }
-                // a crystal turning catches the light now and then
-                float tw = 0.55 + 1.6 * pow(0.5 + 0.5 * sin(_Time.y * (3.0 + 7.0 * rnd) + rnd * 61.0), 8.0);
+                // flakes differ (size, facing), but each holds its brightness: no pulse in time (a regular flash per
+                // flake read as glitter in the beams). The old pulse's average, spread a little flake to flake
+                float tw = 0.7 + 0.35 * rnd;
                 lit = min(lit * tw * _Gain, 7.0);
                 // lit flakes read a little bigger (their glow)
                 p = centre + (p - centre) * (1.0 + 0.45 * saturate(lit * 0.6));

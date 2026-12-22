@@ -142,6 +142,8 @@ public static class LineTest
             }
         }
         catch (System.Exception e) { Debug.LogError("LINE exception " + e); fails++; }
+        // coverage: a run with no lines checked nothing (tests.md T7). The seven seeds have made 10 lines in every round; 5 is the floor.
+        if (lines < 5) Fail($"only {lines} feature lines were made on {seeds.Length} mountains (at least 5): nothing was checked");
         Debug.Log($"LINE done: {lines} lines, {rides} rides, {fails} failure(s)");
         Done();
     }

@@ -17,6 +17,10 @@ namespace Summit
     {
         public const float Width = 940f, RowHeight = 104f, SliderHeight = 76f, TrackW = 300f;
         const float FirstRow = 232f, MinHeight = 900f, Foot = 40f;
+        /// <summary>(fixui) The top of the rows, down from the top of the sheet: the rows' window starts here, under the tabs.</summary>
+        const float ListTop = FirstRow - RowHeight * 0.5f;
+        /// <summary>(fixui) How far a finger moves (canvas units) before a touch on a scrolling list is a scroll, not a tap.</summary>
+        const float Slop = 22f;
 
         public static readonly Color Ink = Brand.Snow, Quiet = Brand.SnowMuted, Hair = Brand.Hair;
 
@@ -38,6 +42,15 @@ namespace Summit
         int tab;
         bool built;
         Row dragging;
+        // (fixui) a tab with more rows than the screen has room for: its rows scroll in a window under the tabs, the
+        // tabs and what sits on top of the sheet (PAUSED, RESUME, DONE) fixed. A touch there waits to see whether it is
+        // a tap or a scroll: moved past Slop up or down, the list follows the finger (a slider it began on put back)
+        RectTransform view, list; RectMask2D viewMask; Image thumb;
+        float scroll, room = float.MaxValue;
+        bool touching, scrolling; Row touchRow; Vector2 touchAt; float touchScroll, touchSlider = -1f, moved;
+        /// <summary>(fixui) The room the sheet's owner needs over the sheet, in the sheet's own units (PAUSED and its
+        /// buttons): the sheet is never taller than the safe area leaves under it.</summary>
+        public float HeadRoom;
         /// <summary>The sheet's height changed (a tab of another length shown): what sits on top of it moves with it.</summary>
         public System.Action Resized;
 
@@ -108,9 +121,20 @@ namespace Summit
                 foreach (var r in rows) { sum[r.tab] += r.Height; if (r.tab == tab) here = sum[r.tab]; }
                 foreach (var r in rows) if (!r.slider && !r.button) most = Mathf.Max(most, sum[r.tab]);
                 float rows_ = Mathf.Max(most, here);
-                return Mathf.Max(MinHeight, FirstRow + rows_ - 0.5f * RowHeight + Foot);
+                float want = Mathf.Max(MinHeight, FirstRow + rows_ - 0.5f * RowHeight + Foot);
+                // (fixui) no taller than the screen leaves: the rows past that scroll
+                return Mathf.Min(want, Mathf.Max(FirstRow + 2f * RowHeight, room));
             }
         }
+
+        /// <summary>(fixui) The rows of a tab, top to bottom (canvas units).</summary>
+        float RowsHeight(int t) { float h = 0f; foreach (var r in rows) if (r.tab == t) h += r.Height; return h; }
+        /// <summary>(fixui) The rows' window's height.</summary>
+        float ViewHeight => Mathf.Max(0f, Height - ListTop - Foot);
+        /// <summary>(fixui) How far the shown tab's rows scroll (0: they all fit).</summary>
+        float MaxScroll => Mathf.Max(0f, RowsHeight(tab) - ViewHeight);
+        /// <summary>(fixui) The shown tab's rows are more than the window holds: they scroll.</summary>
+        public bool Scrolls => MaxScroll > 0.5f;
 
         /// <summary>Lay the settings out (once every row has been added).</summary>
         void Build()
@@ -138,14 +162,26 @@ namespace Summit
             Brand.Place(line.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -166f), new Vector2(Width, 2f), new Vector2(0.5f, 0.5f));
             tabMark = Brand.Img("TabMark", Safe, Brand.Gold);   // the selected tab: the brand's accent
             Brand.Place(tabMark.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -166f), new Vector2(72f, 4f), new Vector2(0.5f, 0.5f));
+            // (fixui) the rows' window, under the tabs down to the sheet's foot, and the rows in it
+            view = Brand.New("List", Safe);
+            view.anchorMin = new Vector2(0.5f, 0f); view.anchorMax = new Vector2(0.5f, 1f); view.pivot = new Vector2(0.5f, 1f);
+            view.offsetMin = new Vector2(-Width * 0.5f, Foot); view.offsetMax = new Vector2(Width * 0.5f, -ListTop);
+            viewMask = view.gameObject.AddComponent<RectMask2D>();
+            viewMask.softness = new Vector2Int(0, 28);   // (the rows fade out at its edges: there is more past them)
+            list = Brand.New("Rows", view);
+            Brand.Place(list, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(Width, 0f), new Vector2(0.5f, 1f));
+            // and a thin bar at its right edge: where in the list the window is
+            thumb = Brand.Img("Thumb", Safe, Brand.A(Brand.Snow, 0.35f), Brand.Rounded);
+            Brand.Place(thumb.rectTransform, new Vector2(0.5f, 1f), new Vector2(Width * 0.5f, -ListTop), new Vector2(6f, 100f), new Vector2(1f, 1f));
+            thumb.raycastTarget = false;
             var count = new int[tabNames.Count];
             var down = new float[tabNames.Count];
             foreach (var r in rows)
             {
                 int i = count[r.tab]++;
-                float y = -FirstRow - down[r.tab] - (r.Height - RowHeight) * 0.5f;
+                float y = -FirstRow - down[r.tab] - (r.Height - RowHeight) * 0.5f + ListTop;
                 down[r.tab] += r.Height;
-                r.rect = Brand.New(r.label, Safe);
+                r.rect = Brand.New(r.label, list);
                 Brand.Place(r.rect, new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(Width, r.Height), new Vector2(0.5f, 0.5f));
                 r.name = Brand.Line("Name", r.rect, Brand.Type.Label, TextAnchor.MiddleLeft, Quiet, new Vector2(0f, 0.5f), new Vector2(26f, 0f), 460f);
                 r.name.text = r.label;
@@ -205,14 +241,37 @@ namespace Summit
         public void Layout()
         {
             Build();
-            Rect a = Screen.safeArea;
-            float bottom = Screen.height > 0 ? a.yMin / Screen.height * frame.rect.height : 0f;
+            // (fixui: the safe area as the HUD has it, Brand's, so the test tools' phones lay it out too)
+            Rect a = Brand.SafeFraction;
+            float fh = frame.rect.height;
+            float bottom = a.yMin * fh, top = (1f - a.yMax) * fh;
+            // laid out `Width` wide: on a narrower canvas the whole sheet's contents shrink to fit
+            float wide = frame.rect.width - 36f;
+            float sc = wide > 1f && wide < Width ? wide / Width : 1f;
+            // (fixui) no taller than the safe area leaves under what sits on top of it (PAUSED and its buttons)
+            room = fh > 1f ? (fh - bottom - top - HeadRoom * sc) / sc : float.MaxValue;
             Root.sizeDelta = new Vector2(0f, Height + bottom);
             Safe.anchorMin = Vector2.zero; Safe.anchorMax = Vector2.one;
             Safe.offsetMin = new Vector2(0f, bottom); Safe.offsetMax = Vector2.zero;
-            // laid out `Width` wide: on a narrower canvas the whole sheet's contents shrink to fit
-            float room = frame.rect.width - 36f;
-            Safe.localScale = Vector3.one * (room > 1f && room < Width ? room / Width : 1f);
+            Safe.localScale = Vector3.one * sc;
+            ScrollTo(scroll);
+        }
+
+        /// <summary>(fixui) The shown tab's rows scrolled to `s` (clamped), the window clipping them only when they scroll.</summary>
+        void ScrollTo(float s)
+        {
+            if (list == null) return;
+            float most = MaxScroll;
+            scroll = Mathf.Clamp(s, 0f, most);
+            list.anchoredPosition = new Vector2(0f, scroll);
+            bool on = most > 0.5f;
+            viewMask.enabled = on;
+            thumb.enabled = on;
+            if (!on) return;
+            float vh = ViewHeight, all = vh + most;
+            float th = Mathf.Max(60f, vh * vh / all);
+            thumb.rectTransform.sizeDelta = new Vector2(6f, th);
+            thumb.rectTransform.anchoredPosition = new Vector2(Width * 0.5f, -ListTop - (vh - th) * (scroll / most));
         }
 
         /// <summary>The top of the sheet, up from the bottom of the frame (in the frame's units).</summary>
@@ -228,9 +287,11 @@ namespace Summit
             Build();
             float was = Height;
             tab = Mathf.Clamp(k, 0, Mathf.Max(0, tabNames.Count - 1));
-            dragging = null;
+            dragging = null; touching = scrolling = false; touchRow = null;
+            scroll = 0f;   // (fixui: a tab opens at its top)
             if (!Mathf.Approximately(was, Height)) { Layout(); Resized?.Invoke(); }
             foreach (var r in rows) r.rect.gameObject.SetActive(r.tab == tab);
+            ScrollTo(0f);
             for (int i = 0; i < tabText.Count; i++) tabText[i].color = i == tab ? Ink : Quiet;
             if (tabBtn.Count > 0) tabMark.rectTransform.anchoredPosition = new Vector2(tabBtn[tab].anchoredPosition.x, -166f);
         }
@@ -291,32 +352,56 @@ namespace Summit
             var ui = UiCam;
             for (int k = 0; k < tabBtn.Count; k++)
                 if (Inside(tabBtn[k], at, ui)) { ShowTab(k); Clicked?.Invoke(); return true; }
-            foreach (var r in rows)
+            // (fixui) only what shows in the rows' window can be touched (a row scrolled out of it is under the tabs)
+            if (!Inside(view, at, ui)) return false;
+            bool scrolls = Scrolls;
+            Row hit = null;
+            foreach (var r in rows) if (r.tab == tab && Inside(r.rect, at, ui)) { hit = r; break; }
+            if (scrolls)
             {
-                if (r.tab != tab || !Inside(r.rect, at, ui)) continue;
-                if (r.live != null && !r.live()) return true;
-                if (r.slider)
+                // a touch on a list that scrolls: a tap or a scroll, told apart as the finger moves (Drag)
+                touching = true; scrolling = false; touchRow = hit; touchAt = at; touchScroll = scroll; touchSlider = -1f; moved = 0f;
+                if (hit != null && hit.slider && (hit.live == null || hit.live()) && Inside(hit.block, at, ui))
                 {
-                    // (a finger on the rail, or anywhere right of the name: the slider follows it while it stays down)
-                    if (!Inside(r.block, at, ui)) return true;
-                    dragging = r;
-                    SlideTo(r, at, ui);
+                    // (a finger on a slider takes it at once, as it does where nothing scrolls; a scroll puts it back)
+                    touchSlider = Mathf.Clamp01(hit.at());
+                    dragging = hit;
+                    SlideTo(hit, at, ui);
                     Clicked?.Invoke();
-                    return true;
                 }
-                int dir = 1;
-                if (!r.toggle && Inside(r.block, at, ui))
-                {
-                    RectTransformUtility.ScreenPointToLocalPointInRectangle(r.block, at, ui, out Vector2 lp);
-                    dir = lp.x < r.block.rect.center.x ? -1 : 1;
-                }
-                r.step?.Invoke(dir);
-                Press(r.rect);
-                Refresh();
                 return true;
             }
-            return false;
+            if (hit == null) return false;
+            Act(hit, at, ui);
+            return true;
         }
+
+        /// <summary>A row touched: a slider taken (it follows the finger), anything else stepped.</summary>
+        void Act(Row r, Vector2 at, Camera ui)
+        {
+            if (r.live != null && !r.live()) return;
+            if (r.slider)
+            {
+                // (a finger on the rail, or anywhere right of the name: the slider follows it while it stays down)
+                if (!Inside(r.block, at, ui)) return;
+                dragging = r;
+                SlideTo(r, at, ui);
+                Clicked?.Invoke();
+                return;
+            }
+            int dir = 1;
+            if (!r.toggle && Inside(r.block, at, ui))
+            {
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(r.block, at, ui, out Vector2 lp);
+                dir = lp.x < r.block.rect.center.x ? -1 : 1;
+            }
+            r.step?.Invoke(dir);
+            Press(r.rect);
+            Refresh();
+        }
+
+        /// <summary>(fixui) A screen point in the rows' window's units.</summary>
+        Vector2 InView(Vector2 at, Camera ui) { RectTransformUtility.ScreenPointToLocalPointInRectangle(view, at, ui, out Vector2 lp); return lp; }
 
         /// <summary>
         /// (steerB) Each frame the finger is down after a `Tap` on a slider: the slider follows it; let go, its `done` runs
@@ -324,10 +409,38 @@ namespace Summit
         /// </summary>
         public bool Drag(Vector2 at, bool held)
         {
-            if (dragging == null) return false;
+            var ui = UiCam;
+            if (touching)
+            {
+                // (fixui) a touch on a scrolling list: once it has moved past Slop up or down it scrolls the list
+                Vector2 d = InView(at, ui) - InView(touchAt, ui);
+                // (told apart only while the finger is down: where it is reported as it lifts is no part of the gesture)
+                if (held && !scrolling && Mathf.Abs(d.y) > Slop && (dragging == null || Mathf.Abs(d.y) > Mathf.Abs(d.x)))
+                {
+                    scrolling = true;
+                    if (dragging != null) { dragging.setAt(touchSlider); dragging = null; Refresh(); }   // (the slider it began on, as it was)
+                }
+                else if (held && dragging != null && !scrolling && Mathf.Abs(d.x) > Slop) touching = false;   // (along a slider: it is the slider's)
+                if (scrolling)
+                {
+                    if (!held) { touching = scrolling = false; touchRow = null; return false; }
+                    ScrollTo(touchScroll + d.y);
+                    return true;
+                }
+                if (touching && dragging == null)
+                {
+                    if (held) { moved = Mathf.Max(moved, d.magnitude); return true; }
+                    // lifted without scrolling: a tap on the row it came down on (not a swipe across it)
+                    touching = false;
+                    var r0 = touchRow; touchRow = null;
+                    if (r0 != null && r0.rect.gameObject.activeInHierarchy && moved <= Slop) Act(r0, touchAt, ui);
+                    return false;
+                }
+            }
+            if (dragging == null) { touching = false; return false; }
             var r = dragging;
-            if (!held) { dragging = null; r.done?.Invoke(); Refresh(); return false; }
-            SlideTo(r, at, UiCam);
+            if (!held) { dragging = null; touching = false; r.done?.Invoke(); Refresh(); return false; }
+            SlideTo(r, at, ui);
             return true;
         }
 
@@ -342,6 +455,7 @@ namespace Summit
         public Vector2 SliderPoint(int i, float t)
         {
             Build();
+            Reveal(i);
             var rr = rows[i].rail.rectTransform;
             return RectTransformUtility.WorldToScreenPoint(UiCam, rr.TransformPoint(new Vector3(rr.rect.xMin + TrackW * t, 0f, 0f)));
         }
@@ -368,9 +482,23 @@ namespace Summit
         public Vector2 RowPoint(int i, bool right)
         {
             Build();
+            Reveal(i);
             var b = rows[i].block;
             return RectTransformUtility.WorldToScreenPoint(UiCam, b.TransformPoint(b.rect.center + new Vector2((right ? 0.3f : -0.3f) * b.rect.width, 0f)));
         }
+        /// <summary>(fixui) The shown tab's list scrolled just far enough that row `i` is whole in its window (as a finger would).</summary>
+        public void Reveal(int i)
+        {
+            if (rows[i].tab != tab || !Scrolls) return;
+            float topOf = 0f;
+            for (int j = 0; j < i; j++) if (rows[j].tab == tab) topOf += rows[j].Height;
+            float h = rows[i].Height, vh = ViewHeight;
+            if (topOf < scroll) ScrollTo(topOf);
+            else if (topOf + h > scroll + vh) ScrollTo(topOf + h - vh);
+        }
+        /// <summary>(fixui) How far the shown tab's rows are scrolled, and the most they scroll (test tools).</summary>
+        public float Scroll => scroll;
+        public float ScrollMost => MaxScroll;
         /// <summary>Where on the screen a finger would tap tab `k`.</summary>
         public Vector2 TabPoint(int k) { Build(); return RectTransformUtility.WorldToScreenPoint(UiCam, tabBtn[k].TransformPoint(tabBtn[k].rect.center)); }
         /// <summary>The row with this tab and label (-1: none).</summary>

@@ -62,7 +62,7 @@ namespace Summit
         /// <summary>Switch between the two looks; the trees are rebuilt where they stand.</summary>
         public void SetRealistic(bool on)
         {
-            PlayerPrefs.SetInt(TreesPref, on ? 1 : 0); PlayerPrefs.Save();
+            if (!DeviceTest.HoldSave(TreesPref + "=" + (on ? 1 : 0))) { PlayerPrefs.SetInt(TreesPref, on ? 1 : 0); PlayerPrefs.Save(); }
             loaded = false;
             treeParts.Clear(); treeH.Clear();   // rocks stay as they are
             nearL.Clear(); farL.Clear(); richL.Clear(); shadeL.Clear();

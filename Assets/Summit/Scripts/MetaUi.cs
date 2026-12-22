@@ -126,6 +126,7 @@ namespace Summit
             endTotal.color = Gold;
             endLines = Label(endRoot, new Vector2(0f, 1f), new Vector2(40f, -96f), new Vector2(820f, 220f), 34, TextAnchor.UpperLeft);
             endLines.verticalOverflow = VerticalWrapMode.Overflow; endLines.lineSpacing = 1.1f;
+            endLinesGroup = endLines.gameObject.AddComponent<CanvasGroup>();   // (fixui: they give way to a toast over them)
             endBalance = Label(endRoot, new Vector2(0f, 0f), new Vector2(40f, 26f), new Vector2(820f, 50f), 36, TextAnchor.LowerLeft);
             rideBtn = Brand.Button("RideAgain", safe, "RIDE AGAIN", Brand.Kind.Secondary, new Vector2(0.5f, 0.5f), new Vector2(0f, EndLayout.RideY), new Vector2(560f, Brand.Control));
             buttons.Add(new KeyValuePair<RectTransform, string>(rideBtn, "ride"));
@@ -176,6 +177,7 @@ namespace Summit
             campBtn.gameObject.SetActive(m == Mode.Ready);
             settingsBtn.gameObject.SetActive((m == Mode.Hub || m == Mode.Ready) && !PanelOpen);
             endRoot.gameObject.SetActive(m == Mode.End);
+            if (endLinesGroup != null && toastAt != ToastAt.Card) endLinesGroup.alpha = 1f;
             rideBtn.gameObject.SetActive(m == Mode.End);
             if (m != Mode.Hub) { ClosePanel(false); SetStick(false, Vector2.zero, Vector2.zero); }
             if (m == Mode.Hub) { Refresh(); SetContext(Camp.Station.None); }
@@ -507,7 +509,18 @@ namespace Summit
         readonly Queue<Missions.Mission> toasts = new Queue<Missions.Mission>();
         float toastT = -1f;
         const float ToastIn = 0.3f, ToastHold = 2.6f, ToastOut = 0.45f, ToastY = 165f;
-        bool toastLow;
+        /// <summary>(fixui) The low toast's foot while the tap-to-get-up cue shows under it (the cue's ripple reaches 325),
+        /// and how far down the points card the end screen's toast sits (clear of its header and of BALANCE).</summary>
+        const float ToastOverCue = 350f, ToastOnCard = 100f;
+        enum ToastAt { Top, Low, Card }
+        ToastAt toastAt;
+        CanvasGroup endLinesGroup;
+        float toastLift, toastOut = ToastOut;
+        /// <summary>(fixui) The end screen has settled: its slip printed and still, its total counted up, the fade done.
+        /// Till then a mission finished at the end of a run waits (SummitGame sets it).</summary>
+        public System.Func<bool> EndSettled;
+        /// <summary>(fixui) The tap-to-get-up cue is showing (a low toast rises clear of it; SummitGame sets it).</summary>
+        public System.Func<bool> TapCueShowing;
 
         public void Toast(Missions.Mission m) { toasts.Enqueue(m); }
 
@@ -518,12 +531,13 @@ namespace Summit
             rideBtn.anchoredPosition = new Vector2(0f, EndLayout.RideY + lift);
             endRoot.anchoredPosition = new Vector2(0f, EndLayout.CardTop + lift);
             endTotal.text = "+" + r.Total.ToString("N0");
+            // (fixui) every number on the card with its thousands marked, as the total has them
             var sb = new System.Text.StringBuilder();
-            sb.Append("Score  +").Append(r.fromScore).Append("      Distance  ").Append(metres.ToString("N0")).Append(" m  +").Append(r.fromDistance).Append('\n');
-            sb.Append("Tricks  ").Append(r.tricks).Append("  +").Append(r.fromTricks);
-            if (finished) sb.Append("      Finished  +").Append(r.fromFinish);
+            sb.Append("Score  +").Append(r.fromScore.ToString("N0")).Append("      Distance  ").Append(metres.ToString("N0")).Append(" m  +").Append(r.fromDistance.ToString("N0")).Append('\n');
+            sb.Append("Tricks  ").Append(r.tricks.ToString("N0")).Append("  +").Append(r.fromTricks.ToString("N0"));
+            if (finished) sb.Append("      Finished  +").Append(r.fromFinish.ToString("N0"));
             sb.Append('\n');
-            sb.Append(r.fromMissions > 0 ? "Missions  +" + r.fromMissions : "Missions  " + Missions.DoneCount + " / " + Missions.Today.Count + " done today");
+            sb.Append(r.fromMissions > 0 ? "Missions  +" + r.fromMissions.ToString("N0") : "Missions  " + Missions.DoneCount + " / " + Missions.Today.Count + " done today");
             endLines.text = sb.ToString();
             endBalance.text = "BALANCE  " + Progress.Points.ToString("N0");
         }
@@ -539,32 +553,63 @@ namespace Summit
                 bool sOn = (Current == Mode.Hub || Current == Mode.Ready) && !PanelOpen && !ClosetOpen;
                 if (settingsBtn.gameObject.activeSelf != sOn) settingsBtn.gameObject.SetActive(sOn);
             }
-            float dt = Time.unscaledDeltaTime;
             // paused (time stopped): the toast waits, hidden, so it never covers the pause menu's RESUME
-            bool paused = Time.timeScale == 0f;
-            if (paused) { if (toastT >= 0f) toastGroup.alpha = 0f; return; }
-            if (toastT < 0f && toasts.Count > 0)
-            {
-                var m = toasts.Dequeue();
-                toastTitle.text = Missions.TitleFor(m); toastReward.text = "+" + m.reward;
-                toastRoot.gameObject.SetActive(true);
-                toastT = 0f;
-                toastLow = Current == Mode.Riding;
-                toastRoot.anchorMin = toastRoot.anchorMax = toastRoot.pivot = new Vector2(0.5f, toastLow ? 0f : 1f);
-            }
-            if (toastT >= 0f)
-            {
-                toastT += dt;
-                float a = toastT < ToastIn ? toastT / ToastIn : toastT < ToastIn + ToastHold ? 1f : 1f - (toastT - ToastIn - ToastHold) / ToastOut;
-                toastGroup.alpha = Mathf.Clamp01(a);
-                float slide = 40f * (1f - Mathf.Clamp01(toastT / ToastIn));
-                toastRoot.anchoredPosition = toastLow ? new Vector2(0f, ToastY - slide) : new Vector2(0f, -300f + slide);
-                if (toastT > ToastIn + ToastHold + ToastOut) { toastT = -1f; toastRoot.gameObject.SetActive(false); }
-            }
+            if (Time.timeScale == 0f) { if (toastT >= 0f) toastGroup.alpha = 0f; return; }
+            StepToast(Time.unscaledDeltaTime);
         }
 
+        /// <summary>
+        /// The mission-complete toast, a frame. Placed as it comes up: at the bottom on a run (risen clear of the
+        /// tap-to-get-up cue while that shows), under the score elsewhere, and on the end screen (fixui) over the
+        /// points card, where its points are counted, and only once the end screen has settled: never over the slip as it
+        /// prints. One showing low as the run ends goes quickly (it would sit on the card's BALANCE and the best line).
+        /// </summary>
+        void StepToast(float dt)
+        {
+            bool endWait = Current == Mode.End && EndSettled != null && !EndSettled();
+            if (toastT < 0f && toasts.Count > 0 && !endWait)
+            {
+                var m = toasts.Dequeue();
+                toastTitle.text = Missions.TitleFor(m); toastReward.text = "+" + m.reward.ToString("N0");
+                toastRoot.gameObject.SetActive(true);
+                toastT = 0f; toastOut = ToastOut;
+                toastAt = Current == Mode.Riding ? ToastAt.Low : Current == Mode.End ? ToastAt.Card : ToastAt.Top;
+                toastLift = toastAt == ToastAt.Low && Cue ? ToastOverCue - ToastY : 0f;
+                float py = toastAt == ToastAt.Low ? 0f : 1f;
+                toastRoot.anchorMin = toastRoot.anchorMax = new Vector2(0.5f, toastAt == ToastAt.Card ? 0.5f : py);
+                toastRoot.pivot = new Vector2(0.5f, py);
+            }
+            if (toastT < 0f) return;
+            // the run over under a toast from the run: out, quickly
+            // (and the end screen left under its toast: out with it)
+            if ((toastAt != ToastAt.Card) == (Current == Mode.End) && toastT < ToastIn + ToastHold) { toastT = ToastIn + ToastHold; toastOut = 0.2f; }
+            toastT += dt;
+            float a = toastT < ToastIn ? toastT / ToastIn : toastT < ToastIn + ToastHold ? 1f : 1f - (toastT - ToastIn - ToastHold) / toastOut;
+            toastGroup.alpha = Mathf.Clamp01(a);
+            float slide = 40f * (1f - Mathf.Clamp01(toastT / ToastIn));
+            if (toastAt == ToastAt.Low)
+            {
+                toastLift = Mathf.MoveTowards(toastLift, Cue ? ToastOverCue - ToastY : 0f, dt * 900f);
+                // (over the cue it comes in from above, so it never dips onto it)
+                toastRoot.anchoredPosition = new Vector2(0f, ToastY + toastLift + (toastLift > 0f ? slide : -slide));
+            }
+            else if (toastAt == ToastAt.Card)
+            {
+                toastRoot.anchoredPosition = endRoot.anchoredPosition + new Vector2(0f, -ToastOnCard + slide);
+                if (endLinesGroup != null) endLinesGroup.alpha = 1f - toastGroup.alpha;   // (the breakdown under it steps aside, and comes back)
+            }
+            else toastRoot.anchoredPosition = new Vector2(0f, -300f + slide);
+            if (toastT > ToastIn + ToastHold + toastOut) { toastT = -1f; toastRoot.gameObject.SetActive(false); if (endLinesGroup != null) endLinesGroup.alpha = 1f; }
+        }
+        bool Cue => TapCueShowing != null && TapCueShowing();
+
         /// <summary>Test tools: show a toast's middle frame now.</summary>
-        public void ToastNow(Missions.Mission m) { toasts.Clear(); toasts.Enqueue(m); toastT = -1f; Update(); toastT = ToastIn + 0.5f; Update(); }
+        public void ToastNow(Missions.Mission m) { toasts.Clear(); toasts.Enqueue(m); toastT = -1f; StepToast(0f); toastT = ToastIn + 0.5f; StepToast(0f); }
+        /// <summary>(fixui) Test tools: no toast showing or waiting.</summary>
+        public void ToastClear() { toasts.Clear(); toastT = -1f; toastRoot.gameObject.SetActive(false); if (endLinesGroup != null) endLinesGroup.alpha = 1f; }
+        /// <summary>(fixui) Test tools: a toast is showing, and how solid.</summary>
+        public float ToastAlpha => toastT >= 0f && toastRoot.gameObject.activeSelf ? toastGroup.alpha : 0f;
+        public bool ToastWaiting => toasts.Count > 0;
 
         // ---------------------------------------------------------------- building blocks
 

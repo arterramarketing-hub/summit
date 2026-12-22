@@ -71,6 +71,7 @@ public static class EndScreenTest
     {
         string dir = System.Environment.GetEnvironmentVariable("ENDSCREEN_OUT") ?? "endscreen-shots";
         string tag = System.Environment.GetEnvironmentVariable("ENDSCREEN_TAG") ?? "after";
+        pre = System.Environment.GetEnvironmentVariable("ENDSCREEN_PREFIX") ?? "17";
         try
         {
             if (shots) { SummitImport.EnsureSnowTextures(); SummitImport.EnsureSky(); SummitImport.EnsureBackdrop(); ShaderUtil.allowAsyncCompilation = false; Directory.CreateDirectory(dir); }
@@ -369,6 +370,10 @@ public static class EndScreenTest
     }
 
     static readonly MethodInfo stepFade = typeof(SummitGame).GetMethod("StepEndFade", NP);
+    /// <summary>(fixui) MetaUi's toast, a frame (its Update, which batch mode never runs, steps it so).</summary>
+    static readonly MethodInfo stepToast = typeof(MetaUi).GetMethod("StepToast", NP);
+    /// <summary>The stills' names start with this (ENDSCREEN_PREFIX; 17 as they always have).</summary>
+    static string pre = "17";
 
     static void OneCase(Phone ph, Ending e, string name, bool record, bool shots, string dir, string tag)
     {
@@ -379,7 +384,16 @@ public static class EndScreenTest
         string title = F<Text>(hud, "big").text;
         var seen = new HashSet<string>();
         var faults = new List<string>(); var faultKeys = new HashSet<string>(); float gap = float.MaxValue;
-        float end = shots ? 3.05f : e == Ending.BoardCliff ? 16f : 6f;
+        // (fixui) a mission finished as the run ended (the score or the finish one, in ToEnd): its toast waits for the
+        // end screen to settle, then comes up over the points card, never over the slip, the title or the buttons
+        meta.ToastClear();
+        // (in the stills, only two endings get one, so the rest show the card's breakdown)
+        bool stillToast = shots && stepToast != null && Missions.Today.Count > 0 && (e == Ending.BoardWiped || e == Ending.BallFinish);
+        bool toasting = stepToast != null && Missions.Today.Count > 0 && (!shots || stillToast);
+        if (toasting && !shots) meta.Toast(Missions.Today[0]);   // (in the stills: once the plain one is taken)
+        var toastFaults = new List<string>(); float toastFirst = -1f; bool toastShot = false;
+        var toastCard = (RectTransform)meta.transform.Find("Safe/Toast/ToastCard");
+        float end = shots ? (stillToast ? 8f : 3.05f) : e == Ending.BoardCliff ? 16f : 6f;
         var chase = cam.GetComponent<ChaseCamera>();
         int n = 0;
         for (float t = 0f; t < end; t += Dt, n++)
@@ -389,13 +403,29 @@ public static class EndScreenTest
             r.Steer = 0f;
             if (shots || t < 1.5f) SnowballTest.Step(n); else game.TestPoints(Dt);
             HudOff();
+            if (toasting) stepToast.Invoke(meta, new object[] { Dt });
+            if (toasting && meta.ToastAlpha > 0.02f)
+            {
+                if (toastFirst < 0f) toastFirst = t;
+                if (n % 3 == 0)
+                {
+                    Canvas.ForceUpdateCanvases();
+                    var tp = Px(toastCard);
+                    if (!Within(tp, SafePx(ph))) toastFaults.Add($"at {t:0.00} s the toast {R(tp)} outside the safe area");
+                    foreach (var b in Blocks(new List<Transform>()))
+                        if (b.name != "points card" && Meet(tp, b.px)) toastFaults.Add($"at {t:0.00} s the toast {R(tp)} meets {b.name} {R(b.px)}");
+                }
+            }
             if (shots)
             {
                 // (the long bill also as it is carried up from where the last fall left it)
-                if (e == Ending.BoardCliff && t >= 0.4f && t - Dt < 0.4f) Shot($"{dir}/17-{ph.name}-{name}-carrying-{tag}.png", ph);
+                if (e == Ending.BoardCliff && t >= 0.4f && t - Dt < 0.4f) Shot($"{dir}/{pre}-{ph.name}-{name}-carrying-{tag}.png", ph);
                 // (and a finish in the middle of a combo as the combo banks)
-                if ((e == Ending.BoardSurvivedBill || e == Ending.BallFinish) && t >= 0.25f && t - Dt < 0.25f) Shot($"{dir}/17-{ph.name}-{name}-combo-banking-{tag}.png", ph);
-                if (t >= 3.0f) { Shot($"{dir}/17-{ph.name}-{name}-{tag}.png", ph); break; }
+                if ((e == Ending.BoardSurvivedBill || e == Ending.BallFinish) && t >= 0.25f && t - Dt < 0.25f) Shot($"{dir}/{pre}-{ph.name}-{name}-combo-banking-{tag}.png", ph);
+                if (t >= 3.0f && t - Dt < 3.0f) { Shot($"{dir}/{pre}-{ph.name}-{name}-{tag}.png", ph); if (!stillToast) break; meta.Toast(Missions.Today[0]); }
+                // (fixui) and the toast of a mission finished at the end, as it holds
+                if (stillToast && !toastShot && meta.ToastAlpha >= 0.99f) { toastShot = true; Shot($"{dir}/{pre}-{ph.name}-{name}-toast-{tag}.png", ph); }
+                if (stillToast && toastShot && t >= 3.0f) break;
                 continue;
             }
             // from the first frame (whatever shows at all), every 25 ms: carried, fading in, printing, held, scrolling back and on
@@ -415,6 +445,12 @@ public static class EndScreenTest
               faults.Count == 0 ? (newBest == record ? "" : $"new best {newBest}, wanted {record}") : string.Join("; ", faults));
         bool wantSlip = e != Ending.BoardClean;
         Check($"{ph.name} {name}: the slip {(wantSlip ? "shows" : "is not shown (nothing to bill)")}", seen.Contains("slip") == wantSlip);
+        if (toasting)
+        {
+            Check($"{ph.name} {name}: a mission's toast from the end of the run waits for the end screen to settle, then shows over the points card, clear of the slip, the title, the score and best lines and the buttons",
+                  toastFirst >= 0f && toastFaults.Count == 0, toastFirst < 0f ? "it never showed" : $"up at {toastFirst:0.00} s; " + string.Join("; ", toastFaults.GetRange(0, Mathf.Min(4, toastFaults.Count))));
+            meta.ToastClear();
+        }
     }
 
     // ---------------------------------------------------------------- stills

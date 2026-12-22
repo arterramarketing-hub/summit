@@ -11,12 +11,16 @@ using Summit;
 /// and by night; a storm rolling in during a run; riding down into a cloud sea; and logs what each weather costs
 /// (particles alive, the screen their quads cover, draw calls, CPU per frame).
 /// Batch: -executeMethod WeatherShot.Run -logFile x.log   (no -nographics: it renders)
-/// Writes WeatherShots/*.png in the project folder (or into $WEATHER_OUT).
+/// Writes WeatherShots/*.png in the project folder (or into $WEATHER_OUT). $WEATHER_FULL=1: at the phone's full resolution.
+/// $WEATHER_ONLY=dust: only the clear, calm, cold air where the diamond dust was (morning toward the low sun and away,
+/// and night), each drawn again with the dust's system left out ("-nodust") if there is one, and the fog by night (banding).
 /// </summary>
 public static class WeatherShot
 {
     const BindingFlags NP = BindingFlags.NonPublic | BindingFlags.Instance;
-    const int W = 590, H = 1278;
+    // $WEATHER_FULL=1: the phone's full 1179 x 2556
+    static readonly bool Full = System.Environment.GetEnvironmentVariable("WEATHER_FULL") == "1";
+    static readonly int W = Full ? 1179 : 590, H = Full ? 2556 : 1278;
     const float Dt = 1f / 30f;
     static SummitGame game; static Camera cam; static Rider rider; static RiderBody body; static SlopeStreamer terrain; static Forest props;
     static DayNight dayNight; static Camp camp; static Atmosphere atmo; static Weather weather; static ChaseCamera chase;
@@ -56,6 +60,7 @@ public static class WeatherShot
         // ---- from the rider at speed, every weather by day and by night
         Ride(10f);
         Show(1, 1.4f, 0.5f); Shoot(null); Shoot(null);
+        if (System.Environment.GetEnvironmentVariable("WEATHER_ONLY") == "dust") { DustOnly(); return; }
         Debug.Log($"WEATHERSHOT ride view: rider {rider.transform.position} speed {rider.Speed * 3.6f:0} km/h cam {cam.transform.position}");
         foreach (var (choice, name) in Kinds)
             foreach (var (when, clock) in Times)
@@ -66,7 +71,7 @@ public static class WeatherShot
                 if (when == "day") Cost(name);
             }
         foreach (var (when, _) in Times) Sheet($"sheet_ride_{when}.png", System.Array.ConvertAll(Kinds, k => $"ride_{k.name}_{when}.png"));
-        // morning: diamond dust in the clear, the cloud sea at its likeliest
+        // morning: the clear (once with diamond dust), the cloud sea at its likeliest
         Show(1, 0.4f, 3f); Shoot("ride_clear_morning.png");
         Show(6, 0.4f, 3f); Shoot("ride_cloudsea_morning.png");
         // the same moment looking back up the hill: the storm's own sky, and where a front comes from
@@ -142,6 +147,38 @@ public static class WeatherShot
         StartCost(start);
         // back to day and clear before leaving: the Spray, Trail and Snow materials are project assets
         Weather.TestChoice = 1; TimeOfDay.TestClock = 1f + TimeOfDay.HeldAt; weather.Step(0f); dayNight.ApplyNow();
+        Object.DestroyImmediate(weather.gameObject);
+        TimeOfDay.TestClock = -1f;
+        TestPrefs.Restore();
+        TestHarness.Exit(0);
+    }
+
+    /// <summary>The diamond dust alone, with and without it (its system's renderer off), and the fog by night.</summary>
+    static void DustOnly()
+    {
+        var wfx = typeof(Weather).GetField("wfx", NP).GetValue(weather);
+        var dustPs = wfx != null ? typeof(WeatherFX).GetField("dust", NP)?.GetValue(wfx) as ParticleSystem : null;
+        var dustR = dustPs != null ? dustPs.GetComponent<ParticleSystemRenderer>() : null;
+        Debug.Log($"WEATHERSHOT dust system {(dustPs != null ? dustPs.name : "none (removed)")}");
+        void Both(string f)
+        {
+            Shoot(f);
+            if (dustR == null) return;
+            dustR.enabled = false; Shoot(f.Replace(".png", "-nodust.png")); dustR.enabled = true;
+        }
+        var keep = (cam.transform.position, cam.transform.rotation, cam.fieldOfView);
+        foreach (var (when, clock) in new[] { ("morning", 0.4f), ("night", 3.4f) })
+        {
+            Show(1, clock, 3f);
+            Debug.Log($"WEATHERSHOT dust {when}: alive {(dustPs != null ? dustPs.particleCount : 0)}");
+            Both($"dust_{when}_ride.png");
+            if (when == "morning") { LookAtSun(); for (int i = 0; i < 3; i++) Frame(Dt); Both($"dust_{when}_sun.png"); }
+            cam.transform.SetPositionAndRotation(keep.position, keep.rotation); cam.fieldOfView = keep.fieldOfView;
+        }
+        Show(5, 3.4f, 3f); Shoot("ride_fog_night.png");
+        Weather.TestChoice = 1; TimeOfDay.TestClock = 1f + TimeOfDay.HeldAt; weather.Step(0f); dayNight.ApplyNow();
+        ChaseCamera.TestDt = 0f;
+        Physics.simulationMode = SimulationMode.FixedUpdate;
         Object.DestroyImmediate(weather.gameObject);
         TimeOfDay.TestClock = -1f;
         TestPrefs.Restore();

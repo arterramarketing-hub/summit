@@ -32,6 +32,11 @@ namespace Summit
         public const int Population = 48;           // riding the stretch round you at most (a fair day; fewer at dusk, night, in weather)
         public const float FullRange = 15f, SimpleRange = 90f, MidRange = 220f, DrawRange = 600f;
         public const int FullCap = 2, NearCap = 8;    // full models; people (full and simplified) in all
+        // no dead band and a rider alongside at 15 m swapped models (and its shadow) every frame: the full model is
+        // taken inside FullRange - FullBand and kept out to FullRange + FullBand, and whoever has it keeps it before
+        // anyone nearer takes it. The simplified model casts its shadow too, inside ShadowRange (with its own band):
+        // a few thousand triangles more in the shadow map for the two or three people that near
+        public const float FullBand = 2f, ShadowRange = 40f, ShadowBand = 4f;
         public const float ColliderRange = 45f; public const int ColliderCap = 6;
         public const float TrailRange = 110f; public const int TrailCap = 4, TrailChunks = 6;
         public const float SprayRange = 60f;
@@ -64,7 +69,7 @@ namespace Summit
             public Vector3 up = Vector3.up, normal = Vector3.up; public int normalAt;
             // drawn
             public bool drawn, wasDrawn; public float d; public int tier = -1;
-            public Person near; public int lod = -1;
+            public Person near; public int lod = -1; public bool shadow;
             public CapsuleCollider solid;
             public SnowTrail trail;
             public float puff;
@@ -1027,6 +1032,8 @@ namespace Summit
         /// <summary>The shot tools: step the people without drawing them (in batch mode what is drawn waits for the next render, and piles up).</summary>
         public static bool TestNoDraw;
 
+        readonly bool[] fullPick = new bool[NearCap];
+
         void Draw()
         {
             if (TestNoDraw) return;
@@ -1039,13 +1046,25 @@ namespace Summit
             foreach (var r in riders) if (r.down != null) PeopleShown++;   // (thrown: their body is the ragdoll's, posed by nobody)
             PeopleShown = 0; DrawCalls = 0; Triangles = 0;
             PeopleLod.BuildPending();
+            // who has the full model: those who have it keep it out to FullRange + FullBand, then the nearest others
+            // inside FullRange - FullBand, FullCap in all
+            int fullLeft = FullCap;
+            for (int i = 0; i < byDistance.Count; i++)
+            {
+                var r = byDistance[i];
+                fullPick[i] = fullLeft > 0 && r.near != null && r.lod == 0 && r.d < FullRange + FullBand;
+                if (fullPick[i]) fullLeft--;
+            }
+            for (int i = 0; i < byDistance.Count && fullLeft > 0; i++)
+                if (!fullPick[i] && byDistance[i].d < FullRange - FullBand) { fullPick[i] = true; fullLeft--; }
             for (int i = 0; i < byDistance.Count; i++)
             {
                 var r = byDistance[i];
                 if (r.near == null && !TakePerson(r)) continue;
-                int lod = i < FullCap && r.d < FullRange ? 0 : 1;
+                int lod = fullPick[i] ? 0 : 1;
                 r.near.SetLod(lod);
-                if (lod != r.lod) { r.near.Shadows(lod == 0); r.lod = lod; }
+                bool shadow = lod == 0 || r.d < (r.shadow && r.lod >= 0 ? ShadowRange + ShadowBand : ShadowRange - ShadowBand);
+                if (lod != r.lod || shadow != r.shadow) { r.near.Shadows(shadow); r.lod = lod; r.shadow = shadow; }
                 if (lod == 0 || (frame + r.id) % 2 == 0) PosePerson(r, lod == 0 ? Time.deltaTime : 2f * Time.deltaTime);
                 else r.near.transform.SetPositionAndRotation(r.pos, Rot(r));
                 PeopleShown++;

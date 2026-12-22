@@ -88,6 +88,10 @@ public static class BandTest
             }
         }
         catch (System.Exception e) { Fail("exception " + e); }
+        // coverage: a run with none of the feature checked nothing (tests.md T7). On the default seeds the round has
+        // made 6 or 7 (rounds to 77); about half is the floor. With BAND_SEEDS set, one will do.
+        int floorbands = System.Environment.GetEnvironmentVariable("BAND_SEEDS") != null ? 1 : 3;
+        if (bands < floorbands) Fail($"only {bands} cliff bands were made (at least {floorbands}): nothing was checked");
         Debug.Log($"BAND done: {bands} bands, {rides} rides, {fails} failure(s)");
         Physics.simulationMode = SimulationMode.FixedUpdate;
         TestPrefs.Restore();

@@ -6,7 +6,7 @@ using UnityEngine;
 using Summit;
 
 /// <summary>
-/// The Mountain Zoom can on the slope, at the phone's quality and resolution: up close from two sides (as you ride
+/// The Gnarberry can on the slope, at the phone's quality and resolution: up close from two sides (as you ride
 /// up to it), and in the rider's own chase view with the can 12 m, 30 m and 55 m ahead (does it read from far off).
 /// CANSHOT_LABEL: a label PNG to use instead of the game's (the before); CANSHOT_OUT: the folder; CANSHOT_TAG: a
 /// prefix for the files.

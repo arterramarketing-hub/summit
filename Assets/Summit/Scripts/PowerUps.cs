@@ -5,7 +5,7 @@ namespace Summit
 {
     /// <summary>
     /// Pickups floating over the piste:
-    ///  - Mountain Zoom, a can of green citrus soda: a speed boost
+    ///  - Gnarberry, a can of purple wild-berry soda: a speed boost
     ///  - shields: each one absorbs a crash; up to three stack
     ///  - Super Jump, a spring: for a while your jumps launch you far higher
     ///  - Invincibility, a gold star: for a while you smash through whatever you hit
@@ -14,7 +14,7 @@ namespace Summit
     /// </summary>
     public class PowerUps : MonoBehaviour
     {
-        // (Soda is the Mountain Zoom can; the old name is kept so saved code and tests still read)
+        // (Soda is the Gnarberry can; the old name is kept so saved code and tests still read)
         public enum Kind { Soda, Shield, SuperJump, Invincible }
         public const float Spacing = 38f;
         public Rider rider;
@@ -50,7 +50,7 @@ namespace Summit
         {
             // the can's printed label glows a little, so it reads from far up the slope even in shade; glossy, so the
             // sun lays a bright band down its side that stays put while the can spins under it
-            var label = Resources.Load<Texture2D>("PowerUps/MountainZoomLabel");
+            var label = Resources.Load<Texture2D>("PowerUps/GnarberryLabel");
             canLabel = Mat(lit, Color.white, 0.9f, new Color(0.35f, 0.35f, 0.35f));
             if (label != null) { canLabel.SetTexture("_BaseMap", label); canLabel.SetTexture("_EmissionMap", label); }
             canTop = Mat(lit, Color.white, 0.85f, Color.black);
@@ -133,11 +133,11 @@ namespace Summit
 
         GameObject Make(Kind kind)
         {
-            var root = new GameObject(kind == Kind.Soda ? "MountainZoom" : kind.ToString());
+            var root = new GameObject(kind == Kind.Soda ? "Gnarberry" : kind.ToString());
             root.transform.SetParent(transform, false);
             if (kind == Kind.Soda)
             {
-                // a big, bright can of Mountain Zoom (its label is made by Tools/MakeCans.swift and carries the design
+                // a big, bright can of Gnarberry (its label is made by Tools/MakeCans.swift and carries the design
                 // twice round, so it shows whichever way the can has spun)
                 var can = new GameObject("Can").transform;
                 can.SetParent(root.transform, false);
@@ -173,7 +173,7 @@ namespace Summit
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main;
             main.loop = true; main.startLifetime = 1.2f; main.startSpeed = 0.3f; main.startSize = new ParticleSystem.MinMaxCurve(0.25f, 0.5f);
-            main.startColor = kind == Kind.Soda ? new Color(0.6f, 1f, 0.4f, 0.8f) : kind == Kind.Shield ? new Color(0.6f, 0.85f, 1f, 0.8f)
+            main.startColor = kind == Kind.Soda ? new Color(0.78f, 0.55f, 1f, 0.8f) : kind == Kind.Shield ? new Color(0.6f, 0.85f, 1f, 0.8f)
                             : kind == Kind.SuperJump ? new Color(1f, 0.55f, 0.8f, 0.8f) : new Color(1f, 0.9f, 0.4f, 0.9f);
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.playOnAwake = false;
