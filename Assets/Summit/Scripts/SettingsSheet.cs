@@ -30,7 +30,7 @@ namespace Summit
             public bool toggle; public System.Func<bool> live;
             public RectTransform rect, block; public Text name, val; public Image left, right, track, knob;
             // (steerB) a slider: where it sits (0..1), set from a finger along it, and the drag let go; a button: one word
-            public bool slider, button; public System.Func<float> at; public System.Action<float> setAt; public System.Action done;
+            public bool slider, button, heading; public System.Func<float> at; public System.Action<float> setAt; public System.Action done;
             public Image fill, rail;
             public float Height => slider || button ? SliderHeight : RowHeight;
         }
@@ -99,9 +99,15 @@ namespace Summit
         /// (steerB) A slider: its name, its value in words, where it sits (0..1), what a finger along it sets, and what
         /// happens when the drag is let go (keep it). Dragged with `Drag` while the finger stays down.
         /// </summary>
-        public void AddSlider(int inTab, string label, System.Func<string> value, System.Func<float> at, System.Action<float> setAt, System.Action done)
+        public void AddSlider(int inTab, string label, System.Func<string> value, System.Func<float> at, System.Action<float> setAt, System.Action done, System.Func<bool> live = null)
         {
-            rows.Add(new Row { tab = inTab, label = label, value = value, slider = true, at = at, setAt = setAt, done = done });
+            rows.Add(new Row { tab = inTab, label = label, value = value, slider = true, at = at, setAt = setAt, done = done, live = live });
+        }
+
+        /// <summary>(ridetune) A line over the rows that follow it, with a word of its own on the right; a tap does nothing.</summary>
+        public void AddHeading(int inTab, string label, System.Func<string> value)
+        {
+            rows.Add(new Row { tab = inTab, label = label, value = value, button = true, heading = true });
         }
 
         /// <summary>(steerB) A row that does one thing when tapped: `word` in the brand's gold on its right.</summary>
@@ -185,6 +191,7 @@ namespace Summit
                 Brand.Place(r.rect, new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(Width, r.Height), new Vector2(0.5f, 0.5f));
                 r.name = Brand.Line("Name", r.rect, Brand.Type.Label, TextAnchor.MiddleLeft, Quiet, new Vector2(0f, 0.5f), new Vector2(26f, 0f), 460f);
                 r.name.text = r.label;
+                if (r.heading) r.name.color = Ink;
                 if (r.slider || r.button)
                 {
                     // (steerB) a slider: a rail with the brand's gold up to where it sits, a knob, the value beside it
@@ -308,6 +315,8 @@ namespace Summit
                 if (r.slider)
                 {
                     r.val.text = v;
+                    r.val.color = on ? Ink : Brand.SnowFaint; r.name.color = on ? Quiet : Brand.A(Brand.Snow, 0.28f);
+                    r.rail.enabled = r.fill.enabled = r.knob.enabled = on;
                     float t = Mathf.Clamp01(r.at());
                     r.fill.rectTransform.sizeDelta = new Vector2(TrackW * t, 10f);
                     r.knob.rectTransform.anchoredPosition = new Vector2(TrackW * t, 0f);
@@ -379,7 +388,7 @@ namespace Summit
         /// <summary>A row touched: a slider taken (it follows the finger), anything else stepped.</summary>
         void Act(Row r, Vector2 at, Camera ui)
         {
-            if (r.live != null && !r.live()) return;
+            if (r.heading || (r.live != null && !r.live())) return;
             if (r.slider)
             {
                 // (a finger on the rail, or anywhere right of the name: the slider follows it while it stays down)

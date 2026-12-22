@@ -61,8 +61,12 @@ namespace Summit
         public RideKind Ride { get; private set; }
         /// <summary>That ride's numbers (Ride.cs): all ones on the snowboard.</summary>
         public RideFeel Feel => feel;
-        RideFeel feel = Rides.Of(RideKind.Snowboard);
-        public void SetRide(RideKind k) { bool same = Ride == k; Ride = k; feel = k == RideKind.Snowball ? BallOwnFeel() : Rides.Of(k); if (!same) BallReset(); }
+        /// <summary>(ridetune) The snow tube over the snowboard has numbers of its own (Rides.Tube).</summary>
+        RideFeel feel => Tube && Ride == RideKind.Snowboard ? Rides.Tube : rideFeel;
+        RideFeel rideFeel = Rides.Of(RideKind.Snowboard);
+        /// <summary>(ridetune) What the TUNE tab has put on a number the tube does not take from the ride under it (1: nothing).</summary>
+        float TubeOwn(float v) => Ride == RideKind.Snowboard ? v : 1f;
+        public void SetRide(RideKind k) { bool same = Ride == k; Ride = k; rideFeel = k == RideKind.Snowball ? BallOwnFeel() : Rides.Of(k); if (!same) BallReset(); }
         /// <summary>The snowboard tricks a daily mission would take the trick in hand as (its grab's namesakes), or null.</summary>
         public string TrickAlias { get; private set; }
 
@@ -484,7 +488,7 @@ namespace Summit
                     // in the air still shifts where it comes down)
                     float a = AirAsked();
                     if (trickAir && spinHalves != 0 && a * spinDir > 0f) a = 0f;   // (the spin's own way: the spin's)
-                    float control = Tube ? TubeAir : feel.AirControl;
+                    float control = Tube ? TubeAir * TubeOwn(feel.AirControl) : feel.AirControl;
                     float most = AirSideMost * control;
                     // (the budget goes with the ride's say in the air; how soon it is had, with its root: a heavy ride's short hop still answers)
                     float dv = Mathf.Clamp(airSide + a * AirDrift * Mathf.Sqrt(control) * dt, -most, most) - airSide;

@@ -101,12 +101,16 @@ namespace Summit
         void BallFeel()
         {
             float t = Mathf.Clamp01(Mathf.InverseLerp(Snowballs.StartDiameter, Snowballs.HeavyAt, BallDiameter) * Snowballs.Heaviness);
-            feel.TurnResponse = Mathf.Lerp(1.35f, 0.4f, t);
-            feel.TurnRate = Mathf.Lerp(1.05f, 0.55f, t);
-            feel.Grip = Mathf.Lerp(0.85f, 0.5f, t);
-            feel.TopSpeed = Mathf.Lerp(0.92f, 1.1f, t);
-            feel.Pop = Mathf.Lerp(1f, 0.7f, t);
-            feel.AirControl = Mathf.Lerp(0.8f, 0.3f, t);
+            // (ridetune) what the TUNE tab has put on the snowball's own numbers goes on at every size
+            var now = Rides.Of(RideKind.Snowball); var was = Rides.Shipped((int)RideKind.Snowball);
+            feel.TurnResponse = Mathf.Lerp(1.35f, 0.4f, t) * (now.TurnResponse / was.TurnResponse);
+            feel.TurnRate = Mathf.Lerp(1.05f, 0.55f, t) * (now.TurnRate / was.TurnRate);
+            feel.Grip = Mathf.Lerp(0.85f, 0.5f, t) * (now.Grip / was.Grip);
+            feel.TopSpeed = Mathf.Lerp(0.92f, 1.1f, t) * (now.TopSpeed / was.TopSpeed);
+            feel.Pop = Mathf.Lerp(1f, 0.7f, t) * (now.Pop / was.Pop);
+            feel.AirControl = Mathf.Lerp(0.8f, 0.3f, t) * (now.AirControl / was.AirControl);
+            feel.SkidAt = now.SkidAt; feel.SkidBrake = now.SkidBrake; feel.Coast = now.Coast;
+            feel.JumpAssist = now.JumpAssist; feel.Spin = now.Spin; feel.Flip = now.Flip;
         }
 
         /// <summary>The ball loses this share of its snow (0..1, before Snowballs.LossScale). Too small after it, it bursts.</summary>

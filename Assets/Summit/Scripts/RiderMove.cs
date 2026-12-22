@@ -172,7 +172,7 @@ namespace Summit
 
         /// <summary>The turn the finger asks for now (+ right; 1: all the edge holds on corduroy, more: a skid): the TURN
         /// setting is how much the same drag asks, the throw shaped (Shape); a tuck rides a flatter board.</summary>
-        float Asked() => Shape(Steer * Mathf.Clamp(TurnScale, 0.25f, 4f)) * Mathf.Lerp(1f, 0.7f, Tuck);
+        float Asked() => Shape(Steer * Mathf.Clamp(TurnScale, 0.25f, 4f), feel.SkidAt) * Mathf.Lerp(1f, 0.7f, Tuck);
 
         /// <summary>
         /// In the air (aircontrol): the share of the whole air steer the finger asks for, -1..1. In proportion to the throw
@@ -191,34 +191,36 @@ namespace Summit
         public static float AirReach = 0.9f;
 
         /// <summary>A throw (-1..1) to the turn it asks for: none in the dead zone, then the curve up to 1 (all the edge
-        /// holds on corduroy) at SkidAt of the throw, then on in a straight line to 1 + SkidOver at the whole throw.</summary>
-        public static float Shape(float throw_)
+        /// holds on corduroy) at SkidAt of the throw, then on in a straight line to 1 + SkidOver at the whole throw.
+        /// `ride`: the ride's own share of SkidAt (RideFeel.SkidAt).</summary>
+        public static float Shape(float throw_, float ride = 1f)
         {
             float a = Mathf.Abs(Mathf.Clamp(throw_, -1f, 1f));
             if (a <= DeadZone) return 0f;
             a = (a - DeadZone) / (1f - DeadZone);
-            float knee = Mathf.Clamp(SkidAt, 0.3f, 1f);
+            float knee = Mathf.Clamp(SkidAt * ride, 0.3f, 1f);
             float u = a <= knee ? Mathf.Pow(a / knee, InputExpo) : 1f + SkidOver * (a - knee) / Mathf.Max(1e-3f, 1f - knee);
             return Mathf.Sign(throw_) * u;
         }
         /// <summary>Shape undone: the throw that asks for this turn (1: the whole carve), for the test tools' bots.</summary>
-        public static float Unshape(float turn)
+        public static float Unshape(float turn, float ride = 1f)
         {
             float u = Mathf.Abs(turn);
             if (u <= 1e-5f) return 0f;
-            float knee = Mathf.Clamp(SkidAt, 0.3f, 1f);
+            float knee = Mathf.Clamp(SkidAt * ride, 0.3f, 1f);
             float a = u <= 1f ? knee * Mathf.Pow(u, 1f / InputExpo) : knee + (1f - knee) * Mathf.Min(1f, (u - 1f) / Mathf.Max(1e-3f, SkidOver));
             return Mathf.Sign(turn) * Mathf.Min(1f, DeadZone + (1f - DeadZone) * a);
         }
         /// <summary>The whole throw's turn (1 + SkidOver, or 1 with no skid to ask for).</summary>
-        public static float ShapeMost => SkidAt >= 1f ? 1f : 1f + SkidOver;
+        public static float ShapeMost => ShapeMostOn(1f);
+        public static float ShapeMostOn(float ride) => SkidAt * ride >= 1f ? 1f : 1f + SkidOver;
 
         /// <summary>For the test tools' bots: the finger that asks the nose to turn at `rate` rad/s now (+ right), the
         /// TURN setting and the tuck undone. Past what the throw can ask it is the whole throw.</summary>
         public float ThrowFor(float rate)
         {
             float full = TurnFull(Speed) * Mathf.Lerp(1f, 0.7f, Tuck);
-            return Mathf.Clamp(Unshape(rate / Mathf.Max(1e-3f, full)) / Mathf.Clamp(TurnScale, 0.25f, 4f), -1f, 1f);
+            return Mathf.Clamp(Unshape(rate / Mathf.Max(1e-3f, full), feel.SkidAt) / Mathf.Clamp(TurnScale, 0.25f, 4f), -1f, 1f);
         }
         /// <summary>The finger that carves no harder than the edge holds here (never into a skid): ThrowFor, capped at
         /// `most` of what this snow holds.</summary>
@@ -363,10 +365,12 @@ namespace Summit
                 // a tube has no edge: gravity has it, leaning nudges its nose round, slowly, the nose swings back
                 // down the snow's own fall line, and the way it slides follows the nose a moment behind
                 float nose = Heading;
-                yaw = Steer * 0.75f - Mathf.Sin(nose - FallLine) * 1.1f * Mathf.Clamp01(sp / 5f);
-                fingerTurn = Steer * 0.75f;
+                // (ridetune: its own TURN SHARPNESS is how hard it leans, its GRIP how soon it goes where it points)
+                float leanTurn = Steer * 0.75f * TubeOwn(feel.TurnRate);
+                yaw = leanTurn - Mathf.Sin(nose - FallLine) * 1.1f * Mathf.Clamp01(sp / 5f);
+                fingerTurn = leanTurn;
                 nose = Mathf.Clamp(nose + yaw * dt, -MaxHeading, MaxHeading);
-                line = Mathf.Lerp(line, nose, 1f - Mathf.Exp(-2.5f * dt));
+                line = Mathf.Lerp(line, nose, 1f - Mathf.Exp(-2.5f * TubeOwn(feel.Grip) * dt));
                 Heading = nose;
                 Slip = 0f; Side = flat * Mathf.Sin(line - FallLine); sideNow = 0f;
             }
@@ -417,7 +421,7 @@ namespace Summit
                 if (released)
                 {
                     nose = Mathf.Lerp(nose, line, 1f - Mathf.Exp(-dt / Mathf.Max(0.01f, AlignTime)));
-                    float k = Mathf.SmoothStep(0f, 1f, (easeFor - CoastTime) / Mathf.Max(dt, ReturnIn)) * (1f - Mathf.Clamp01(Mathf.Abs(ask) / 0.08f));
+                    float k = Mathf.SmoothStep(0f, 1f, (easeFor - CoastTime * feel.Coast) / Mathf.Max(dt, ReturnIn)) * (1f - Mathf.Clamp01(Mathf.Abs(ask) / 0.08f));
                     gravity = sideSlope * FallPull * k;
                     float turned = gravity / across * dt;
                     float to = Mathf.Clamp(line + turned, -MaxHeading, MaxHeading);
@@ -427,13 +431,13 @@ namespace Summit
                 Heading = Mathf.Clamp(nose, -MaxHeading, MaxHeading);
                 Slip = Heading - line;
                 Side = flat * Mathf.Sin(line - FallLine);
-                sideNow = Mathf.Clamp(ask / ShapeMost + 0.35f * Mathf.Clamp(Slip / Mathf.Max(0.05f, SkidSlip), -1f, 1f), -1f, 1f);
+                sideNow = Mathf.Clamp(ask / ShapeMostOn(feel.SkidAt) + 0.35f * Mathf.Clamp(Slip / Mathf.Max(0.05f, SkidSlip), -1f, 1f), -1f, 1f);
                 // ---- what it costs: a carve next to nothing, a skid a lot (the more the nose is swung in past a
                 //      carve's own few degrees, and no more than the snow can push back with)
                 // (a carve's own slip is the way it goes following its nose a moment behind: not a skid, on any snow or ride)
                 float carveSlip = Mathf.Min(0.7f * SkidSlip, Mathf.Abs(line - lineWas) / dt * lagNow + 0.05f);
                 float skidding = Mathf.Clamp01((Mathf.Abs(Slip) - carveSlip) / Mathf.Max(0.05f, SkidSlip - carveSlip));
-                brake = SkidBrake * skidding * Mathf.Clamp01(sp / 8f) * Mathf.Min(1f, grip / Mathf.Max(1f, CarveG * AtSpeed(sp)))
+                brake = SkidBrake * feel.SkidBrake * skidding * Mathf.Clamp01(sp / 8f) * Mathf.Min(1f, grip / Mathf.Max(1f, CarveG * AtSpeed(sp)))
                       + CarveDrag * Mathf.Min(1f, ask * ask);
                 thrown = skidding;
                 // (the look: the pull across the path, and how hard that is for the edge, built fast and let go slower)

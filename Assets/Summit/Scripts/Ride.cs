@@ -36,6 +36,9 @@ namespace Summit
         /// <summary>(lipalign) How much of the jump assist it has (on Rider.LipStrength: RiderLipAlign): 1 on every ride
         /// as it ships, 0 none. The one number a ride has for it.</summary>
         public float JumpAssist = 1f;
+        /// <summary>(ridetune) How far across the thumb goes before it skids (on Rider.SkidAt), how hard a skid slows it (on
+        /// Rider.SkidBrake) and how long it runs straight on once let go (on Rider.CoastTime): 1 on every ride as it ships.</summary>
+        public float SkidAt = 1f, SkidBrake = 1f, Coast = 1f;
         /// <summary>How much of a landing's speed into the snow throws it back up again (0: the legs soak it all up).</summary>
         public float Bounce = 0f;
         /// <summary>Can it slide a rail? (If not it is knocked off the end of one: see Rider.TryGrind.)</summary>
@@ -224,6 +227,16 @@ namespace Summit
 
         public static int Count => all.Length;
         public static RideFeel Of(RideKind k) => all[Mathf.Clamp((int)k, 0, all.Length - 1)];
+
+        /// <summary>(ridetune) Every ride's numbers as the game ships with them, by slot (TopScores.Slot: the rides, then the
+        /// snow tube): what the TUNE tab's THIS RIDE sliders are percentages of. Never written to.</summary>
+        static readonly RideFeel[] shipped = System.Array.ConvertAll(all, f => f.Copy());
+        /// <summary>(ridetune) The snow tube's own numbers: it goes over the snowboard and ships with the snowboard's, but
+        /// tuning the one leaves the other alone.</summary>
+        public static readonly RideFeel Tube = all[0].Copy();
+        /// <summary>The numbers a slot rides on now, and those it ships with.</summary>
+        public static RideFeel OfSlot(int slot) => slot >= all.Length ? Tube : all[Mathf.Max(0, slot)];
+        public static RideFeel Shipped(int slot) => shipped[slot >= all.Length ? 0 : Mathf.Max(0, slot)];
 
         /// <summary>
         /// What a grind is called: on a rail (or a lift's cable) or a box, with the board a number of quarter turns

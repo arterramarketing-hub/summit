@@ -6,13 +6,15 @@ namespace Summit
     /// <summary>
     /// steerB: the feel's own numbers, live, for playtesting: the pause menu's TUNE tab draws one slider per knob (SettingsSheet
     /// AddSlider), each setting the very static the physics or the camera reads, so a value dragged mid-run is felt the
-    /// moment the run resumes. Kept in PlayerPrefs ("summit_tune_" + key); RESET TO DEFAULTS puts back the numbers the
+    /// moment the run resumes. Kept in PlayerPrefs ("summit_tune_" + key); RESET SHARED SLIDERS puts back the numbers the
     /// game ships with (taken from the statics before anything saved is applied).
     ///
     /// steerfeel: the steering is a new model (an edge that carves: RiderMove.cs), so the knobs are its own, ranged
     /// round its defaults, and what a player had saved for the old model's knobs is dropped once (Version): numbers
     /// tuned for the old steering would be nonsense on the new one, and some keys are reused. The TURN setting
     /// (SteerPrefs) goes back to its middle with them, for the same reason.
+    ///
+    /// ridetune: over them on the tab, each ride's own (RideKnob): what is being ridden now, against how it ships.
     /// </summary>
     public static class Tuning
     {
@@ -60,6 +62,41 @@ namespace Summit
         public static readonly List<Knob> Knobs = new List<Knob>();
         static bool loaded;
 
+        /// <summary>
+        /// (ridetune) One number of a ride's own (RideFeel), as a percentage of what that ride ships with: the TUNE tab's THIS
+        /// RIDE sliders, the same set for every ride, each ride's kept apart (by slot: TopScores.Slot). They write the
+        /// very numbers the physics reads (Rides.OfSlot), on top of the shared knobs above; at 100% nothing is changed.
+        /// </summary>
+        public class RideKnob
+        {
+            public string label, key;
+            public float min, max, step;
+            public System.Func<RideFeel, float> get;
+            public System.Action<RideFeel, float> set;
+            readonly float[] at = new float[TopScores.Count];
+            public RideKnob() { for (int i = 0; i < at.Length; i++) at[i] = 100f; }
+            /// <summary>It does nothing on the snow tube (no edge to set, skid or let go) or on the snowball (no tricks).</summary>
+            public bool notTube, notBall;
+            /// <summary>The ride has any of it to change (the snowball ships with no jump assist).</summary>
+            public bool Has(int slot) => get(Rides.Shipped(slot)) != 0f && !(notTube && slot >= Rides.Count) && !(notBall && slot == (int)RideKind.Snowball);
+            /// <summary>Where the slider stands for a ride (percent of its shipped number).</summary>
+            public float At(int slot) => at[slot];
+            public string Text(int slot) => Has(slot) ? at[slot].ToString("0") + "%" : "NONE";
+            public float T(int slot) => Mathf.InverseLerp(min, max, at[slot]);
+            public void SetT(int slot, float t) => Set(slot, Mathf.Lerp(min, max, Mathf.Clamp01(t)));
+            public void Set(int slot, float percent)
+            {
+                if (!Has(slot)) return;
+                at[slot] = Mathf.Round(Mathf.Clamp(percent, min, max) / step) * step;
+                float ships = get(Rides.Shipped(slot));
+                set(Rides.OfSlot(slot), at[slot] == 100f ? ships : ships * at[slot] / 100f);
+            }
+            public string Pref(int slot) => Prefix + "ride_" + (slot >= Rides.Count ? "tube" : ((RideKind)slot).ToString().ToLowerInvariant()) + "_" + key;
+        }
+        public static readonly List<RideKnob> RideKnobs = new List<RideKnob>();
+        static void R(string label, string key, float min, float max, float step, System.Func<RideFeel, float> get, System.Action<RideFeel, float> set, bool notTube = false, bool notBall = false)
+            => RideKnobs.Add(new RideKnob { notTube = notTube, notBall = notBall, label = label, key = key, min = min, max = max, step = step, get = get, set = set });
+
         static void K(string label, string key, float min, float max, float step, string unit, System.Func<float> get, System.Action<float> set)
             => Knobs.Add(new Knob { label = label, key = key, min = min, max = max, step = step, unit = unit, get = get, set = set, def = get() });
 
@@ -99,10 +136,23 @@ namespace Summit
             K("BALL MAX SIZE", "ballmax2", 3f, 12f, 0.1f, " m", () => Snowballs.MaxDiameter, v => Snowballs.MaxDiameter = v);
             K("BALL LOSS", "ballloss", 0.2f, 2.5f, 0.05f, "", () => Snowballs.LossScale, v => Snowballs.LossScale = v);
             K("BALL HEAVINESS", "ballheavy", 0f, 2f, 0.05f, "", () => Snowballs.Heaviness, v => Snowballs.Heaviness = v);
+            // ---- each ride's own (ridetune: Ride.cs). (named apart from the shared knobs: both are on the one tab)
+            R("TURN SHARPNESS", "turn", 40f, 200f, 5f, f => f.TurnRate, (f, v) => f.TurnRate = v);
+            R("EDGE TO EDGE", "edge", 40f, 200f, 5f, f => f.TurnResponse, (f, v) => f.TurnResponse = v, notTube: true);
+            R("GRIP", "grip", 40f, 200f, 5f, f => f.Grip, (f, v) => f.Grip = v);
+            R("SKID POINT", "skidat", 50f, 125f, 1f, f => f.SkidAt, (f, v) => f.SkidAt = v, notTube: true);
+            R("SKID SLOWDOWN", "skidbrake", 0f, 250f, 5f, f => f.SkidBrake, (f, v) => f.SkidBrake = v, notTube: true);
+            R("GLIDE", "coast", 0f, 300f, 5f, f => f.Coast, (f, v) => f.Coast = v, notTube: true);
+            R("TOP SPEED", "top", 70f, 130f, 1f, f => f.TopSpeed, (f, v) => f.TopSpeed = v);
+            R("JUMP POP", "pop", 40f, 180f, 5f, f => f.Pop, (f, v) => f.Pop = v);
+            R("AIR STEER", "air", 0f, 250f, 5f, f => f.AirControl, (f, v) => f.AirControl = v);
+            R("JUMP HELP", "lip", 0f, 200f, 5f, f => f.JumpAssist, (f, v) => f.JumpAssist = v);
+            R("SPIN SPEED", "spin", 50f, 180f, 5f, f => f.Spin, (f, v) => f.Spin = v, notBall: true);
+            R("FLIP SPEED", "flip", 50f, 180f, 5f, f => f.Flip, (f, v) => f.Flip = v, notBall: true);
         }
 
         /// <summary>The PlayerPrefs keys (the test tools pin them): the knobs', the version's, and the older versions'.</summary>
-        public static IEnumerable<string> Keys() { foreach (var k in Knobs) yield return Prefix + k.key; foreach (var k in OldKeys) yield return Prefix + k; }
+        public static IEnumerable<string> Keys() { foreach (var k in Knobs) yield return Prefix + k.key; foreach (var k in OldKeys) yield return Prefix + k; foreach (var k in RideKnobs) for (int i = 0; i < TopScores.Count; i++) yield return k.Pref(i); }
 
         /// <summary>
         /// Saved under an older version (or none): everything saved for the knobs is dropped, the TURN setting with it,
@@ -126,20 +176,36 @@ namespace Summit
             if (Migrate()) SteerPrefs.Apply();
             if (!Enabled) return;
             foreach (var k in Knobs) if (PlayerPrefs.HasKey(Prefix + k.key)) k.Set(PlayerPrefs.GetFloat(Prefix + k.key));
+            foreach (var k in RideKnobs) for (int i = 0; i < TopScores.Count; i++) if (PlayerPrefs.HasKey(k.Pref(i))) k.Set(i, PlayerPrefs.GetFloat(k.Pref(i)));
         }
 
         /// <summary>Keep one knob's value (as a drag on its slider ends).</summary>
         public static void Save(Knob k) { PlayerPrefs.SetFloat(Prefix + k.key, k.get()); PlayerPrefs.SetInt(VersionKey, Version); PlayerPrefs.Save(); }
 
-        /// <summary>Every knob back to the numbers the game ships with, and nothing saved.</summary>
-        public static void Reset()
+        /// <summary>(ridetune) Keep one ride's value of one of its own.</summary>
+        public static void Save(RideKnob k, int slot) { if (!k.Has(slot)) return; PlayerPrefs.SetFloat(k.Pref(slot), k.At(slot)); PlayerPrefs.SetInt(VersionKey, Version); PlayerPrefs.Save(); }
+
+        /// <summary>Everything back to the numbers the game ships with, the shared knobs and every ride's own, and nothing saved.</summary>
+        public static void Reset() { ResetShared(); for (int i = 0; i < TopScores.Count; i++) ResetRide(i); }
+
+        /// <summary>(ridetune) One ride's own back to what it ships with; every other ride's, and the shared knobs, as they are.</summary>
+        public static void ResetRide(int slot)
+        {
+            foreach (var k in RideKnobs) { k.Set(slot, 100f); PlayerPrefs.DeleteKey(k.Pref(slot)); }
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>The knobs every ride shares back to the numbers the game ships with; the rides' own as they are.</summary>
+        public static void ResetShared()
         {
             foreach (var k in Knobs) { k.set(k.def); PlayerPrefs.DeleteKey(Prefix + k.key); }
             PlayerPrefs.Save();
         }
 
         /// <summary>Anything moved off its default.</summary>
-        public static bool Changed { get { foreach (var k in Knobs) if (Mathf.Abs(k.get() - k.def) > k.step * 0.5f + 1e-5f) return true; return false; } }
+        public static bool Changed { get { foreach (var k in Knobs) if (Mathf.Abs(k.get() - k.def) > k.step * 0.5f + 1e-5f) return true; for (int i = 0; i < TopScores.Count; i++) if (RideChanged(i)) return true; return false; } }
+        /// <summary>(ridetune) Any of this ride's own moved.</summary>
+        public static bool RideChanged(int slot) { foreach (var k in RideKnobs) if (k.At(slot) != 100f) return true; return false; }
         public static bool Loaded => loaded;
     }
 }

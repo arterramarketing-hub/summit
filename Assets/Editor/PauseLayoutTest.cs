@@ -12,7 +12,7 @@ using Progress = Summit.Progress;
 /// Pro Max, an SE (16:9, the shortest iPhone) and an iPad (3:4): PAUSED (or SETTINGS), RESUME and RESTART RUN (or
 /// DONE) and every tab inside the safe area and clear of each other, the rows shown inside the safe area and under the
 /// tabs, and RESUME / DONE answering a tap where they are drawn. On TUNE (more rows than any screen has room for) the
-/// list scrolls under a finger: dragged up, its last row (RESET TO DEFAULTS) comes into view inside the safe area and
+/// list scrolls under a finger: dragged up, its last row (RESET SHARED SLIDERS) comes into view inside the safe area and
 /// answers a tap; a drag that starts on a slider and goes up and down scrolls and leaves the slider as it was. The
 /// menu opens on its first tab every time.
 /// Lines start PAUSELAYOUT; the last is "PAUSELAYOUT done: N checks, M failure(s)". Exits 1 on any failure.
@@ -293,19 +293,19 @@ public static class PauseLayoutTest
         // TUNE: the list under a finger
         hud.ShowTab(4);
         Canvas.ForceUpdateCanvases();
-        int reset = RowIndex("TUNE", "RESET TO DEFAULTS"), first = RowIndex("TUNE", "CARVE GRIP");
-        var resetRt = (RectTransform)Deep(Sheet, "RESET TO DEFAULTS");
-        var firstRt = (RectTransform)Deep(Sheet, "CARVE GRIP");
+        int reset = RowIndex("TUNE", "RESET SHARED SLIDERS"), first = RowIndex("TUNE", "THIS RIDE");
+        var resetRt = (RectTransform)Deep(Sheet, "RESET SHARED SLIDERS");
+        var firstRt = (RectTransform)Deep(Sheet, "THIS RIDE");
         var view = View;
         Rect win = view != null ? Px(view) : Px(firstRt);
-        // a finger on a row's name near the foot of the list, pushed up to near its top, three times over
+        // a finger on a row's name near the foot of the list, pushed up to near its top, over and over
         float gx = Mathf.Lerp(win.xMin, win.xMax, 0.15f);
         Vector2 low = new Vector2(gx, win.yMin + win.height * 0.08f), high = new Vector2(gx, win.yMax - win.height * 0.08f);
-        for (int n = 0; n < 3; n++) Swipe(low, high, 12);
+        for (int n = 0; n < 9; n++) Swipe(low, high, 12);   // (ridetune: a longer list)
         Canvas.ForceUpdateCanvases();
         var rp = Seen(resetRt, out bool resetSeen);
         bool whole = resetSeen && Mathf.Abs(rp.height - Px(resetRt).height) < 1f;
-        Check($"{ph.name} TUNE: dragged up, the last row (RESET TO DEFAULTS) comes into view, whole, inside the safe area",
+        Check($"{ph.name} TUNE: dragged up, the last row (RESET SHARED SLIDERS) comes into view, whole, inside the safe area",
               whole && Within(rp, SafePx(ph)), $"seen {R(rp)} of {R(Px(resetRt))}, safe {R(SafePx(ph))}");
         if (shots) Shot($"{dir}/18-{ph.name}-pause-tune-scrolled-{tag}.png", ph);
         // and it answers a tap there: a knob moved, RESET puts it back
@@ -316,24 +316,24 @@ public static class PauseLayoutTest
         var f2 = Faults(ph, true, 4);
         Check($"{ph.name} TUNE scrolled to its foot: PAUSED, the buttons and the tabs still inside the safe area", f2.Count == 0, string.Join("; ", f2));
         // back down: the first row in view again; a drag that starts on a slider, up then down, leaves it as it was
-        for (int n = 0; n < 3; n++) Swipe(high, low, 12);
+        for (int n = 0; n < 9; n++) Swipe(high, low, 12);
         Canvas.ForceUpdateCanvases();
         var fp = Seen(firstRt, out bool firstSeen);
         Check($"{ph.name} TUNE: dragged back down, the first row is in view again", firstSeen && Mathf.Abs(fp.height - Px(firstRt).height) < 1f, R(fp));
-        float grip = Rider.CarveG;
-        Rect rail = Px((RectTransform)Deep(firstRt, "Rail"));
+        float turn = r.Feel.TurnRate;
+        Rect rail = Px((RectTransform)Deep(Deep(Sheet, "TURN SHARPNESS"), "Rail"));
         Vector2 Along(float t) => new Vector2(Mathf.Lerp(rail.xMin, rail.xMax, t), rail.center.y);
         Vector2 on = Along(0.95f);
         hud.OnPauseSettings(Cam(on));
         for (int i = 1; i <= 10; i++) hud.PauseDrag(Cam(on + Vector2.up * (win.height * 0.3f * i / 10f)), true);
         hud.PauseDrag(Cam(on), true); hud.PauseDrag(Cam(on), false);
-        Check($"{ph.name} TUNE: a drag that starts on a slider and runs up the list leaves the slider where it was", Mathf.Abs(Rider.CarveG - grip) < 1e-4f, $"{grip:0.00} -> {Rider.CarveG:0.00}");
+        Check($"{ph.name} TUNE: a drag that starts on a slider and runs up the list leaves the slider where it was", Mathf.Abs(r.Feel.TurnRate - turn) < 1e-4f, $"{turn:0.00} -> {r.Feel.TurnRate:0.00}");
         // and a finger along a slider still sets it
         on = Along(0.1f);
         hud.OnPauseSettings(Cam(on));
         for (int i = 1; i <= 6; i++) hud.PauseDrag(Cam(on + Vector2.right * (i * 4f)), true);
         hud.PauseDrag(Cam(Along(0.9f)), true); hud.PauseDrag(Cam(Along(0.9f)), false);
-        Check($"{ph.name} TUNE: a finger along a slider still sets it", Rider.CarveG > grip + 0.05f, $"{grip:0.00} -> {Rider.CarveG:0.00}");
+        Check($"{ph.name} TUNE: a finger along a slider still sets it", r.Feel.TurnRate > turn + 0.05f, $"{turn:0.00} -> {r.Feel.TurnRate:0.00}");
         Tuning.Reset();
 
         // the menu opens on its first tab every time

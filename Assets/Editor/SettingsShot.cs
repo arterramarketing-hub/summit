@@ -107,12 +107,12 @@ public static class SettingsShot
             hud.OnPauseSettings(sheet.RowPoint(blood, true));
             Check(sheet.RowText(blood) == was, "a tap where a hidden tab's row would be does nothing");
             Check(!hud.transform.Find("Safe/RestartButton").gameObject.activeInHierarchy, "the PAUSE button is hidden under the menu");
-            // (steerB) the TUNE tab: live sliders, dragged; kept; RESET TO DEFAULTS
+            // (steerB) the TUNE tab: live sliders, dragged; kept; RESET SHARED SLIDERS
             hud.OnPauseSettings(sheet.TabPoint(4));
             Check(hud.PauseTab == 4 && Hud.TabName[4] == "TUNE", "a tap on TUNE shows the TUNE tab");
             {
-                int sr = sheet.RowIndex("TUNE", "TIGHTEST CARVE"), rs = sheet.RowIndex("TUNE", "RESET TO DEFAULTS");
-                Check(sr >= 0 && sheet.RowSlider(sr) && rs >= 0, "TUNE has its sliders and RESET TO DEFAULTS");
+                int sr = sheet.RowIndex("TUNE", "TIGHTEST CARVE"), rs = sheet.RowIndex("TUNE", "RESET SHARED SLIDERS");
+                Check(sr >= 0 && sheet.RowSlider(sr) && rs >= 0, "TUNE has its sliders and RESET SHARED SLIDERS");
                 float def = Rider.CarveRadius;
                 hud.OnPauseSettings(sheet.SliderPoint(sr, 0.9f)); float hi = Rider.CarveRadius;
                 Check(hi > def + 0.05f && hud.PauseDrag(sheet.SliderPoint(sr, 0.9f), true), $"a finger on TIGHTEST CARVE's rail sets it ({def:0.00} -> {hi:0.00}) and holds it");
@@ -128,7 +128,7 @@ public static class SettingsShot
                 Shoot(cam, Path.Combine(outDir, "pause_tune_moved.png"));
                 // (fixui: TUNE's rows scroll, so a touch there is a tap once the finger lifts without moving)
                 hud.OnPauseSettings(sheet.RowPoint(rs, true)); hud.PauseDrag(sheet.RowPoint(rs, true), false);
-                Check(Mathf.Approximately(Rider.CarveRadius, def) && !PlayerPrefs.HasKey(Tuning.Prefix + "radius") && !Tuning.Changed, $"RESET TO DEFAULTS puts every knob back ({Rider.CarveRadius:0.00}, camera ease {ChaseCamera.YawEase:0.00} s)");
+                Check(Mathf.Approximately(Rider.CarveRadius, def) && !PlayerPrefs.HasKey(Tuning.Prefix + "radius") && !Tuning.Changed, $"RESET SHARED SLIDERS puts every knob back ({Rider.CarveRadius:0.00}, camera ease {ChaseCamera.YawEase:0.00} s)");
                 Debug.Log("SETTINGSSHOT tune rows: " + string.Join(" | ", System.Linq.Enumerable.Select(Tuning.Knobs, k => k.label + " " + k.Text)));
             }
             for (int k = 0; k < Hud.TabName.Length; k++)

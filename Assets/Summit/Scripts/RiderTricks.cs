@@ -348,7 +348,7 @@ namespace Summit
             if (EachTap) BikeWhirlStep(dt, grabbing);
 
             // ---- left / right: the spin
-            float spinRate = SpinRate * (Tube ? 1f : feel.Spin), flipRate = FlipRate * feel.Flip;
+            float spinRate = SpinRate * (Tube ? TubeOwn(feel.Spin) : feel.Spin), flipRate = FlipRate * feel.Flip;
             float ax = Mathf.Abs(TrickX);
             bool on = xOn ? ax > FlickOff : ax >= FlickAt;
             int dir = TrickX > 0f ? 1 : -1;
@@ -367,7 +367,7 @@ namespace Summit
             xOn = on;
 
             // ---- up / down: flips (on a tube, a roll over with it: the Bail Roll)
-            if (Tube) flipRate = FlipRate * 0.8f;
+            if (Tube) flipRate = FlipRate * 0.8f * TubeOwn(feel.Flip);
             {
                 float ay = Mathf.Abs(TrickY);
                 bool yon = yOn ? ay > FlickOff : ay >= FlickAt;

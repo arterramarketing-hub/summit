@@ -104,7 +104,7 @@ namespace Summit
                 }
             }
             float target = gsHalves * Mathf.PI, left = Mathf.Abs(target - gsNow);
-            float rate = SpinRate * GroundSpinShare * (Tube ? 1f : Mathf.Lerp(1f, feel.Spin, 0.5f));   // (the slow spinners half as much slower: a toboggan's 720 in 2 s, not 2.5)
+            float rate = SpinRate * GroundSpinShare * (Tube ? TubeOwn(feel.Spin) : Mathf.Lerp(1f, feel.Spin, 0.5f));   // (the slow spinners half as much slower: a toboggan's 720 in 2 s, not 2.5)
             float w = Mathf.Min(rate, Mathf.Max(rate * 0.4f, left * 12f));   // (eased into the stop)
             gsNow = Mathf.MoveTowards(gsNow, target, w * dt);
             if (Mathf.Abs(target - gsNow) < 1e-3f) GroundSpinDone();

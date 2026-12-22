@@ -452,7 +452,7 @@ public static class SteerTest
         if (!kept) Fail($"TUNE {first.label}: saved at {moved}, it came back as {first.get()}");
         Tuning.Reset();
         bool reset = !Tuning.Changed && !PlayerPrefs.HasKey(Tuning.Prefix + first.key);
-        if (!reset) Fail("TUNE: RESET TO DEFAULTS did not put every knob back");
+        if (!reset) Fail("TUNE: a reset did not put every knob back");
         Debug.Log($"STEER tune: {knobs} sliders, each at its default inside its range and moving its number; numbers saved for the old steering dropped at the start: {stood} (version {Tuning.Version}); a knob saved now comes back: {kept}; RESET clears it: {reset}");
         Debug.Log("STEER tune rows: " + string.Join(" | ", System.Linq.Enumerable.Select(Tuning.Knobs, k => $"{k.label} {k.Text} ({k.Format(k.min)} to {k.Format(k.max)})")));
     }

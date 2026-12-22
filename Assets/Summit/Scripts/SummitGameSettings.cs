@@ -123,12 +123,22 @@ namespace Summit
             if (Tuning.Enabled)
             {
                 int tune = s.AddTab(Hud.TabName[4]);
+                // (ridetune) first the ride's own, for whatever is being ridden now; then what every ride shares
+                int Slot() => TopScores.Slot(rider.Ride, rider.Tube);
+                s.AddHeading(tune, "THIS RIDE", () => RideName);
+                foreach (var k in Tuning.RideKnobs)
+                {
+                    var kk = k;
+                    s.AddSlider(tune, kk.label, () => kk.Text(Slot()), () => kk.T(Slot()), t => kk.SetT(Slot(), t), () => Tuning.Save(kk, Slot()), () => kk.Has(Slot()));
+                }
+                s.AddButton(tune, "RESET THIS RIDE", "RESET", () => { Tuning.ResetRide(Slot()); hud.RefreshPause(); });
+                s.AddHeading(tune, "SHARED BY ALL RIDES", () => "");
                 foreach (var k in Tuning.Knobs)
                 {
                     var kk = k;
                     s.AddSlider(tune, kk.label, () => kk.Text, () => kk.T, t => kk.T = t, () => Tuning.Save(kk));
                 }
-                s.AddButton(tune, "RESET TO DEFAULTS", "RESET", () => { Tuning.Reset(); hud.RefreshPause(); });
+                s.AddButton(tune, "RESET SHARED SLIDERS", "RESET", () => { Tuning.ResetShared(); hud.RefreshPause(); });
             }
         }
     }
