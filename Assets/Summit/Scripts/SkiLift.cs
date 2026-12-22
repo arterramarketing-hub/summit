@@ -115,21 +115,30 @@ namespace Summit
         /// </summary>
         Part SplitBar(Part ch)
         {
-            if (ch.mesh == null || !ch.mesh.isReadable) return null;
+            // (Lift.fbx has to be imported readable: otherwise there is nothing to cut and the bar stays down at the stations)
+            if (ch.mesh == null || !ch.mesh.isReadable) { Debug.LogWarning("SkiLift: the chair's mesh can't be read, so its bar can't lift (Read/Write on Lift.fbx)"); return null; }
             var src = ch.mesh;
             var v = src.vertices;
             var g = new Vector3[v.Length];
             float cw = 0f;
             for (int i = 0; i < v.Length; i++) { g[i] = ch.local.MultiplyPoint3x4(v[i]); cw = Mathf.Max(cw, Mathf.Abs(g[i].x)); }
             Vector3 armA = BarPivot, armB = new Vector3(0f, LiftRiders.BarY, LiftRiders.BarZ);
-            bool IsBar(Vector3 p)
+            bool Front(Vector3 p) => p.z > 0.33f && p.y < -2.25f;   // the bar itself and its footrests, ahead of the seat
+            // along an arm, from the pivot (0) to the bar (1), at the chair's ends; -1 off its line
+            float OnArm(Vector3 p)
             {
-                if (p.z > 0.33f && p.y < -2.25f) return true;
-                if (Mathf.Abs(p.x) < cw - 0.09f) return false;
-                // along an arm: from the pivot to the bar, at the chair's ends
+                if (Mathf.Abs(p.x) < cw - 0.09f) return -1f;
                 var q = new Vector3(0f, p.y, p.z); var ab = armB - armA;
                 float t = Mathf.Clamp01(Vector3.Dot(q - armA, ab) / ab.sqrMagnitude);
-                return (armA + ab * t - q).magnitude < 0.055f && t > 0.12f;
+                return (armA + ab * t - q).magnitude < 0.055f ? t : -1f;
+            }
+            // (an arm is one tube, every triangle of it reaching from the pivot to the bar: all of it on the line, and
+            // out past the middle, which the frame's own tubes meeting at the pivot are not)
+            bool IsBar(Vector3 p, Vector3 q, Vector3 r)
+            {
+                if (Front(p) && Front(q) && Front(r)) return true;
+                float a = OnArm(p), b = OnArm(q), c = OnArm(r);
+                return a >= 0f && b >= 0f && c >= 0f && Mathf.Max(a, Mathf.Max(b, c)) > 0.5f;
             }
             var bodyTri = new List<int>(); var barTri = new List<int>();
             var subs = new List<int[]>();
@@ -138,7 +147,7 @@ namespace Summit
                 var tri = src.GetTriangles(sm);
                 for (int i = 0; i < tri.Length; i += 3)
                 {
-                    bool bar = IsBar(g[tri[i]]) && IsBar(g[tri[i + 1]]) && IsBar(g[tri[i + 2]]);
+                    bool bar = IsBar(g[tri[i]], g[tri[i + 1]], g[tri[i + 2]]);
                     (bar ? barTri : bodyTri).AddRange(new[] { tri[i], tri[i + 1], tri[i + 2] });
                 }
             }
@@ -916,7 +925,7 @@ namespace Summit
         /// </summary>
         void Chairs(Vector3 p)
         {
-            chair.list.Clear(); chairLod.list.Clear();
+            chair.list.Clear(); chairLod.list.Clear(); chairBar?.list.Clear();
             for (int i = 0; i < 4; i++) { riders[i].list.Clear(); ridersLod[i].list.Clear(); }
             double clock = Clock;
             float t = (float)(clock % 3600.0);

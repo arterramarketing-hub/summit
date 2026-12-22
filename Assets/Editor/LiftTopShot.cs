@@ -12,7 +12,7 @@ using Summit;
 /// camp; from high above the camp's front; and straight down. The lift and its unload run a while first, so its chairs
 /// carry people and some have come off and ride in.
 /// Batch (graphics): -executeMethod LiftTopShot.Run; SUMMIT_LIFTTOP_OUT: the folder (LiftTopShots). Logs the top's
-/// numbers (LIFTTOP lines).
+/// numbers (LIFTTOP lines). SUMMIT_LIFTTOP_BAR=1: only a chair's restraint bar, down, on its way up and up.
 /// </summary>
 public static class LiftTopShot
 {
@@ -134,6 +134,7 @@ public static class LiftTopShot
             if (top == null) return;
             Run(70f, st + side * 6f);
         });
+        if (System.Environment.GetEnvironmentVariable("SUMMIT_LIFTTOP_BAR") == "1") { BarShots(); return; }
         // 1. arriving on a chair: seated on one coming up the last span before the station, looking up the line at it
         // and the camp beyond
         steps.Add(() =>
@@ -428,6 +429,59 @@ public static class LiftTopShot
         var tw = new System.Text.StringBuilder();
         for (int i = 0; i < top.nodeS.Length; i++) { var p = top.At(top.nodeS[i], 0f, 0f); tw.Append($"({p.x - cx:0},{p.z:0}) "); }
         Log("grid line nodes " + tw);
+    }
+
+    /// <summary>One chair with people on it, followed up to the top station: its bar down, on its way up, and up.</summary>
+    static void BarShots()
+    {
+        int chairNo = -1;
+        steps.Add(() =>
+        {
+            if (top == null) return;
+            Place(st + side * 20f, 0f);
+            var part = typeof(SkiLift).GetField("chairBar", NP).GetValue(lift);
+            Log($"{tag}: the chair's bar is {(part == null ? "NOT its own piece (it can't lift)" : "its own piece")}");
+            // the next chair due 45 m short of the top station, with the most people on it of the next few
+            float at45 = top.cum[top.Spans + 1] - 45f; int most = -1; float wait = 0f;
+            for (int c = 0; c < top.chairs; c++)
+            {
+                SkiLift.ChairAt(top, c, lapClock, out float d, out int lap);
+                float togo = at45 - d;
+                if (togo < 0f || togo > top.spacing * 6f) continue;
+                float h = Slope.Hash01(c + top.id * 977, lap, 151);   // (how many ride it: LiftRiders.AboardOf)
+                int aboard = h < 0.27f ? 0 : h < 0.47f ? 1 : h < 0.70f ? 2 : h < 0.85f ? 3 : 4;
+                if (aboard > most) { most = aboard; chairNo = c; wait = togo / LiftLine.Speed; }
+            }
+            Log($"{tag}: following chair {chairNo}, {most} aboard, in {wait:0.0} s");
+            Run(Mathf.Max(0.1f, wait), st + side * 6f);
+        });
+        foreach (var (name, before) in new[] { ("down", 34f), ("rising", 15.5f), ("up", 7f) })
+        {
+            // (the ride there in a step of its own: everything it drew is spent by the next one, or the chair is drawn once for each)
+            steps.Add(() =>
+            {
+                if (top == null || chairNo < 0) return;
+                SkiLift.ChairAt(top, chairNo, lapClock, out float d, out _);
+                float togo = top.cum[top.Spans + 1] - before - d;
+                if (togo > 0.01f) Run(togo / LiftLine.Speed, st + side * 6f);
+                terrain.Prewarm(); props.Prewarm();
+            });
+            foreach (bool close in new[] { true, false })
+                steps.Add(() =>
+                {
+                    if (top == null || chairNo < 0) return;
+                    var m = SkiLift.ChairAt(top, chairNo, lapClock, out float d, out _);
+                    var look = m.MultiplyPoint3x4(new Vector3(0f, -2.3f, 0.2f));
+                    // (from the outer side of the line, ahead of the chair: nothing between)
+                    float outer = Vector3.Dot(m.GetColumn(0), look - top.At(Vector3.Dot(look - top.top, top.dir), 0f, look.y)) >= 0f ? 1f : -1f;
+                    var eye = m.MultiplyPoint3x4(close ? new Vector3(outer * 3.4f, -1.9f, 2.4f) : new Vector3(outer * 8f, -1.6f, 6f));
+                    cam.GetComponent<ChaseCamera>().enabled = false;
+                    cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye, Vector3.up)); cam.fieldOfView = close ? 48f : 52f;
+                    Run(1f / 30f, eye);
+                    Log($"{tag}: {name}: {top.cum[top.Spans + 1] - d:0.0} m short of the station, the bar {SkiLift.BarUp(top, d) * 100f:0}% up");
+                    Shoot($"{tag}-18-bar-{name}{(close ? "-close" : "")}.png", 1600, 1000);
+                });
+        }
     }
 
     static void Place(Vector3 p, float yaw)

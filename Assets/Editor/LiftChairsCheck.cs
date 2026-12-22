@@ -99,7 +99,7 @@ public static class LiftChairsCheck
         int frames = 0, expectedAll = 0, drawnAll = 0, phoneAll = 0, partlyAll = 0, listedMissing = 0, extras = 0, worstGap = 0;
         int towersExpected = 0, towersDrawn = 0, towersPhone = 0;
         float worstGapM = 0f, nearestMissing = float.MaxValue;
-        int ridersWith = 0, ridersMissing = 0;
+        int ridersWith = 0, ridersMissing = 0, barFramesWrong = 0, barWorst = 0;
         Vector3 eye = Vector3.zero;
         LiftRiders.Seen = (id, c, lap, pos, count, shown) =>
         {
@@ -129,6 +129,8 @@ public static class LiftChairsCheck
             // what SkiLift listed this frame
             listed.Clear();
             var nearL = L(chair); var farL = L(chairLod);
+            var barNow = Field("chairBar");
+            if (barNow != null && L(barNow).Count != nearL.Count) { barFramesWrong++; barWorst = Mathf.Max(barWorst, L(barNow).Count - nearL.Count); }
             bool nearMesh = HasMesh(chair), farMesh = HasMesh(chairLod);
             foreach (var m in nearL) { var q = (Vector3)m.GetColumn(3); var k = (q.x, q.z); listed.TryGetValue(k, out int f); listed[k] = f | 1; }
             foreach (var m in farL) { var q = (Vector3)m.GetColumn(3); var k = (q.x, q.z); listed.TryGetValue(k, out int f); listed[k] = f | 2; }
@@ -214,13 +216,33 @@ public static class LiftChairsCheck
             if (pl.expected == 0 && pl.towersExpected == 0) continue;
             sb.AppendLine($"LIFTCHAIRS   lift {kv.Key}: chairs {pl.expected} in view, editor {pl.drawn}, phone {pl.phone}, partly {pl.partly}, worst gap {pl.worstGap} ({pl.worstGapM:0} m); towers {pl.towersExpected}, editor {pl.towersDrawn}, phone {pl.towersPhone}");
         }
+        // (the restraint bar: cut from the chair's model at start, which needs the model readable, as a build keeps it;
+        // and one drawn for each near chair every frame, not a pile left over from the frames before)
+        // (its arms go with it: what swings reaches up to the pivot, and nothing of the chair's own is left out at the bar)
+        bool arms = false;
+        if (Field("chairBar") != null)
+        {
+            var pt = Field("chairBar").GetType();
+            float Reach(object part, System.Func<Vector3, float> of)
+            {
+                var me = (Mesh)pt.GetField("mesh").GetValue(part); var lo = (Matrix4x4)pt.GetField("local").GetValue(part);
+                var v = me.vertices; float r = float.MinValue;
+                foreach (int i in me.triangles) r = Mathf.Max(r, of(lo.MultiplyPoint3x4(v[i])));
+                return r;
+            }
+            float top = Reach(Field("chairBar"), q => q.y), front = Reach(chair, q => q.y < -1f ? q.z : float.MinValue);
+            arms = top > SkiLift.BarPivot.y - 0.1f && front < 0.33f;
+            sb.AppendLine($"LIFTCHAIRS the bar's piece reaches up to y {top:0.00} (its pivot {SkiLift.BarPivot.y:0.00}); the rest of the chair reaches out to z {front:0.00} (the bar {LiftRiders.BarZ:0.00})");
+        }
+        bool bar = arms && barFramesWrong == 0;
+        sb.AppendLine($"LIFTCHAIRS the restraint bar: {(Field("chairBar") == null ? "NOT its own piece: it stays down at the stations" : "its own piece, lifts at the stations")}; frames with more or fewer bars than near chairs: {barFramesWrong} (worst {barWorst} too many)");
         Debug.Log(sb.ToString());
         System.IO.Directory.CreateDirectory("Logs");
         System.IO.File.WriteAllText("Logs/liftchairs.txt", sb.ToString());
         SkiLift.TestClock = -1.0;
         Physics.simulationMode = SimulationMode.FixedUpdate;
         TestPrefs.Restore();
-        bool ok = phoneAll == expectedAll && towersPhone == towersExpected && worstGap == 0 && listedMissing == 0 && extras == 0 && ridersMissing == 0;
+        bool ok = phoneAll == expectedAll && towersPhone == towersExpected && worstGap == 0 && listedMissing == 0 && extras == 0 && ridersMissing == 0 && bar;
         TestHarness.Exit(ok ? 0 : 1);
     }
 
