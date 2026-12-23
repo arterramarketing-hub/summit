@@ -63,6 +63,7 @@ namespace Summit
             public readonly List<Vector3> rideWay = new List<Vector3>();  // (the Summit top, LiftTop) the way into the camp, for the share who ride in
             public readonly List<(PersonLook look, int seat, Vector3 at, Vector3 travel)> arriving = new List<(PersonLook, int, Vector3, Vector3)>();
             public float lastTick = -1f;
+            public IEnumerator<bool> filling;   // (its people being made, one a frame: Spread)
             public int seenAt = -1;   // (the chairs' count when it last ticked: LiftRiders.SeenCount)
             public readonly List<Agent> people = new List<Agent>();
             public Vector3 P(float u, float v) => Snow(st + side * u + dir * v);
@@ -106,6 +107,7 @@ namespace Summit
             go.transform.SetParent(parent, false);
             var e = go.AddComponent<LiftEnds>();
             e.target = target; e.lit = lit;
+            Spread = !Application.isBatchMode;
             Instance = e;
             LiftRiders.Unloaded = e.OffChair;
             return e;
@@ -805,12 +807,13 @@ namespace Summit
             Plan();
             clock += dt;
             Sight(eye);
+            bool built = false;   // (Spread: one end's things a frame)
             // the ends in range are built; those well out of it go
             foreach (var e in ends)
             {
                 float d = Vector3.Distance(Flat(eye), Flat(e.st));
-                if (e.root == null && d < BuildRange) Build(e);
-                else if (e.root != null && d > DropRange) { foreach (var a in e.people) Park(a); e.people.Clear(); if (Application.isPlaying) Destroy(e.root); else DestroyImmediate(e.root); e.root = null; }
+                if (e.root == null && d < BuildRange) { if (d < AtOnce || !Spread || !built) { Build(e); built = true; } }
+                else if (e.root != null && d > DropRange) { e.filling = null; foreach (var a in e.people) Park(a); e.people.Clear(); if (Application.isPlaying) Destroy(e.root); else DestroyImmediate(e.root); e.root = null; }
             }
             if (!PeopleKit.Ok) return;
             // people: the nearest ends in PeopleRange get theirs, up to the cap
@@ -822,6 +825,7 @@ namespace Summit
                 // a chair goes by: the bottom's front group loads and the rest move up; at the top its riders get off
                 // (the same people: LiftRiders.Unloaded; without the chairs' people, someone new)
                 float T = Interval(e.lift);
+                if (e.filling != null) e.lastTick = clock;   // (no chair for them until they are all there)
                 int chair = Mathf.FloorToInt(clock / T);
                 if (Mathf.FloorToInt(e.lastTick / T) != chair)
                 {
@@ -1003,8 +1007,17 @@ namespace Summit
             foreach (var e in byDistance)
             {
                 bool want = Vector3.Distance(Flat(e.st), Flat(eye)) < PeopleRange + 20f && budget > 0;
-                if (!want) { foreach (var a in e.people) Park(a); e.people.Clear(); continue; }
-                if (e.people.Count == 0) Populate(e, budget);
+                if (!want) { e.filling = null; foreach (var a in e.people) Park(a); e.people.Clear(); continue; }
+                if (e.people.Count == 0 && e.filling == null) e.filling = Populate(e, budget);
+                if (e.filling != null)
+                {
+                    // a person a frame while they are still too far off to be seen (they show from PeopleRange); all
+                    // at once when already near (a new mountain, a respawn beside a lift)
+                    bool all = !Spread || Vector3.Distance(Flat(e.st), Flat(eye)) < AtOnce;
+                    bool more; do more = e.filling.MoveNext(); while (more && all);
+                    if (more) break;   // (the next end's when this one's are done, so the cap holds)
+                    e.filling = null;
+                }
                 budget -= e.people.Count;
             }
         }
@@ -1045,27 +1058,38 @@ namespace Summit
 
         PersonLook NextLook() => PersonLook.Random(70000 + spawned++ * 37 + (int)(Slope.Seed % 991), 0.5f);
 
-        void Populate(End e, int budget)
+        /// <summary>
+        /// Making a dozen people in one frame, each with a head of their own shape, was the stutter on the way down to
+        /// every lift (50-80 ms on the phone, 8-20 MB thrown away): in the game they are made one a frame. The batch
+        /// tools have them all at once, as before.
+        /// </summary>
+        public static bool Spread;
+        const float AtOnce = 90f;
+
+        /// <summary>An end's people, a step for each made.</summary>
+        IEnumerator<bool> Populate(End e, int budget)
         {
             if (!e.top)
             {
                 int q = Mathf.Min(e.queue.Count, Mathf.Max(0, budget - 5));
-                for (int i = 0; i < q; i++) { var a = Take(e, Job.Queue); if (a == null) return; a.slot = i; a.pos = a.goal = e.queue[i]; a.yaw = Yaw(e.queue[Mathf.Max(0, i - 1)] - e.queue[i], -e.dir); }
-                if (e.hutDoor != Vector3.zero) { var lf = Take(e, Job.Liftie); if (lf != null) { lf.pos = lf.goal = e.hutDoor; lf.yaw = Yaw(e.load - e.hutDoor, e.side); } }
+                for (int i = 0; i < q; i++) { var a = Take(e, Job.Queue); if (a == null) yield break; a.slot = i; a.pos = a.goal = e.queue[i]; a.yaw = Yaw(e.queue[Mathf.Max(0, i - 1)] - e.queue[i], -e.dir); yield return true; }
+                if (e.hutDoor != Vector3.zero) { var lf = Take(e, Job.Liftie); if (lf != null) { lf.pos = lf.goal = e.hutDoor; lf.yaw = Yaw(e.load - e.hutDoor, e.side); } yield return true; }
                 if (e.chatA != Vector3.zero)
                 {
-                    var c1 = Take(e, Job.Chat); var c2 = Take(e, Job.Chat);
+                    var c1 = Take(e, Job.Chat); if (c1 != null) { c1.pos = e.chatA; c1.yaw = Yaw(e.chatB - e.chatA, e.dir); }
+                    yield return true;
+                    var c2 = Take(e, Job.Chat);
                     if (c1 != null && c2 != null) { c1.pos = e.chatA; c2.pos = e.chatB; c1.partner = c2; c2.partner = c1; c1.yaw = Yaw(c2.pos - c1.pos, e.dir); c2.yaw = Yaw(c1.pos - c2.pos, e.dir); }
+                    yield return true;
                 }
                 if (e.clickIn != Vector3.zero) { var ck = Take(e, Job.ClickIn); if (ck != null) { ck.pos = e.clickIn; ck.yaw = Yaw(-e.dir, e.dir); ck.until = 6f; } }
             }
             else
             {
                 Agent g = null, pt = null;
-                if (e.goggles != Vector3.zero) { g = Take(e, Job.Goggles); if (g != null) { g.pos = e.goggles; g.yaw = Yaw(e.dir + e.side, e.dir); } }
-                if (e.point != Vector3.zero) { pt = Take(e, Job.Point); if (pt != null) { pt.pos = e.point; pt.yaw = Yaw(e.dir + e.side * 0.6f, e.dir); } }
+                if (e.goggles != Vector3.zero) { g = Take(e, Job.Goggles); if (g != null) { g.pos = e.goggles; g.yaw = Yaw(e.dir + e.side, e.dir); } yield return true; }
+                if (e.point != Vector3.zero) { pt = Take(e, Job.Point); if (pt != null) { pt.pos = e.point; pt.yaw = Yaw(e.dir + e.side * 0.6f, e.dir); if (g != null) pt.partner = g; } yield return true; }
                 if (e.sit != Vector3.zero) { var s = Take(e, Job.Sit); if (s != null) { s.pos = e.sit; s.yaw = Yaw(e.side + e.dir * 0.5f, e.dir); } }
-                if (pt != null && g != null) { pt.partner = g; }
             }
             e.lastTick = clock;
         }

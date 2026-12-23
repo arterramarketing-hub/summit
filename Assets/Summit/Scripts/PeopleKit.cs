@@ -38,6 +38,9 @@ namespace Summit
             public Mesh Body, Legs;                    // with the rest pose in uv2/uv3 (and smoothed normals in the tangents)
             public ClothWind.Shapes BodyWind, LegsWind;   // their shapes for the air to blow into (ClothWind)
             public Mesh gearSrc, headSrc;
+            // (their arrays, read out of the meshes once: each read is a copy of the whole array, and every new shape
+            // of head read them all again, most of a megabyte thrown away for each person made)
+            public Vector3[] headV, headN; public Vector2[] headUv; public BoneWeight[] headW; public int[] headTris, gearTris; public Matrix4x4[] headBind;
             public int[] gearCell, headCell;           // each vertex's palette swatch (MakeHero.py's PAL index)
             public readonly Dictionary<int, Mesh> gears = new Dictionary<int, Mesh>(), heads = new Dictionary<int, Mesh>();
         }
@@ -187,6 +190,12 @@ namespace Summit
 
         // ---------------------------------------------------------------- the gear and the head, in every shape a look needs
 
+        // (work lists, kept and used again: main thread only, one shape at a time)
+        static readonly List<Vector3> hV = new List<Vector3>(), hN = new List<Vector3>(), hSkin = new List<Vector3>();
+        static readonly List<Vector2> hUv = new List<Vector2>();
+        static readonly List<BoneWeight> hW = new List<BoneWeight>();
+        static readonly List<int> hKeep = new List<int>();
+
         /// <summary>The gear (boots, gloves, the pack if the look has one) for a look's cut.</summary>
         public static Mesh Gear(PersonLook l)
         {
@@ -194,8 +203,8 @@ namespace Summit
             int key = l.pack != null ? 1 : 0;
             if (c.gears.TryGetValue(key, out var have) && have != null) return have;
             var src = c.gearSrc; var cell = c.gearCell;
-            var tris = src.triangles;
-            var keep = new List<int>(tris.Length);
+            var tris = c.gearTris ??= src.triangles;
+            var keep = hKeep; keep.Clear();
             for (int t = 0; t < tris.Length; t += 3)
             {
                 bool drop = false;
@@ -222,9 +231,10 @@ namespace Summit
             if (c.heads.TryGetValue(key, out var have) && have != null) return have;
             var src = c.headSrc; var cell = c.headCell;
             var meshToModel = c.meshToModel; var modelToMesh = c.modelToMesh;
-            var v = new List<Vector3>(src.vertices); var n = new List<Vector3>(src.normals); var uv = new List<Vector2>(src.uv);
-            var w = new List<BoneWeight>(src.boneWeights);
-            var tris = src.triangles;
+            if (c.headV == null) { c.headV = src.vertices; c.headN = src.normals; c.headUv = src.uv; c.headW = src.boneWeights; c.headTris = src.triangles; c.headBind = src.bindposes; }
+            var v = hV; var n = hN; var uv = hUv; var w = hW; var tris = c.headTris;
+            v.Clear(); n.Clear(); uv.Clear(); w.Clear();
+            v.AddRange(c.headV); n.AddRange(c.headN); uv.AddRange(c.headUv); w.AddRange(c.headW);
             bool beanie = l.head == PersonHead.Beanie;
             // the helmet's rim is made of frame swatch faces joined to the shell: find them by the faces they share
             var shell = new bool[v.Count];
@@ -236,7 +246,7 @@ namespace Summit
                 if (!any) continue;
                 for (int k = 0; k < 3; k++) if (cell[tris[t + k]] == CFrame) rim[tris[t + k]] = true;
             }
-            var keep = new List<int>(tris.Length);
+            var keep = hKeep; keep.Clear();
             for (int t = 0; t < tris.Length; t += 3)
             {
                 bool drop = false;
@@ -305,7 +315,7 @@ namespace Summit
             if (v.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv);
             mesh.boneWeights = w.ToArray();
-            mesh.bindposes = src.bindposes;
+            mesh.bindposes = c.headBind;
             mesh.SetTriangles(keep, 0);
             mesh.RecalculateBounds();
             c.heads[key] = mesh;
@@ -321,7 +331,7 @@ namespace Summit
         static void Face(Builder add, List<Vector3> v, int[] cell, List<int> tris, Matrix4x4 meshToModel, Matrix4x4 modelToMesh, bool female)
         {
             // the skin's triangles, in the model's frame (it faces -z)
-            var skin = new List<Vector3>();
+            var skin = hSkin; skin.Clear();
             float gogLow = float.MaxValue;
             for (int i = 0; i < v.Count; i++)
             {

@@ -38,8 +38,15 @@ namespace Summit
 
         // ---- the clips
         class Clip { public string name; public int samples, frames; public bool loop; public float fps; public Quaternion[] rot; public Vector3[] hips; }
-        readonly List<Clip> clips = new List<Clip>();
-        readonly Dictionary<string, int> clipIds = new Dictionary<string, int>();
+        /// <summary>
+        /// A clip table, decoded: read only, so everybody whose bones it moves shares the one copy. (Each person made
+        /// used to read and decode the file again and keep their own: 4 MB a person thrown at the collector, 2.6 of it
+        /// kept, and most of the stutter on the way down to a lift.)
+        /// </summary>
+        class Table { public long size; public List<string> bones; public readonly List<Clip> clips = new List<Clip>(); public readonly Dictionary<string, int> ids = new Dictionary<string, int>(); }
+        static readonly Dictionary<TextAsset, Table> tables = new Dictionary<TextAsset, Table>();
+        List<Clip> clips = new List<Clip>();
+        Dictionary<string, int> clipIds = new Dictionary<string, int>();
         float[] weight, target, time, rate;
         bool[] held;     // a clip whose time is set from outside (the walk, by the stride), not advanced here
         Quaternion[] acc;
@@ -58,8 +65,13 @@ namespace Summit
                 UpperLeg[s] = F(sd + "UpperLeg"); LowerLeg[s] = F(sd + "LowerLeg"); Foot[s] = F(sd + "Foot");
             }
             if (table == null || Root == null || Hips == null || Head == null) return;
-            var names = Read(table.bytes);
-            if (names == null) return;
+            if (!tables.TryGetValue(table, out var tab) || tab.size != table.dataSize)   // (its size: baked again in the editor)
+            {
+                tab = Read(table.bytes);
+                if (tab == null) return;
+                tab.size = table.dataSize; tables[table] = tab;
+            }
+            var names = tab.bones; clips = tab.clips; clipIds = tab.ids;
             bone = new Transform[names.Count]; bindRot = new Quaternion[names.Count];
             for (int i = 0; i < names.Count; i++)
             {
@@ -76,8 +88,9 @@ namespace Summit
             Ok = hipsIndex >= 0 && UpperLeg[0] != null && UpperArm[0] != null;
         }
 
-        List<string> Read(byte[] data)
+        static Table Read(byte[] data)
         {
+            var tab = new Table();
             using (var r = new BinaryReader(new MemoryStream(data)))
             {
                 if (r.ReadInt32() != 0x4F524548 || r.ReadInt32() != 1) { Debug.LogWarning("HeroRig: not a hero clip table"); return null; }
@@ -96,10 +109,11 @@ namespace Summit
                             c.rot[f * nb + b] = new Quaternion(r.ReadInt16() * k, r.ReadInt16() * k, r.ReadInt16() * k, r.ReadInt16() * k);
                         c.hips[f] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                     }
-                    clipIds[c.name] = clips.Count;
-                    clips.Add(c);
+                    tab.ids[c.name] = tab.clips.Count;
+                    tab.clips.Add(c);
                 }
-                return names;
+                tab.bones = names;
+                return tab;
             }
         }
 
