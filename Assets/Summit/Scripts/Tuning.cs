@@ -77,8 +77,10 @@ namespace Summit
             public RideKnob() { for (int i = 0; i < at.Length; i++) at[i] = 100f; }
             /// <summary>It does nothing on the snow tube (no edge to set, skid or let go) or on the snowball (no tricks).</summary>
             public bool notTube, notBall;
+            /// <summary>(boardfeel) It is about the skid at the end of the throw: nothing on a ride that carves there (RideFeel.Dig).</summary>
+            public bool skid;
             /// <summary>The ride has any of it to change (the snowball ships with no jump assist).</summary>
-            public bool Has(int slot) => get(Rides.Shipped(slot)) != 0f && !(notTube && slot >= Rides.Count) && !(notBall && slot == (int)RideKind.Snowball);
+            public bool Has(int slot) => get(Rides.Shipped(slot)) != 0f && !(notTube && slot >= Rides.Count) && !(notBall && slot == (int)RideKind.Snowball) && !(skid && Rides.Shipped(slot).Dig > 0f);
             /// <summary>Where the slider stands for a ride (percent of its shipped number).</summary>
             public float At(int slot) => at[slot];
             public string Text(int slot) => Has(slot) ? at[slot].ToString("0") + "%" : "NONE";
@@ -94,8 +96,8 @@ namespace Summit
             public string Pref(int slot) => Prefix + "ride_" + (slot >= Rides.Count ? "tube" : ((RideKind)slot).ToString().ToLowerInvariant()) + "_" + key;
         }
         public static readonly List<RideKnob> RideKnobs = new List<RideKnob>();
-        static void R(string label, string key, float min, float max, float step, System.Func<RideFeel, float> get, System.Action<RideFeel, float> set, bool notTube = false, bool notBall = false)
-            => RideKnobs.Add(new RideKnob { notTube = notTube, notBall = notBall, label = label, key = key, min = min, max = max, step = step, get = get, set = set });
+        static void R(string label, string key, float min, float max, float step, System.Func<RideFeel, float> get, System.Action<RideFeel, float> set, bool notTube = false, bool notBall = false, bool skid = false)
+            => RideKnobs.Add(new RideKnob { skid = skid, notTube = notTube, notBall = notBall, label = label, key = key, min = min, max = max, step = step, get = get, set = set });
 
         static void K(string label, string key, float min, float max, float step, string unit, System.Func<float> get, System.Action<float> set)
             => Knobs.Add(new Knob { label = label, key = key, min = min, max = max, step = step, unit = unit, get = get, set = set, def = get() });
@@ -141,12 +143,16 @@ namespace Summit
             R("EDGE TO EDGE", "edge", 40f, 200f, 5f, f => f.TurnResponse, (f, v) => f.TurnResponse = v, notTube: true);
             R("GRIP", "grip", 40f, 200f, 5f, f => f.Grip, (f, v) => f.Grip = v);
             R("SKID POINT", "skidat", 50f, 125f, 1f, f => f.SkidAt, (f, v) => f.SkidAt = v, notTube: true);
-            R("SKID SLOWDOWN", "skidbrake", 0f, 250f, 5f, f => f.SkidBrake, (f, v) => f.SkidBrake = v, notTube: true);
+            R("SKID SLOWDOWN", "skidbrake", 0f, 250f, 5f, f => f.SkidBrake, (f, v) => f.SkidBrake = v, notTube: true, skid: true);
+            // (boardfeel: NONE on a ride that has none of it: the snowboard's)
+            R("CARVE WEIGHT", "weight", 0f, 250f, 5f, f => f.Weight, (f, v) => f.Weight = v, notTube: true);
+            R("FULL TURN", "dig", 0f, 250f, 5f, f => f.Dig, (f, v) => f.Dig = v, notTube: true);
             R("GLIDE", "coast", 0f, 300f, 5f, f => f.Coast, (f, v) => f.Coast = v, notTube: true);
             R("TOP SPEED", "top", 70f, 130f, 1f, f => f.TopSpeed, (f, v) => f.TopSpeed = v);
             R("JUMP POP", "pop", 40f, 180f, 5f, f => f.Pop, (f, v) => f.Pop = v);
             R("AIR STEER", "air", 0f, 250f, 5f, f => f.AirControl, (f, v) => f.AirControl = v);
             R("JUMP HELP", "lip", 0f, 200f, 5f, f => f.JumpAssist, (f, v) => f.JumpAssist = v);
+            R("RAIL HELP", "rail", 0f, 250f, 5f, f => f.RailReach, (f, v) => f.RailReach = v, notTube: true, notBall: true);
             R("SPIN SPEED", "spin", 50f, 180f, 5f, f => f.Spin, (f, v) => f.Spin = v, notBall: true);
             R("FLIP SPEED", "flip", 50f, 180f, 5f, f => f.Flip, (f, v) => f.Flip = v, notBall: true);
         }

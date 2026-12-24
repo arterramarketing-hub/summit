@@ -219,7 +219,7 @@ namespace Summit
                     off = past ? Mathf.Max(off, lane) : lane;
                 }
                 else if (past) continue;
-                if (off <= feat.halfWidth + (s >= -near ? LockSide : LockLinedUp)) return true;
+                if (off <= feat.halfWidth + (s >= -near ? LockSideNow : LockLinedUp)) return true;
             }
             return false;
         }

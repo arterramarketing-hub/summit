@@ -141,11 +141,11 @@ public static class TreeContactTest
             best = Mathf.Min(best, Clearance(t, trunk));
         }
         // (a small tree snapped at the snow is gone from the forest by the time it is reported: judged by the board's
-        // nearest to where its trunk broke, against the body's reach and a thin trunk's girth)
-        if (trunk && best == float.MaxValue)
+        // nearest to where its trunk broke, against the body's reach and a thin trunk's girth; whatever else stands near)
+        if (trunk)
         {
             Vector3 d = at - stepFrom; d.y = 0f;
-            best = Mathf.Max(0f, d.magnitude - Forest.ThinGirth);
+            best = Mathf.Min(best, Mathf.Max(0f, d.magnitude - Forest.ThinGirth));
         }
         if (best <= TreeBreak.BodyR) T.touched++;
         else if (best <= TreeBreak.BodyR + Clear) T.grazed++;

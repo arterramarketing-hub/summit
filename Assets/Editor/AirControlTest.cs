@@ -41,7 +41,7 @@ public static class AirControlTest
         r.Crash += why => lastCrash = why;
         var dressing = Object.FindFirstObjectByType<CourseDressing>();
         if (dressing != null) { var tgt = dressing.target; dressing.target = null; dressing.Rebuild(); dressing.target = tgt; }
-        Debug.Log($"AIRCTL air drift {Rider.AirDrift:0.0} m/s^2 at a whole drag, at most {Rider.AirSideMost:0.0} m/s over an air, whole at {Rider.AirReach * RiderTricks_FlickAt():0.00} of the throw in a trick air");
+        Debug.Log($"AIRCTL air drift {Rider.AirDrift:0.0} m/s^2 at a whole drag, at most {Rider.AirSideMost:0.0} m/s over an air (on this ride {r.Feel.AirControl:0.00} times that), whole at {Rider.AirReach * RiderTricks_FlickAt():0.00} of the throw in a trick air");
         float most = 0f, least = 99f; int measured = 0;
         try
         {
@@ -64,7 +64,7 @@ public static class AirControlTest
                         if (!st.flew) { Fail($"{name}: steered {(s > 0 ? "right" : "left")}, it never left the snow"); continue; }
                         float shift = (st.land.x - flat.land.x) * Mathf.Sign(s);
                         float airT = Mathf.Min(st.air, flat.air);
-                        float bound = Rider.AirSideMost * airT + 0.25f;
+                        float bound = Rider.AirSideMost * r.Feel.AirControl * airT + 0.25f;
                         Debug.Log($"AIRCTL {name} {(s > 0 ? "right" : "left")}: {st.air:0.00} s in the air (hands off {flat.air:0.00} s), the landing {shift:+0.00;-0.00} m the finger's way (bound {bound:0.0} m), {Vector2.Distance(new Vector2(st.land.x, st.land.z), new Vector2(flat.land.x, flat.land.z)):0.00} m from the hands-off landing; sideways {st.at05:0.00} m/s 0.05 s after the finger went over; {(st.crash ? "CRASHED '" + lastCrash + "'" : "rode away")}, trick {st.trick}");
                         if (airT >= 0.8f)
                         {

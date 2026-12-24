@@ -118,8 +118,13 @@ public static class SteerTest
         }
         Across(r);
 
-        // ---- skid: the whole throw against the whole carve
+        // ---- skid: the whole throw against the whole carve (on skis: the board does not skid there, next)
+        r.SetRide(RideKind.Skis);
         Skid(r);
+        r.SetRide(RideKind.Snowboard);
+
+        // ---- the snowboard's own (boardfeel)
+        Board(r, speeds);
 
         // ---- precision: a simulated player at a 2 m target 60 m ahead
         Precision(r);
@@ -363,6 +368,55 @@ public static class SteerTest
     }
 
     // ================================================================= the rides
+
+    /// <summary>
+    /// (boardfeel) What the owner asked of the snowboard, on corduroy: the carve has weight (its last tenth comes later than
+    /// with none) and starts no later for it; the whole throw goes on carving, tighter than the whole carve by most of
+    /// RideFeel.Dig, no skid and next to no speed lost; and every other ride and the tube still ride without any of it.
+    /// </summary>
+    static void Board(Rider r, float[] speeds)
+    {
+        Surfaces.Force = SnowMix.Only(Snow.Corduroy);
+        var f = Summit.Rides.Of(RideKind.Snowboard); float weight = f.Weight, resp = f.TurnResponse;
+        foreach (float v in speeds)
+        {
+            Response(r, v, Rider.Unshape(1f), out float t1, out float t90, out float at05);
+            Reverse(r, v, Rider.Unshape(1f), out float tZero, out float tBack);
+            f.Weight = 0f; f.TurnResponse = 1f;   // (the board as it was)
+            Response(r, v, Rider.Unshape(1f), out float t1W, out float t90W, out float at05W);
+            Reverse(r, v, Rider.Unshape(1f), out float tZeroW, out float tBackW);
+            f.Weight = weight; f.TurnResponse = resp;
+            Debug.Log($"STEER board weight at {v * 3.6f:0} km/h: {at05:0.00} m/s sideways after 0.05 s (as it was {at05W:0.00}), 1 m/s in {T(t1)} ({T(t1W)}), nine tenths of the carve in {T(t90)} ({T(t90W)}); flipped, turning the other way in {T(tZero)} ({T(tZeroW)}), nine tenths in {T(tBack)} ({T(tBackW)})");
+            if (at05 < 0.97f * at05W || t1 > t1W + 0.001f) Fail($"board at {v * 3.6f:0} km/h: the weight makes it answer later ({at05:0.00} m/s after 0.05 s against {at05W:0.00}, 1 m/s in {T(t1)} against {T(t1W)})");
+            if (tZero > tZeroW + 0.02f) Fail($"board at {v * 3.6f:0} km/h: flipped, it starts to turn the other way in {T(tZero)} against {T(tZeroW)}");
+            if (t90 < t90W + 0.02f) Fail($"board at {v * 3.6f:0} km/h: no weight in the carve (nine tenths of it in {T(t90)}, {T(t90W)} without)");
+            Arc(r, v, Rider.Unshape(1f), out float rC, out _, out _, out _, out int nC);
+            Arc(r, v, 1f, out float rF, out float spread, out float slip, out float lat, out int nF);
+            Debug.Log($"STEER board whole throw at {v * 3.6f:0} km/h: a {rF:0.0} m arc against the whole carve's {rC:0.0} m, steady within {spread * 100f:0}%, pull {lat:0} m/s^2, nose {slip * Mathf.Rad2Deg:0} deg in");
+            if (nC < 8 || nF < 8) { Fail($"board at {v * 3.6f:0} km/h: the whole throw's arc could not be measured ({nC}, {nF} steps)"); continue; }
+            if (rF > rC / (1f + 0.75f * f.Dig)) Fail($"board at {v * 3.6f:0} km/h: the whole throw is not much tighter than the whole carve ({rF:0.0} m, {rC:0.0} m)");
+            if (slip > 0.4f * Rider.SkidSlip) Fail($"board at {v * 3.6f:0} km/h: the whole throw has the nose {slip * Mathf.Rad2Deg:0} deg in: a skid");
+        }
+        Free(r, 30f, 250f, 0f, out _, out float endS, out _);
+        Free(r, 30f, 250f, 1f, out float meanK, out float endK, out float slipK);
+        Debug.Log($"STEER board weaving on the whole throw, 250 m from 108 km/h: {meanK * 3.6f:0} km/h on average, {endK * 3.6f:0} at the end against {endS * 3.6f:0} straight ({100f * (1f - endK / endS):0}% slower), nose {slipK * Mathf.Rad2Deg:0} deg in at most");
+        if (endK < 0.8f * endS) Fail($"board: the whole throw costs {100f * (1f - endK / endS):0}% of the speed (a fifth at most asked: it carves)");
+        // (across the hill, held there: how a board that does not skid is slowed)
+        foreach (float side in new[] { 1.3f, -1.3f })
+        {
+            Settle(r, 30f);
+            float v0 = r.Speed, t = 0f, air = 0f;
+            for (; t < 6f && r.Speed > 8f && !r.Crashed; t += Dt) { r.Steer = CarveBot.ForWay(r, r.FallLine + side); StepHeld(r, 0f); if (r.Airborne) air += Dt; }
+            Debug.Log($"STEER board turned {(side > 0f ? "right" : "left")} across the hill from 108 km/h: {v0 * 3.6f:0} to {r.Speed * 3.6f:0} km/h in {t:0.0} s ({air:0.0} s of it in the air)");
+        }
+        Surfaces.Force = null;
+        for (int s = 0; s < TopScores.Count; s++)
+        {
+            var o = Summit.Rides.Shipped(s);
+            if (s != (int)RideKind.Snowboard && (o.Weight != 0f || o.Dig != 0f || o.RailReach != 1f || o.RailAngle != Rider.LockAngle)) Fail($"{TopScores.Name(s)} has some of the snowboard's own feel");
+        }
+        if (Summit.Rides.Shipped(Summit.Rides.Count).AirControl != 1f || Summit.Rides.Tube.TurnResponse != 1f) Fail("the snow tube has the snowboard's air or edge");
+    }
 
     static void RideKinds(Rider r)
     {

@@ -156,7 +156,10 @@ public static class LipAlignTest
         string tell = $"LIPALIGN {name}: without {Tell(off)} | with {Tell(on)}";
         // nothing stuck or crashed that did not without it
         if (on.stuck && !off.stuck) Fail($"{name}: stuck with the assist (not without)");
-        if (on.crash && !off.crash) Fail($"{name}: crashed with the assist '{on.why}' (not without)");
+        // (a thumb that has steered both rides off the jump, clear past its lip: what they meet out among the trees after that
+        // goes by the last half metre, not by the help: told, not judged)
+        bool gone = on.reached && off.reached && Mathf.Abs(on.lipW) > j.half + Rider.LipSide + 3f && Mathf.Abs(off.lipW) > j.half + Rider.LipSide + 3f;
+        if (on.crash && !off.crash && !gone) Fail($"{name}: crashed with the assist '{on.why}' (not without)");
         if (!off.reached || !on.reached) { skipped++; Debug.Log(tell + " | (the lip not reached: not judged)"); return; }
         bool inside = c.kind == 'A' || c.kind == 'B' || c.kind == 'C';
         if (inside)

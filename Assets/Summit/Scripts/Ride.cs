@@ -12,8 +12,9 @@ namespace Summit
 
     /// <summary>
     /// How one ride feels: a handful of multipliers on the rider's carving model (RiderMove.cs), so every ride goes
-    /// through the same physics and the same upgrades, power-ups and avalanche. The snowboard is all ones: it is
-    /// the model as it was tuned, and choosing it changes nothing.
+    /// through the same physics and the same upgrades, power-ups and avalanche. One is the model as it was tuned, on the
+    /// snowboard; the snowboard's own since (boardfeel, the owner's answers): a carve with weight in it that starts at
+    /// once, a whole throw that carves tighter and does not skid, a lot of say in the air, and rails for the asking.
     /// </summary>
     public class RideFeel
     {
@@ -39,6 +40,16 @@ namespace Summit
         /// <summary>(ridetune) How far across the thumb goes before it skids (on Rider.SkidAt), how hard a skid slows it (on
         /// Rider.SkidBrake) and how long it runs straight on once let go (on Rider.CoastTime): 1 on every ride as it ships.</summary>
         public float SkidAt = 1f, SkidBrake = 1f, Coast = 1f;
+        /// <summary>(boardfeel) What the last of the throw (past SkidAt) does. 0: it asks for more than the snow holds, a skid
+        /// (Rider.SkidOver). More: the edge digs in and holds this much more, so the arc goes on tightening, a carve to the
+        /// end of the throw (on ice, which does not hold a whole carve, it still slides).</summary>
+        public float Dig = 0f;
+        /// <summary>(boardfeel) The share of the edge that comes on behind the rest (Rider.WeightLag times as slowly): the
+        /// turn starts at once and goes on building, the rider's weight coming down onto it. 0: all of it together.</summary>
+        public float Weight = 0f;
+        /// <summary>(boardfeel) How near a rail, box or log it has to be to be taken onto it (on Rider.LockSide and the air's
+        /// reaches), and how nearly along it (deg): RiderLockOn.</summary>
+        public float RailReach = 1f, RailAngle = Rider.LockAngle;
         /// <summary>How much of a landing's speed into the snow throws it back up again (0: the legs soak it all up).</summary>
         public float Bounce = 0f;
         /// <summary>Can it slide a rail? (If not it is knocked off the end of one: see Rider.TryGrind.)</summary>
@@ -118,6 +129,8 @@ namespace Summit
             new RideFeel
             {
                 Name = "SNOWBOARD",
+                // (TurnResponse: with a third of the edge behind the rest, the first of it is as quick as when it all came together)
+                TurnResponse = 1.6f, Weight = 0.35f, Dig = 0.35f, AirControl = 1.8f, RailReach = 0.5f, RailAngle = 20f,
                 Grabs = new[] { "Indy", "Melon", "Mute", "Method", "Stalefish", "Tail Grab", "Nose Grab", "Japan", "Roast Beef", "Crail", "Truck Driver" },
                 GrabCountsAs = new[] { "Indy", "Melon", "Mute", "Method", "Stalefish", "Tail Grab", "Nose Grab", "Japan Mute", "Roast Beef", "Crail", "Truck Driver Indy Melon" },
                 GrabBonus = new[] { 0, 0, 0, 50, 50, 0, 0, 100, 100, 75, 150 },
@@ -125,7 +138,7 @@ namespace Summit
             // Skis: two edges and a stance that faces the way you go. Quicker from side to side, a little further
             // across for the same drag and quicker to stop sliding, a little faster flat out in a tuck's low stance;
             // the pop off two long planks is smaller, and with a pole in each hand there is a little more say in
-            // the air.
+            // the air than most have (the snowboard has the most).
             new RideFeel
             {
                 Name = "SKIS",
@@ -231,12 +244,19 @@ namespace Summit
         /// <summary>(ridetune) Every ride's numbers as the game ships with them, by slot (TopScores.Slot: the rides, then the
         /// snow tube): what the TUNE tab's THIS RIDE sliders are percentages of. Never written to.</summary>
         static readonly RideFeel[] shipped = System.Array.ConvertAll(all, f => f.Copy());
-        /// <summary>(ridetune) The snow tube's own numbers: it goes over the snowboard and ships with the snowboard's, but
-        /// tuning the one leaves the other alone.</summary>
-        public static readonly RideFeel Tube = all[0].Copy();
+        /// <summary>(ridetune) The snow tube's own numbers: it goes over the snowboard, with none of the board's own feel (boardfeel).</summary>
+        public static readonly RideFeel Tube = TubeShips();
+        static readonly RideFeel shippedTube = TubeShips();
+        static RideFeel TubeShips()
+        {
+            var f = all[0].Copy(); var plain = new RideFeel();
+            f.TurnResponse = plain.TurnResponse; f.Weight = plain.Weight; f.Dig = plain.Dig; f.AirControl = plain.AirControl;
+            f.RailReach = plain.RailReach; f.RailAngle = plain.RailAngle;
+            return f;
+        }
         /// <summary>The numbers a slot rides on now, and those it ships with.</summary>
         public static RideFeel OfSlot(int slot) => slot >= all.Length ? Tube : all[Mathf.Max(0, slot)];
-        public static RideFeel Shipped(int slot) => shipped[slot >= all.Length ? 0 : Mathf.Max(0, slot)];
+        public static RideFeel Shipped(int slot) => slot >= all.Length ? shippedTube : shipped[Mathf.Max(0, slot)];
 
         /// <summary>
         /// What a grind is called: on a rail (or a lift's cable) or a box, with the board a number of quarter turns

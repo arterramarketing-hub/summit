@@ -22,7 +22,7 @@ using Summit;
 ///   - its lane, flight and landing are kept (Course.Keep) and have no kicker on them (4 m to the side, no more than a
 ///     kicker's low shoulder).
 /// And on three mountains, for each kind of ride-on feature there already was (the park's box and rail, a feature
-/// line's log, box and rail): ridden in on the snow beside its line (1.2 m past its edge: further than the old rule
+/// line's log, box and rail): ridden in on the snow beside its line (as far past its edge as the ride reaches, RideFeel.RailReach: further than the old rule
 /// reached): taken onto it and slid to its end; 4.5 m beside it: left alone; steering away from it: left alone; taken on
 /// and steering hard back out before its entry: let go of; with Rider.LockOn off: not taken (the old rule, for the
 /// comparison); and dropped onto it from the air 0.9 m off its line: caught. And
@@ -184,6 +184,20 @@ public static class LogGrindTest
     /// A ride from (x0, z0) at v (held on the snow, if hold) steering onto line(z), until zEnd or secs: what became of
     /// it on feature f (taken on from the snow, slid how far, left, flown, landed) and whether it was ever stuck.
     /// </summary>
+    /// <summary>(boardfeel) Above this z the board is kept exactly on the line it is given (the bot wanders up to a metre off it,
+    /// more than the snowboard's whole reach): where it was when it was taken on, or left alone, is then what the ride says.</summary>
+    static float pinTo = float.MinValue;
+    static void Pin(System.Func<float, float> line)
+    {
+        if (line == null || r.Z >= pinTo || r.Grinding || r.Crashed) return;
+        Vector3 p = r.Body.position, v = r.Body.linearVelocity;
+        float dx = line(p.z + 0.5f) - line(p.z - 0.5f), flat = new Vector2(v.x, v.z).magnitude;
+        r.Body.position = new Vector3(line(p.z), p.y, p.z);
+        Vector2 d = new Vector2(dx, 1f).normalized;
+        r.Body.linearVelocity = new Vector3(d.x * flat, v.y, d.y * flat);
+        r.Heading = Mathf.Atan2(d.x, d.y); r.Steer = 0f; Physics.SyncTransforms();
+    }
+
     static Out Ride(string name, Course.Feature f, float x0, float z0, float v, bool hold, System.Func<float, float> line, float secs, float zEnd, System.Action<float> each = null)
     {
         rides++;
@@ -203,6 +217,7 @@ public static class LogGrindTest
             {
                 r.Steer = line != null ? CarveBot.Onto(r, line, 2.4f, 12f, 1.5f) : 0f;
                 if (hold && !r.Airborne && !r.Grinding && !o.grind) { var vel = r.Body.linearVelocity; if (vel.magnitude > 1f) r.Body.linearVelocity = vel.normalized * v; }
+                Pin(line);
                 each?.Invoke(t);
                 bool was = r.Grinding && r.GrindFeature.id == f.id;
                 Vector3 pWas = r.transform.position; float spWas = r.Speed;
@@ -279,12 +294,16 @@ public static class LogGrindTest
         if (nearest < Windfall.TrickClear) Fail($"{id}: a box, a rail or a line's log {nearest:0} m from it");
 
         // from the snow: on its line and beside it, slow, typical and fast
-        foreach (var (off, v) in new[] { (0f, Lines.Speed), (1.6f, Lines.Speed), (-1.6f, Lines.Speed), (0f, Lines.SpeedLo), (0f, Lines.SpeedHi) })
+        // (beside it by as much as the ride is taken on from: RideFeel.RailReach)
+        float by = f.halfWidth + Close();
+        foreach (var (off, v) in new[] { (0f, Lines.Speed), (by, Lines.Speed), (-by, Lines.Speed), (0f, Lines.SpeedLo), (0f, Lines.SpeedHi) })
         {
             string name = $"{id} v{v:0} off{off:+0.0;-0.0;0}";
             float z0 = L.a.z - 40f;
             System.Func<float, float> line = z => L.LineX(z) + (z < L.a.z ? off : 0f);
-            var o = Ride(name, f, line(z0), z0, v, true, line, 14f, L.keepTo);   // (to the end of what is kept clear for it)
+            pinTo = off != 0f ? L.a.z : float.MinValue;
+            var o = Ride(name, f, line(z0), z0, v, true, line, 14f, L.keepTo);
+            pinTo = float.MinValue;   // (to the end of what is kept clear for it)
             Debug.Log($"LOG {name}: {Tell(o)}");
             if (o.crashed) { Fail($"{name}: crashed '{o.crash}' at z{o.rodeTo:0}"); continue; }
             if (!o.locked) Fail($"{name}: not taken onto it from the snow");
@@ -296,6 +315,18 @@ public static class LogGrindTest
             if (o.leave < o.enter - 1f) Fail($"{name}: lost speed on it ({o.enter:0.0} to {o.leave:0.0} m/s)");
             if (o.met > 0 || o.glances > 0) Fail($"{name}: met {o.met} thing(s), {o.glances} tree(s), on its lane or landing");
             if (o.grindPts <= 0 || o.airName == null) Fail($"{name}: not scored as a grind and an air (grind {o.grindPts}, air {o.airName ?? "none"})");
+        }
+        // further off than the ride is taken on from: left alone, and past it without harm
+        foreach (float off in new[] { Far(f), -Far(f) })
+        {
+            string name = $"{id} too far beside it, off{off:+0.0;-0.0}";
+            float z0 = L.a.z - 40f;
+            pinTo = L.a.z + 7f;
+            var o = Ride(name, f, L.LineX(z0) + off, z0, Lines.Speed, true, z => L.LineX(z) + off, 5f, L.b.z + 20f);
+            pinTo = float.MinValue;
+            Debug.Log($"LOG {name}: {Tell(o)}");
+            if (o.locked) Fail($"{name}: taken onto it from there");
+            if (o.crashed) Fail($"{name}: crashed '{o.crash}'");
         }
         // slowly: taken on at 9 m/s, slid, dropped off its top; at 3 m/s not taken on: over its low end or past it. Never stuck
         foreach (float v in new[] { 9f, 3f })
@@ -367,6 +398,11 @@ public static class LogGrindTest
         return Mathf.Lerp(f.a.x, f.b.x, Mathf.Clamp01((z - f.a.z) / (f.b.z - f.a.z)));
     }
 
+    /// <summary>(boardfeel) How far past its edge the ride is still taken onto it from the snow, with a little to spare for the bot's
+    /// wandering, and how far off its line is too far.</summary>
+    static float Close() => Mathf.Max(0.75f, 1.2f * r.Feel.RailReach);
+    static float Far(Course.Feature f) => f.halfWidth + Rider.LockSide * r.Feel.RailReach + 0.7f;
+
     static string NameOf(Course.Feature f) => f.id >= Windfall.IdBase ? "windfall" : (f.id % 16 >= 4 ? "line " : "park ") + f.kind.ToString().ToLower();
 
     static void Existing(int seed)
@@ -382,7 +418,33 @@ public static class LogGrindTest
                 string id = $"seed{seed} {kind} (cycle {c}, z{f.a.z:0})";
                 float v = 30f, z0 = f.a.z - 35f;
                 // (beside it by more than the old rule reached: its half-width and 0.65 m)
-                float beside = f.halfWidth + 1.2f;
+                float beside = f.halfWidth + Close();
+                pinTo = f.a.z;
+                foreach (float off in new[] { Far(f), -Far(f) })
+                {
+                    // (boardfeel: not close enough: left alone)
+                    string name = $"{id} too far beside it, off{off:+0.0;-0.0}";
+                    System.Func<float, float> line = z => FeatX(f, z) + off;
+                    var o = Ride(name, f, line(z0), z0, v, true, line, 4f, f.a.z + 25f);
+                    Debug.Log($"LOG {name}: {Tell(o)}");
+                    if (o.locked || o.grind) Fail($"{name}: taken onto it from there");
+                }
+                {
+                    // (boardfeel: close by its entry but going 26 degrees across it: not lined up, left alone)
+                    rides++;
+                    string name = $"{id} across its entry at 26 deg";
+                    Vector3 e = Course.FeaturePoint(f, 0f), d = Quaternion.Euler(0f, 26f, 0f) * new Vector3(f.Dir.x, 0f, f.Dir.z).normalized;
+                    Vector3 from = e - d * 9f;
+                    Start(from.x, from.z, v);
+                    bool locked = false; System.Action<Course.Feature> onLock = g => { if (g.id == f.id) locked = true; };
+                    r.LockedOnto += onLock;
+                    r.Body.linearVelocity = Vector3.ProjectOnPlane(d, Slope.Normal(from.x, from.z)).normalized * v;
+                    r.Heading = Mathf.Atan2(d.x, d.z);
+                    for (int k = 0; k < 90 && !r.Crashed; k++) { r.Steer = 0f; Step(k); }
+                    r.LockedOnto -= onLock;
+                    Debug.Log($"LOG {name}: {(locked ? "taken onto it" : "left alone")}");
+                    if (locked) Fail($"{name}: taken onto it, not lined up with it");
+                }
                 foreach (float off in new[] { beside, -beside })
                 {
                     string name = $"{id} off{off:+0.0;-0.0}";
@@ -405,7 +467,9 @@ public static class LogGrindTest
                     // steering hard away as it comes in beside it: left alone
                     string name = $"{id} steering away off+{beside:0.0}";
                     System.Func<float, float> line = z => FeatX(f, z) + beside;
+                    pinTo = f.a.z - 16f;
                     var o = Ride(name, f, line(z0), z0, v, true, line, 4f, f.a.z + 25f, t => { if (r.Z > f.a.z - 16f && !r.Grinding) r.Steer = 0.9f; });
+                    pinTo = f.a.z;
                     Debug.Log($"LOG {name}: {Tell(o)}");
                     if (o.locked || o.grind) Fail($"{name}: taken onto it while steering away from it");
                 }
@@ -447,6 +511,7 @@ public static class LogGrindTest
                     Debug.Log($"LOG {name}: {(grind ? "caught it" : "missed it")}{(locked ? " (as from the snow)" : "")}");
                     if (!grind) Fail($"{name}: a landing 0.9 m off its line was not caught");
                 }
+                pinTo = float.MinValue;
             }
         foreach (var want in new[] { "park box", "park rail" })
             if (!seen.Contains(want)) Fail($"seed{seed}: no {want} to ride");
@@ -473,10 +538,10 @@ public static class LogGrindTest
                 var feel = Summit.Rides.Of(kind);
                 foreach (var (fn, f) in new[] { ("box", box), ("rail", rail), ("windfall", wind) })
                 {
-                    string name = $"seed{seed} {rn} onto the {fn}, 1.4 m beside it";
+                    string name = $"seed{seed} {rn} onto the {fn}, {(kind == RideKind.Snowboard && !tube ? "close" : "1.4 m")} beside it";
                     bool isWind = Windfall.Is(f.id);
                     float v = isWind ? 40f : 28f, z0 = f.a.z - 35f;
-                    System.Func<float, float> line = z => (isWind ? logs[0].LineX(z) : FeatX(f, z)) + (z < f.a.z ? 1.4f : 0f);
+                    System.Func<float, float> line = z => (isWind ? logs[0].LineX(z) : FeatX(f, z)) + (z < f.a.z ? (kind == RideKind.Snowboard && !tube ? f.halfWidth + 0.75f : 1.4f) : 0f);
                     rides++;
                     // (the ride is put on after the start: starting a run puts the saved one back)
                     Start(line(z0), z0, v);

@@ -21,7 +21,7 @@ public static class RideTuneTest
     const float Dt = 1f / 120f;
     static int fails, checks;
     static SummitGame game; static Rider r; static RiderBody body;
-    static readonly string[] OnSnow = { "turn", "edge", "grip", "skidat", "skidbrake", "coast", "top" };
+    static readonly string[] OnSnow = { "turn", "edge", "grip", "skidat", "skidbrake", "coast", "top", "weight", "dig" };
 
     static void Check(string what, bool ok, string got = "")
     {

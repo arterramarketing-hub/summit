@@ -28,7 +28,12 @@ namespace Summit
         /// <summary>From the snow: how far either side of the feature's edge (m), how long before its entry (s of travel, and
         /// in metres at least and at most), how far down it (m, and as a share of it), and within what angle of its line.</summary>
         public const float LockSide = 1.8f, LockLead = 0.28f, LockLeadMin = 3f, LockLeadMax = 12f, LockInto = 6f, LockIntoShare = 0.35f, LockAngle = 32f;
-        static readonly float LockCos = Mathf.Cos(LockAngle * Mathf.Deg2Rad);
+        /// <summary>(boardfeel) These for the ride it is (RideFeel.RailReach, RailAngle): the snowboard is only taken on from
+        /// close by and lined up. In the air, no less than the old narrow catch (OldSide, OldOver).</summary>
+        float LockSideNow => LockSide * feel.RailReach;
+        float LockCos => Mathf.Cos(Mathf.Min(feel.RailAngle, 60f) * Mathf.Deg2Rad);
+        const float OldSide = 0.65f, OldOver = 1f, OldBefore = 1.5f;
+        float AirReachNow(float old, float wide) => Mathf.LerpUnclamped(old, wide, feel.RailReach);
         /// <summary>Steering this hard away from it, it is not taken; taken from beside it and not yet at its entry, steering
         /// harder than LockLetGoAt back the way it came for LockLetGoFor seconds lets go of it again.</summary>
         public const float LockSteerOff = 0.55f, LockLetGoAt = 0.8f, LockLetGoFor = 0.1f;
@@ -62,12 +67,12 @@ namespace Summit
             float flatSp = v2.magnitude, flatAlong = Vector2.Dot(v2, d2);
             bool wide = LockOn && Slides(feat);
             float bottom = p.y - R;
-            float before = wide && Airborne ? AirBefore : 1.5f;
+            float before = wide && Airborne ? AirReachNow(OldBefore, AirBefore) : OldBefore;
             if (s >= -before && s <= len * 0.8f)
             {
                 onLine = Course.FeaturePoint(feat, s / len);
                 float lateral = new Vector2(p.x - onLine.x, p.z - onLine.z).magnitude;
-                float side = wide && Airborne ? AirSide : 0.65f, over = wide && Airborne ? AirOver : 1.0f;
+                float side = wide && Airborne ? AirReachNow(OldSide, AirSide) : OldSide, over = wide && Airborne ? AirReachNow(OldOver, AirOver) : OldOver;
                 if (lateral <= feat.halfWidth + side && bottom >= onLine.y - feat.height - 0.3f && bottom <= onLine.y + over && flatAlong >= 0.707f * flatSp) return true;
             }
             if (!wide || JustMet(feat)) return false;   // (nor when it has just glanced off its side)
@@ -79,11 +84,11 @@ namespace Summit
             onLine = GrindPoint(feat, s, len);
             Vector2 right = new Vector2(d2.y, -d2.x);
             float w = Vector2.Dot(new Vector2(p.x - onLine.x, p.z - onLine.z), right);
-            float reach = feat.halfWidth + LockSide;
+            float reach = feat.halfWidth + LockSideNow;
             if (Mathf.Abs(w) > reach) return false;
             // (on the line it is riding it passes the entry by: aimed past it, it is left alone)
             // (with a metre to spare: a feature seldom lies dead along the lane a board comes down beside it)
-            if (s < 0f && Mathf.Abs(w + Vector2.Dot(v2, right) / Mathf.Max(1f, flatAlong) * -s) > reach + 1f) return false;
+            if (s < 0f && Mathf.Abs(w + Vector2.Dot(v2, right) / Mathf.Max(1f, flatAlong) * -s) > reach + feel.RailReach) return false;
             // (steering away from it on purpose)
             if (Mathf.Abs(w) > feat.halfWidth + 0.4f && Steer * w > 0f && Mathf.Abs(Steer) > LockSteerOff) return false;
             // (its top within a hop of the board; or the board low over it, and not on its way up)
