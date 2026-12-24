@@ -27,7 +27,7 @@ namespace Summit
 
         Camp camp;
         Camera cam;
-        Person val, bri, paul;   // (Paul lives here too, on his own: he isn't part of their couple)
+        Person val, bri, paul, nick;   // (Paul and Nicholas live here too, each on his own: not part of their couple)
         int seed = 20261120;
         System.Random rnd;
         float clock;
@@ -41,17 +41,18 @@ namespace Summit
         /// <summary>Test tools: the people, by name ("Val", "Breanna"), for where they are and how they stand.</summary>
         public Transform Of(int who) { var p = Who(who); return p != null && p.shown ? p.root : null; }
         public HeroRig RigOf(int who) { var p = Who(who); return p != null ? p.rig : null; }
-        Person Who(int who) => who == 1 ? val : who == 2 ? bri : who == 3 ? paul : null;
+        Person Who(int who) => who == 1 ? val : who == 2 ? bri : who == 3 ? paul : who == 4 ? nick : null;
+        /// <summary>One who goes about on his own (Paul, Nicholas).</summary>
+        static bool Loner(Person p) => p.who > 2;
         /// <summary>Test tools: holding hands now (0..1), and what each of them is doing.</summary>
         public float Holding => holdW;
         /// <summary>Test tools: where they are in the walk cycle (0..1), and how much they're walking (0 standing, 1 striding).</summary>
         public float PhaseOf(int who) { var p = Who(who); return p != null ? p.phase : 0f; }
         public float WalkOf(int who) { var p = Who(who); return p != null && p.shown ? p.walk : 0f; }
         public string State => (val != null && val.shown ? "Val " + val.doing + " " : "") + (bri != null && bri.shown ? "Breanna " + bri.doing : "") + (together ? " (together)" : "")
-                             + (paul != null && paul.shown ? "; Paul " + paul.doing : "");
+                             + (paul != null && paul.shown ? "; Paul " + paul.doing : "") + (nick != null && nick.shown ? "; Nicholas " + nick.doing : "");
         /// <summary>Test tools: go to this spot next (by name: Lookout, Fire, Chalet, Gate, Snowman, Stroll).</summary>
         public void Send(string spot) { forced = spot; foreach (var p in new[] { val, bri }) if (p != null) { p.stay = 0f; p.path.Clear(); } }
-        string paulForced;
         string forced;
         /// <summary>Test tools: she leans in now (at a stop); the one alone waves now.</summary>
         public void LeanNow() { leanT = 0f; }
@@ -66,12 +67,8 @@ namespace Summit
 
         // ---------------------------------------------------------------------------------------------- who's free
 
-        /// <summary>Which of them the player is: 1 Val, 2 Breanna, 3 Paul, 0 none (the summit rider).</summary>
-        static int Played()
-        {
-            int r = Progress.Worn(Wardrobe.Cat.Rider);
-            return r == 2 ? 1 : r == 3 ? 2 : r == Wardrobe.PaulRow ? 3 : 0;
-        }
+        /// <summary>Which of them the player is: 1 Val, 2 Breanna, 3 Paul, 4 Nicholas, 0 none (the summit rider).</summary>
+        static int Played() => Wardrobe.PersonOf(Progress.Worn(Wardrobe.Cat.Rider));
 
         bool together;      // walking as a couple (both free, side by side)
         float holdW;        // how firmly the hands are joined (eases in and out)
@@ -91,13 +88,15 @@ namespace Summit
             if (played != 1 && val == null) { val = Person.Make(this, 1); if (val != null && placed) ComeOut(val); }
             if (played != 2 && bri == null) { bri = Person.Make(this, 2); if (bri != null && placed) ComeOut(bri); }
             if (played != 3 && paul == null) { paul = Person.Make(this, 3); if (paul != null && placed) ComeOut(paul); }
-            all[0] = val; all[1] = bri; all[2] = paul;
+            if (played != 4 && nick == null) { nick = Person.Make(this, 4); if (nick != null && placed) ComeOut(nick); }
+            all[0] = val; all[1] = bri; all[2] = paul; all[3] = nick;
             if (!placed) { Place(played); placed = true; }
             // the one being played isn't here (they're the hero); the one who has just stopped being played comes
             // out of the chalet
             Show(val, played != 1);
             Show(bri, played != 2);
             Show(paul, played != 3);
+            Show(nick, played != 4);
             bool both = val != null && bri != null && val.shown && bri.shown;
             if (!both) { together = false; joiner = null; }
             else if (!together)
@@ -122,7 +121,8 @@ namespace Summit
             int every = 0;
             if (together && cam != null) every = Every(Mathf.Min(Vector3.Distance(cam.transform.position, val.pos), Vector3.Distance(cam.transform.position, bri.pos)));
             if (paul != null && paul.shown) Alone(paul, dt, null, false);
-            for (int i = 0; i < all.Length; i++) if (all[i] != null && all[i].shown) Pose(all[i], dt, all[i] == paul ? 0 : every);
+            if (nick != null && nick.shown) Alone(nick, dt, null, false);
+            for (int i = 0; i < all.Length; i++) if (all[i] != null && all[i].shown) Pose(all[i], dt, Loner(all[i]) ? 0 : every);
             if (together && val.posed && bri.posed) Hands(dt); else if (!together) holdW = 0f;
             for (int i = 0; i < all.Length; i++) if (all[i] != null && all[i].shown && all[i].posed) Extras(all[i], dt);
             for (int i = 0; i < all.Length; i++) if (all[i] != null && all[i].shown) Wind(all[i], dt);
@@ -141,7 +141,7 @@ namespace Summit
 
         int tick;
         Person joiner;   // the one walking over to join the other
-        readonly Person[] all = new Person[3];   // Val, Breanna, Paul (kept, not made afresh each frame)
+        readonly Person[] all = new Person[4];   // Val, Breanna, Paul, Nicholas (kept, not made afresh each frame)
 
         static int Every(float dist) => dist < 30f ? 1 : dist < 70f ? 2 : 4;
 
@@ -156,7 +156,7 @@ namespace Summit
         /// <summary>Back from being the hero: out through the chalet's door, then over to the other if they're about.</summary>
         void ComeOut(Person p)
         {
-            if (p == paul)
+            if (Loner(p))
             {
                 var c = spots["Chalet"];
                 p.pos = c.at; p.y = c.at.y; p.yaw = p.yawNow = p.lastYaw = c.yaw + Mathf.PI; p.speed = p.vel = 0f;
@@ -180,7 +180,9 @@ namespace Summit
             together = played != 1 && played != 2 && val != null && bri != null;
             // Paul starts his day by the gate, watching who drops in
             if (paul != null) { var g = spots["Gate"]; paul.pos = g.at + Right(g.yaw) * 1.6f; paul.yaw = g.yaw; paul.at = "Gate"; paul.stay = 4f; }
-            foreach (var p in new[] { val, bri, paul }) if (p != null) { p.pos.y = camp.StepTo(p.pos + Vector3.up * 0.5f, p.pos, 0.3f).y; p.y = p.pos.y; p.yawNow = p.lastYaw = p.yaw; }
+            // Nicholas starts his by the snowman
+            if (nick != null) { var g = spots["Snowman"]; nick.pos = g.at; nick.yaw = g.yaw; nick.at = "Snowman"; nick.stay = 7f; }
+            foreach (var p in new[] { val, bri, paul, nick }) if (p != null) { p.pos.y = camp.StepTo(p.pos + Vector3.up * 0.5f, p.pos, 0.3f).y; p.y = p.pos.y; p.yawNow = p.lastYaw = p.yaw; }
         }
 
         // ---------------------------------------------------------------------------------------------- the camp's spots
@@ -241,7 +243,7 @@ namespace Summit
         /// </summary>
         public void Repoint(string name, Vector3 world) { moved[name] = world; spotsMade = false; }
 
-        /// <summary>Where one of them is going (or staying), if anywhere: 1 Val, 2 Breanna, 3 Paul (for CampLife's spots).</summary>
+        /// <summary>Where one of them is going (or staying), if anywhere: 1 Val, 2 Breanna, 3 Paul, 4 Nicholas (for CampLife's spots).</summary>
         public Vector3? GoingTo(int who) { var p = Who(who); return p != null && p.shown && p.at != null && spots.TryGetValue(p.at, out var s) ? s.at : (Vector3?)null; }
         readonly Dictionary<string, Vector3> moved = new Dictionary<string, Vector3>();
 
@@ -409,11 +411,11 @@ namespace Summit
             if (p.path.Count > 0) return true;
             p.stay -= dt;
             if (p.stay > 0f && p.at != null) { p.doing = p.at; return false; }
-            // off somewhere else: out of where they are, then the way in to the next (Paul, somewhere the couple isn't)
-            string next = p == paul ? (paulForced ?? Pick(p.at, false)) : Pick(p.at);
-            if (p == paul) { if (paulForced != null) paulForced = null; else if (bri != null && bri.shown && next == bri.at) next = Pick(next, false); }
-            // (somewhere free: not where the camp's people are, nor where Paul or the couple is going; CampLife)
-            if (CampLife.Current != null && spots.TryGetValue(next, out var sp) && CampLife.Current.Taken(sp.at, p.who)) next = Pick(next, false);
+            // off somewhere else: out of where they are, then the way in to the next (Paul and Nicholas, somewhere the others aren't)
+            string next = Pick(p.at, !Loner(p));
+            // (somewhere free: not where the camp's people are, nor where the others of these are going; CampLife)
+            for (int tries = 0; tries < 3 && CampLife.Current != null && spots.TryGetValue(next, out var sp) && CampLife.Current.Taken(sp.at, p.who); tries++) next = Pick(next, false);
+            if (next == p.at) next = Pick(next, false);   // (picked round to where they already are)
             p.path.Clear();
             if (p.at != null) p.path.AddRange(Exit(p.at));
             p.path.AddRange(spots[next].via);
@@ -443,7 +445,7 @@ namespace Summit
                 var h = Flat(want - camp.WalkerPosition); float m = h.magnitude;
                 if (m < 0.75f && m > 1e-4f) want += h / m * (0.75f - m);
             }
-            // and round the camp's people, Alyssa, and each other (Paul and the couple; CampLife)
+            // and round the camp's people, Alyssa, and each other (Paul, Nicholas and the couple; CampLife)
             if (CampLife.Current != null) want = CampLife.Current.Around(p.who, p.pos, want);
             var was = p.pos;
             var to = camp.StepTo(p.pos, want, 0.3f);
@@ -455,7 +457,7 @@ namespace Summit
             var d = Flat(p.pos - was);
             // pushed off their line (along a wall, round a post): they turn the way they're actually going, so the
             // feet step that way instead of sliding sideways under a forward stride (side by side, they keep facing together)
-            if ((!together || p == paul) && d.magnitude > dt * 0.25f && Vector3.Angle(d, Fwd(p.yawNow)) > 35f)
+            if ((!together || Loner(p)) && d.magnitude > dt * 0.25f && Vector3.Angle(d, Fwd(p.yawNow)) > 35f)
                 p.yawNow = Mathf.MoveTowardsAngle(p.yawNow * Mathf.Rad2Deg, Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg, dt * 220f) * Mathf.Deg2Rad;
             // (stepping round on the spot or sideways counts as walking too: feet that move with the body don't slide)
             p.moved = d.magnitude;
@@ -501,7 +503,7 @@ namespace Summit
             var h = p.rig;
             h.Begin();
             // standing about: Val alone has his own way (hands in his fleece pocket, rocking on his heels)
-            int stand = p.who == 1 && !together && p.idStandVal >= 0 ? p.idStandVal : p.idStand;   // (Paul: the plain stand)
+            int stand = p.who == 1 && !together && p.idStandVal >= 0 ? p.idStandVal : p.idStand;   // (Paul, Nicholas: the plain stand)
             h.Want(stand, 1f - p.walk);
             h.Want(p.idWalk, p.walk);
             h.At(p.idWalk, p.phase);
@@ -528,7 +530,7 @@ namespace Summit
             bool stopped = p.path.Count == 0 && p.at != null && p.walk < 0.3f && p.doing == p.at;
             var s = p.at != null ? spots[p.at] : null;
             // her lean against him at a view: her body tips toward him and her head rests over (his tilts to hers)
-            bool inCouple = together && p != paul;
+            bool inCouple = together && !Loner(p);
             if (inCouple && stopped)
             {
                 float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(leanT / 0.8f)) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((leanT - 4.5f) / 1f)));
@@ -655,7 +657,7 @@ namespace Summit
 
         class Person
         {
-            public int who;                    // 1 Val, 2 Breanna, 3 Paul
+            public int who;                    // 1 Val, 2 Breanna, 3 Paul, 4 Nicholas
             public Transform root, model;      // root: on the snow, turned the way they face; the model under it
             public HeroRig rig;
             public SkinnedMeshRenderer[] skins;
@@ -679,11 +681,11 @@ namespace Summit
             /// <summary>One of them, built from their own model, dressed as the hero is.</summary>
             public static Person Make(CampCouple home, int who)
             {
-                var prefab = Resources.Load<GameObject>(who == 1 ? "Rider/Buddy" : who == 2 ? "Rider/Breanna" : "Rider/Paul");
+                var prefab = Resources.Load<GameObject>("Rider/" + Wardrobe.People[who]);
                 var table = Resources.Load<TextAsset>("Rider/HeroAnim");
                 if (prefab == null || table == null) return null;
                 var p = new Person { who = who };
-                p.root = new GameObject(who == 1 ? "Val" : who == 2 ? "Breanna" : "Paul").transform;
+                p.root = new GameObject(Names[who]).transform;
                 p.root.SetParent(home.transform, false);
                 var go = Object.Instantiate(prefab, p.root, false);
                 go.name = "Model";
@@ -727,6 +729,7 @@ namespace Summit
                 return p;
             }
 
+            static readonly string[] Names = { "", "Val", "Breanna", "Paul", "Nicholas" };
             static readonly string[] CampShapes = { "GogglesUp", "MaskDown" };
 
             static float Stride(HeroRig h, int walk, Transform root)
@@ -747,7 +750,7 @@ namespace Summit
             /// </summary>
             static void Dress(Person p)
             {
-                int set = p.who == 1 ? 1 : p.who == 2 ? 5 : 3;   // their own clothes (Wardrobe.OwnOutfit): Val's pyjamas, her fleece, his puffer
+                int set = Wardrobe.OwnOutfit(p.who + 1);   // their own clothes: Val's pyjamas, her fleece, Paul's puffer, Nicholas's shell
                 var lit = Mats.LitShader;
                 var snowy = new SnowyClothes();
                 if (!snowy.Ok) snowy = null;
@@ -774,14 +777,14 @@ namespace Summit
                 if (pal != null)
                 {
                     var tex = pal;
-                    if (boots != 0)
+                    if (boots != 0 || RiderBody.ShoeCell[set] == 6)   // (Nicholas's boots: the summit kit's swatch, painted his black)
                     {
                         try
                         {
                             var px = pal.GetPixels();
-                            int cell = set == 1 ? 27 : set == 3 || set == 4 ? 47 : 41, w = pal.width, hh = pal.height;   // sneakers, ski boots, slipper boots (MakeHero.py's PAL)
+                            int cell = RiderBody.ShoeCell[set], w = pal.width, hh = pal.height;
                             int x = Mathf.FloorToInt((cell % 8 + 0.5f) / 8f * w), y = Mathf.FloorToInt((cell / 8 + 0.5f) / 8f * hh);
-                            var c = Wardrobe.Get(Wardrobe.Cat.Boots, boots).a;
+                            var c = Wardrobe.Shown(Wardrobe.Cat.Boots, boots, set).a;
                             px[y * w + x] = new Color(c.r, c.g, c.b, px[y * w + x].a);
                             tex = new Texture2D(w, hh, TextureFormat.RGBA32, false) { filterMode = pal.filterMode, wrapMode = TextureWrapMode.Clamp, name = "HeroPalette (camp)" };
                             tex.SetPixels(px); tex.Apply(false);
@@ -804,8 +807,8 @@ namespace Summit
                         mats[i] = n.StartsWith("FleeceBlue") ? (blue ??= Fleece(new Color(0.055f, 0.165f, 0.40f), 1.3f))
                                 : n.StartsWith("FleeceWhite") ? (white ??= Fleece(new Color(0.93f, 0.90f, 0.82f), 1.5f))
                                 : n.StartsWith("PantsPrint") ? (pants != 0 ? (plain ??= Cloth(Color.white, 0.2f, 0.5f)) : (print ??= Tex(set == 2 ? "Rider/BreannaPants" : "Rider/BuddyPants", 0.12f)))
-                                : n.StartsWith("FaceSkin") ? (face ??= Tex(p.who == 2 ? "Rider/BreannaFace" : p.who == 3 ? "Rider/PaulFace" : "Rider/BuddyFace", 0.3f))
-                                // (Paul's puffer and trousers: snowy cloth the closet's rows dye; his turtleneck, his hoodie)
+                                : n.StartsWith("FaceSkin") ? (face ??= Tex(Wardrobe.FaceOf(p.who), 0.3f))
+                                // (Paul's puffer, Nicholas's shell and their trousers: snowy cloth the closet's rows dye; his turtleneck, his hoodie)
                                 : n.StartsWith("Jacket") ? (jacketM ??= Cloth(Color.black, 0.35f, 0.85f))
                                 : n.StartsWith("Pants") ? (plain ??= Cloth(Color.white, 0.2f, 0.5f))
                                 : n.StartsWith("Knit") ? (knit ??= Cloth(new Color(0.92f, 0.91f, 0.88f), 0.05f, 1.2f))
@@ -815,21 +818,25 @@ namespace Summit
                     smr.sharedMaterials = mats;
                 }
                 // the fleece the jacket rows dye (Val's blue half, all of Breanna's), and dyed trousers
-                var main = set == 1 ? blue : set == 3 || set == 4 ? jacketM : white;
+                var main = set == 1 ? blue : jacketM != null ? jacketM : white;
                 if (main != null) Paint(main, Wardrobe.Shown(Wardrobe.Cat.Jacket, jacket, set));
                 if (plain != null) Paint(plain, Wardrobe.Shown(Wardrobe.Cat.Pants, pants, set));
                 // the snowy cloth's rest frame, the clothes a little looser, as on the hero, and shapes for the wind to blow
                 // into (fixed to them: the model faces -z, its back +z, its right side -x)
                 snowy?.SetFrame(p.model, p.rig.Hips);
                 p.cloth.Clear();
+                var worn = new List<ClothWind.Worn>();
                 foreach (var smr in p.model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                     if (smr.name.Contains("Body") || smr.name.Contains("Legs"))
                     {
+                        if (smr.sharedMesh != null && smr.sharedMesh.isReadable) worn.Add(new ClothWind.Worn { smr = smr, made = smr.sharedMesh.vertices });
                         Loosen(smr, snowy, 0.35f);
                         var shapes = ClothWind.Add(smr.sharedMesh, ClothWind.MeshToWorld(smr), p.model.TransformDirection(Vector3.forward),
                                                    p.model.TransformDirection(Vector3.left), p.model.up, smr.name.Contains("Legs"));
                         p.cloth.Add((smr, shapes));
                     }
+                foreach (var smr in p.model.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    if (smr.name.StartsWith("HeroGear")) { var shapes = ClothWind.Carry(smr, worn); if (shapes.Ok) p.cloth.Add((smr, shapes)); }   // (what is stitched to the clothes goes with them)
             }
 
             static void Paint(Material m, Wardrobe.Item it)

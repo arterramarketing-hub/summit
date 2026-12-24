@@ -34,10 +34,10 @@ public static class HeroShot
         HeroBake.Bake();
         // HERO_CHAR=buddy: start as the summit rider, swap to the buddy at the camp's rack, then everything as him
         string heroChar = System.Environment.GetEnvironmentVariable("HERO_CHAR") ?? "";
-        bool buddy = heroChar == "buddy" || heroChar == "breanna" || heroChar == "paul";
+        bool buddy = heroChar == "buddy" || heroChar == "breanna" || heroChar == "paul" || heroChar == "nicholas";
         bool paul = heroChar == "paul";
-        // (the closet's RIDER rows: 0 and 1 the summit rider, 2 Val, 3 Breanna, 4 Paul)
-        int pick = heroChar == "breanna" ? 3 : paul ? Wardrobe.PaulRow : 2;
+        // (the closet's RIDER rows: 0 and 1 the summit rider, 2 Val, 3 Breanna, 4 Paul, 5 Nicholas)
+        int pick = heroChar == "breanna" ? 3 : paul ? Wardrobe.PaulRow : heroChar == "nicholas" ? Wardrobe.NicholasRow : 2;
         Summit.Progress.Wear(Wardrobe.Cat.Rider, 0);
         SummitImport.EnsureSnowTextures(); SummitImport.EnsureSky(); SummitImport.EnsureBackdrop(); CampAssets.Ensure();
         EditorSceneManager.OpenScene("Assets/Summit/Summit.unity");
@@ -58,7 +58,7 @@ public static class HeroShot
                 campDir = Quaternion.Euler(0f, camp.WalkerYaw, 0f) * Vector3.forward;
                 CampFront(); Shoot("SwapBefore", cam, 720, 900);
                 // every rider in every set of clothes (the game hears each change and rebuilds the rider)
-                for (int who = 0; who < 5; who++)
+                for (int who = 0; who < Wardrobe.Items(Wardrobe.Cat.Rider).Length; who++)
                     for (int wear = 0; wear < Wardrobe.OutfitCount; wear++)
                     {
                         Summit.Progress.Wear(Wardrobe.Cat.Rider, who); Summit.Progress.Wear(Wardrobe.Cat.Outfit, wear);
@@ -90,7 +90,7 @@ public static class HeroShot
                 if (int.TryParse(System.Environment.GetEnvironmentVariable("HERO_OUTFIT") ?? "", out int outfitN)) Summit.Progress.Wear(Wardrobe.Cat.Outfit, outfitN);
                 for (int i = 0; i < 20; i++) CampStep(Vector2.zero);
                 CampFront(); Shoot("SwapAfter", cam, 720, 900);
-                pre = pick == 3 ? "Breanna" : paul ? "Paul" : "Buddy";
+                pre = pick == 3 ? "Breanna" : paul ? "Paul" : pick == Wardrobe.NicholasRow ? "Nicholas" : "Buddy";
                 Stats();
             }
             Camp_();

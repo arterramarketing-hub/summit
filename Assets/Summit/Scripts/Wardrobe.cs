@@ -69,27 +69,36 @@ namespace Summit
         public const string Breanna = "BREANNA";
 
         // Who you ride as, and which set of clothes they have on. All free, all there from the start: they are who
-        // you are, not prizes. The summit rider comes as a man or a woman (the same kit, cut for each); Val, Breanna and
-        // Paul each bring their own clothes, and anyone can wear anyone's. (Rows are only ever added at the end: saves
+        // you are, not prizes. The summit rider comes as a man or a woman (the same kit, cut for each); Val, Breanna, Paul
+        // and Nicholas each bring their own clothes, and anyone can wear anyone's. (Rows are only ever added at the end: saves
         // keep the row's number.)
         static readonly Item[] riders =
         {
             I("SUMMIT RIDER · MALE", 0, C(0.93f, 0.31f, 0.14f)), I("SUMMIT RIDER · FEMALE", 0, C(0.98f, 0.55f, 0.35f)),
             I("PAJAMA BUDDY VAL", 0, C(0.10f, 0.25f, 0.80f)), I(Breanna, 0, C(0.93f, 0.90f, 0.82f)),   // (she arrives in her fleece now, not her pyjamas; Val keeps the name he was given)
-            I("PAUL", 0, C(0.06f, 0.06f, 0.07f)),
+            I("PAUL", 0, C(0.06f, 0.06f, 0.07f)), I("NICHOLAS", 0, C(0.05f, 0.05f, 0.06f)),
         };
         /// <summary>The RIDER row that is Paul (a skier: picking him puts him on skis).</summary>
         public const int PaulRow = 4;
+        /// <summary>The RIDER row that is Nicholas.</summary>
+        public const int NicholasRow = 5;
+        /// <summary>Whose head and hands each person is (Resources/Rider/...), in the order Look numbers them.</summary>
+        public static readonly string[] People = { "Hero", "Buddy", "Breanna", "Paul", "Nicholas" };
+        /// <summary>A person's painted face (Resources/Rider/...).</summary>
+        public static string FaceOf(int who) => "Rider/" + People[Mathf.Clamp(who, 1, People.Length - 1)] + "Face";
+        /// <summary>Which of People a RIDER row is (0: the summit rider, man or woman).</summary>
+        public static int PersonOf(int rider) => rider < 2 || rider > People.Length ? 0 : rider - 1;
         static readonly Item[] outfits =
         {
             I("SUMMIT KIT", 0, C(0.93f, 0.31f, 0.14f)), I("VAL'S PYJAMAS", 0, C(0.07f, 0.09f, 0.30f)), I(Breanna + "'S PYJAMAS", 0, C(0.66f, 0.07f, 0.13f)),
             I("PAUL'S PUFFER", 0, C(0.60f, 0.06f, 0.06f)), I("PAUL'S HOODIE", 0, C(0.50f, 0.51f, 0.53f)), I(Breanna + "'S FLEECE", 0, C(0.93f, 0.90f, 0.82f)),
+            I("NICHOLAS'S SHELL", 0, C(0.05f, 0.05f, 0.06f)),
         };
         /// <summary>The file each set of clothes is taken from (Resources/Rider/...; the summit kit's is cut per build).</summary>
-        public static readonly string[] OutfitModels = { "Hero", "Buddy", "BreannaPJ", "Paul", "PaulB", "Breanna" };
-        /// <summary>Whose each set of clothes is (RiderBody's people: 0 the summit rider, 1 Val, 2 Breanna, 3 Paul): on anyone
+        public static readonly string[] OutfitModels = { "Hero", "Buddy", "BreannaPJ", "Paul", "PaulB", "Breanna", "Nicholas" };
+        /// <summary>Whose each set of clothes is (RiderBody's people: 0 the summit rider, 1 Val, 2 Breanna, 3 Paul, 4 Nicholas): on anyone
         /// else they're fitted (a collar folded down, a hood tucked away; RiderBodyHero.FitShapes).</summary>
-        public static readonly int[] OutfitOwner = { 0, 1, 2, 3, 3, 2 };
+        public static readonly int[] OutfitOwner = { 0, 1, 2, 3, 3, 2, 4 };
         // each set as it was made: what the first row of JACKETS, PANTS and BOOTS stands for while it is worn
         // (any other row dyes it, pattern and all)
         static readonly Item[] ownFleece =
@@ -97,32 +106,35 @@ namespace Summit
             null, I("VAL'S BLUE", 0, C(0.055f, 0.165f, 0.40f)),
             P(Breanna + "'S NORDIC", 0, C(0.86f, 0.81f, 0.70f), C(0.98f, 0.96f, 0.91f), Pattern.Nordic, 8f),
             I("BLACK PUFFER", 0, C(0.035f, 0.035f, 0.04f)), I("BLACK VEST", 0, C(0.035f, 0.035f, 0.04f)), I("CREAM FLEECE", 0, C(0.90f, 0.86f, 0.77f)),
+            I("BLACK SHELL", 0, C(0.030f, 0.031f, 0.036f)),
         };
         static readonly Item[] ownPants =
         {
             null, I("POLAR BEARS", 0, C(0.07f, 0.09f, 0.30f)), I("RED PLAID", 0, C(0.66f, 0.07f, 0.13f)),
             I("RED SKI PANTS", 0, C(0.60f, 0.06f, 0.06f)), I("CHARCOAL", 0, C(0.09f, 0.09f, 0.10f)), I("BLACK", 0, C(0.025f, 0.025f, 0.03f)),
+            I("BLACK SNOW PANTS", 0, C(0.035f, 0.036f, 0.042f)),
         };
         static readonly Item[] ownShoes =
         {
             null, I("WHITE SNEAKERS", 0, C(0.93f, 0.93f, 0.92f)), I("SLIPPER BOOTS", 0, C(0.66f, 0.52f, 0.37f)),
-            I("BLUE SKI BOOTS", 0, C(0.10f, 0.26f, 0.58f)), I("BLUE SKI BOOTS", 0, C(0.10f, 0.26f, 0.58f)), I("SLIPPER BOOTS", 0, C(0.66f, 0.52f, 0.37f)),
+            I("BLUE SKI BOOTS", 0, C(0.14f, 0.26f, 0.44f)), I("BLUE SKI BOOTS", 0, C(0.14f, 0.26f, 0.44f)), I("SLIPPER BOOTS", 0, C(0.66f, 0.52f, 0.37f)),
+            I("BLACK BOOTS", 0, C(0.045f, 0.045f, 0.05f)),
         };
         /// <summary>How many sets of clothes there are.</summary>
         public static int OutfitCount => outfits.Length;
 
-        /// <summary>The clothes a rider comes in (an OUTFIT row for a RIDER row): Val his pyjamas, Breanna her fleece, Paul his puffer.</summary>
-        public static int OwnOutfit(int rider) => rider == 2 ? 1 : rider == 3 ? 5 : rider == PaulRow ? 3 : 0;
+        /// <summary>The clothes a rider comes in (an OUTFIT row for a RIDER row): Val his pyjamas, Breanna her fleece, Paul his puffer, Nicholas his shell.</summary>
+        public static int OwnOutfit(int rider) => rider == 2 ? 1 : rider == 3 ? 5 : rider == PaulRow ? 3 : rider == NicholasRow ? 6 : 0;
 
         /// <summary>
         /// An outfit as the one number the rider's model is built from (RiderBody.SetCharacter): whose head and hands
-        /// (0 the summit rider, 1 Val, 2 Breanna, 3 Paul), + 10 x the set of clothes, + 100 when the summit kit is cut for
+        /// (People: 0 the summit rider, 1 Val, 2 Breanna, 3 Paul, 4 Nicholas), + 10 x the set of clothes, + 100 when the summit kit is cut for
         /// a woman, + 1000 when pyjama trousers are dyed (plain cloth then, in place of their print).
         /// </summary>
         public static int Look(int[] o)
         {
             int r = o[(int)Cat.Rider], set = Mathf.Clamp(o[(int)Cat.Outfit], 0, outfits.Length - 1);
-            int who = r == 2 ? 1 : r == 3 ? 2 : r == PaulRow ? 3 : 0;
+            int who = PersonOf(r);
             bool her = r == 1 || r == 3;
             return who + 10 * set + (her ? 100 : 0) + ((set == 1 || set == 2) && o[(int)Cat.Pants] != 0 ? 1000 : 0);
         }

@@ -840,7 +840,7 @@ namespace Summit
 
         bool Reacting(Agent a) => reactT > 0f && !a.goer && (a.pos - reactAt).sqrMagnitude < 50f * 50f;
 
-        // the camp's named characters, who live by their own rules (CampCouple: Val, Breanna and Paul; Alyssa at the
+        // the camp's named characters, who live by their own rules (CampCouple: Val, Breanna, Paul and Nicholas; Alyssa at the
         // fire): the camp's people walk round them, give them their spots, and step aside when one comes through
         readonly List<Vector3> others = new List<Vector3>(), othersGoing = new List<Vector3>();
         public IReadOnlyList<Vector3> OthersNow => others;
@@ -849,7 +849,7 @@ namespace Summit
             others.Clear(); othersGoing.Clear();
             var cpl = camp.Couple;
             if (cpl != null)
-                for (int who = 1; who <= 3; who++)
+                for (int who = 1; who < Wardrobe.People.Length; who++)
                 {
                     var t = cpl.Of(who); if (t != null && t.gameObject.activeInHierarchy) others.Add(t.position);
                     var g = cpl.GoingTo(who); if (g.HasValue) othersGoing.Add(g.Value);
@@ -866,12 +866,12 @@ namespace Summit
         }
         static bool Near(Vector3 a, Vector3 b, float r) { float dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz < r * r; }
 
-        // ---- one way for everyone in the camp to keep out of each other: the camp's people, CampCouple's Val, Breanna
-        // and Paul (who: 1, 2, 3), and Alyssa at the fire (a fixed place)
+        // ---- one way for everyone in the camp to keep out of each other: the camp's people, CampCouple's Val, Breanna,
+        // Paul and Nicholas (who: 1, 2, 3, 4), and Alyssa at the fire (a fixed place)
 
         /// <summary>
-        /// A step one of CampCouple's characters wants to take (who: 1 Val, 2 Breanna, 3 Paul), moved out of everyone
-        /// else's way: the camp's people, Alyssa, and Paul and the couple out of each other's (Val and Breanna walk hand
+        /// A step one of CampCouple's characters wants to take (who: 1 Val, 2 Breanna, 3 Paul, 4 Nicholas), moved out of everyone
+        /// else's way: the camp's people, Alyssa, and Paul, Nicholas and the couple out of each other's (Val and Breanna walk hand
         /// in hand, so not out of each other's).
         /// </summary>
         public Vector3 Around(int who, Vector3 from, Vector3 want)
@@ -882,17 +882,17 @@ namespace Summit
             var al = camp.Alyssa; if (al != null && al.isActiveAndEnabled) want = Push(want, al.Seat);
             var c = camp.Couple;
             if (c != null)
-                for (int k = 1; k <= 3; k++)
+                for (int k = 1; k < Wardrobe.People.Length; k++)
                 {
-                    if (k == who || (who != 3 && k != 3)) continue;   // (Paul round the couple, the couple round Paul)
+                    if (k == who || (who <= 2 && k <= 2)) continue;   // (everyone round everyone, but for the couple, side by side)
                     var t = c.Of(k); if (t != null) want = Push(want, t.position);
                 }
             return want;
         }
 
         /// <summary>
-        /// Is a spot taken (who: CampCouple's 1 Val, 2 Breanna, 3 Paul)? By any of the camp's people standing there or on
-        /// their way there, and for Paul by where the couple is going (and for the couple by where Paul is).
+        /// Is a spot taken (who: CampCouple's 1 Val, 2 Breanna, 3 Paul, 4 Nicholas)? By any of the camp's people standing there or on
+        /// their way there, and by where the others of CampCouple's are going (the couple goes together).
         /// </summary>
         public bool Taken(Vector3 at, int who, float r = 1.6f)
         {
@@ -903,9 +903,9 @@ namespace Summit
             }
             var c = camp.Couple;
             if (c != null)
-                for (int k = 1; k <= 3; k++)
+                for (int k = 1; k < Wardrobe.People.Length; k++)
                 {
-                    if (k == who || (who != 3 && k != 3)) continue;
+                    if (k == who || (who <= 2 && k <= 2)) continue;
                     var g = c.GoingTo(k); if (g.HasValue && Near(g.Value, at, r)) return true;
                 }
             return false;

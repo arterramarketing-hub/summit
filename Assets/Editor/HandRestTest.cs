@@ -16,7 +16,7 @@ public static class HandRestTest
         try
         {
             var table = Resources.Load<TextAsset>("Rider/HeroAnim");
-            foreach (var who in new[] { "Hero", "HeroF", "Buddy", "Breanna", "BreannaPJ", "Paul", "PaulB", "Alyssa" })
+            foreach (var who in new[] { "Hero", "HeroF", "Buddy", "Breanna", "BreannaPJ", "Paul", "PaulB", "Alyssa", "Nicholas" })
             {
                 var go = Object.Instantiate(Resources.Load<GameObject>("Rider/" + who));
                 var h = new HeroRig(go.transform, table);

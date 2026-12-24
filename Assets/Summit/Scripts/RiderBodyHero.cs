@@ -99,9 +99,8 @@ namespace Summit
             int look = TestCharacter >= 0 ? TestCharacter : wantLook >= 0 ? wantLook : Progress.RiderLook;
             int who = look % 10, outfit = (look / 10) % 10, cut = (look / 100) % 10;
             bool dyed = look >= 1000;   // pyjama trousers in a wardrobe colour: plain snowy cloth in place of their print
-            string[] people = { "Rider/Hero", "Rider/Buddy", "Rider/Breanna", "Rider/Paul" };
-            if (who >= people.Length) who = 0;
-            var prefab = Resources.Load<GameObject>(people[who]);
+            if (who >= Wardrobe.People.Length) who = 0;
+            var prefab = Resources.Load<GameObject>("Rider/" + Wardrobe.People[who]);
             if (prefab == null) { who = 0; prefab = Resources.Load<GameObject>("Rider/Hero"); }
             var table = Resources.Load<TextAsset>("Rider/HeroAnim");
             if (prefab == null || table == null) return false;
@@ -113,7 +112,7 @@ namespace Summit
             // stay unseen.
             if (outfit >= Wardrobe.OutfitModels.Length) outfit = 0;
             string wear = outfit == 0 ? (cut == 1 ? "Rider/HeroF" : "Rider/Hero") : "Rider/" + Wardrobe.OutfitModels[outfit];
-            if (wear != people[who]) Dress(go, wear);
+            if (wear != "Rider/" + Wardrobe.People[who]) Dress(go, wear);
             foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 if (smr.name.StartsWith("HeroHands")) smr.gameObject.SetActive(outfit != 0);
             var h = new HeroRig(go.transform, table);
@@ -164,7 +163,7 @@ namespace Summit
             {
                 // Val's painted face (cheeks, the beard's shadow, lids): plain lit skin with its picture
                 var m = new Material(Mats.LitShader ?? lit);
-                var tex = Resources.Load<Texture2D>(who == 2 ? "Rider/BreannaFace" : who == 3 ? "Rider/PaulFace" : "Rider/BuddyFace");
+                var tex = Resources.Load<Texture2D>(Wardrobe.FaceOf(who));
                 if (tex != null) { m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
                 m.SetColor("_BaseColor", Color.white); m.SetFloat("_Smoothness", 0.3f);
                 FaceGlow(m, tex);
@@ -205,9 +204,9 @@ namespace Summit
                 {
                     int cs = smr.sharedMesh != null ? smr.sharedMesh.GetBlendShapeIndex(nm) : -1;
                     if (cs < 0) continue;
-                    // (Paul's balaclava is cut for his face, which Breanna's fits inside; on Val's bigger head or over the
-                    // summit rider's own neck warmer it would clip, so on them it stays down round the neck)
-                    if (nm == "MaskDown" && who <= 1) { smr.SetBlendShapeWeight(cs, 100f); continue; }
+                    // (Paul's balaclava is cut for his face, which Breanna's fits inside; on Val's or Nicholas's bigger head or
+                    // over the summit rider's own neck warmer it would clip, so on them it stays down round the neck)
+                    if (nm == "MaskDown" && (who <= 1 || who == 4)) { smr.SetBlendShapeWeight(cs, 100f); continue; }
                     campShapes.Add((smr, cs));
                 }
                 FitShapes(smr, who, outfit);
@@ -319,16 +318,18 @@ namespace Summit
         }
 
         // where each set's own shoes sit in the palette (Tools/MakeHero.py's PAL), by Wardrobe outfit: Val's sneakers,
-        // Breanna's slipper boots, Paul's ski boots (both his sets), and her slipper boots again with her fleece
-        static readonly int[] ShoeCell = { -1, 27, 41, 47, 47, 41 };
-        /// <summary>The pyjamas' shoes take the colour of any BOOTS row but the first (theirs as made).</summary>
+        // Breanna's slipper boots, Paul's ski boots (both his sets), her slipper boots again with her fleece, and
+        // Nicholas's snowboard boots (the summit kit's cell: they are cut from the same swatch)
+        internal static readonly int[] ShoeCell = { -1, 27, 41, 47, 47, 41, 6 };
+        /// <summary>The pyjamas' shoes take the colour of any BOOTS row but the first (theirs as made). Nicholas's share the
+        /// summit kit's swatch, so his own black is painted on too.</summary>
         void WearShoes(int[] o)
         {
             int item = o[(int)Wardrobe.Cat.Boots];
-            if (heroOutfit <= 0 || heroOutfit >= ShoeCell.Length || item == 0) return;
+            if (heroOutfit <= 0 || heroOutfit >= ShoeCell.Length || (item == 0 && ShoeCell[heroOutfit] != 6)) return;
             int px = PalettePixel(ShoeCell[heroOutfit]);
             if (px < 0) return;
-            var c = Wardrobe.Get(Wardrobe.Cat.Boots, item).a;
+            var c = Wardrobe.Shown(Wardrobe.Cat.Boots, item, heroOutfit).a;
             palNow[px] = new Color(c.r, c.g, c.b, palBase[px].a);
         }
 

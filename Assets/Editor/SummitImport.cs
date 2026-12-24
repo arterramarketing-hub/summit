@@ -50,6 +50,9 @@ public class SummitImport : AssetPostprocessor
             m.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
             m.importAnimation = false;
             m.isReadable = true;   // the game loosens the clothes and adds wind shapes to the meshes at start
+            // shapes move the points and leave the shading alone: worked out again by Unity, a shape that lifts the goggles
+            // smoothed the ribs off the whole beanie, and a folded collar the quilting off the whole puffer
+            m.importBlendShapeNormals = ModelImporterNormals.None;
         }
         else
         {

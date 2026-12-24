@@ -52,8 +52,8 @@ public static class CoupleShot
             for (int i = 0; i < 3; i++) ShootPair("warmup", 4f, 0f, 1.2f);
             // each of them, close and from as far as the camp's camera usually is: their faces show
             Wait(1f);
-            ShootOne(1, "Face_Val", 1.4f, 15f, 1.55f); ShootOne(2, "Face_Breanna", 1.4f, -15f, 1.55f); ShootOne(3, "Face_Paul", 1.4f, 10f, 1.55f);
-            ShootOne(1, "Camp_Val", 7.5f, 25f, 2.4f, 1.0f); ShootOne(2, "Camp_Breanna", 7.5f, -25f, 2.4f, 1.0f); ShootOne(3, "Camp_Paul", 7.5f, 20f, 2.4f, 1.0f);
+            ShootOne(1, "Face_Val", 1.4f, 15f, 1.55f); ShootOne(2, "Face_Breanna", 1.4f, -15f, 1.55f); ShootOne(3, "Face_Paul", 1.4f, 10f, 1.55f); ShootOne(4, "Face_Nicholas", 1.4f, -10f, 1.55f);
+            ShootOne(1, "Camp_Val", 7.5f, 25f, 2.4f, 1.0f); ShootOne(2, "Camp_Breanna", 7.5f, -25f, 2.4f, 1.0f); ShootOne(3, "Camp_Paul", 7.5f, 20f, 2.4f, 1.0f); ShootOne(4, "Camp_Nicholas", 7.5f, -20f, 2.4f, 1.0f);
 
             // ---- together: off to the fire, hand in hand
             couple.Send("Fire");

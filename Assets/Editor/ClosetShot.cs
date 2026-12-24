@@ -110,6 +110,7 @@ public static class ClosetShot
             Debug.Log($"CLOSET Paul played: ride {Progress.Ride}");
             meta.ClosetTry(Wardrobe.Cat.Outfit, 4); Settle(20); Shoot("Closet10i_paul_hoodie.png");
             stage.Yaw = 160f; Settle(5); Shoot("Closet10j_paul_hoodie_back.png"); stage.Yaw = -22f;
+            meta.ClosetTry(Wardrobe.Cat.Rider, Wardrobe.NicholasRow); Settle(20); Shoot("Closet10m_rider_nicholas.png");
             meta.ClosetTry(Wardrobe.Cat.Rider, 0); meta.ClosetBuy(); Progress.PickRide(RideKind.Snowboard);
             meta.ClosetTry(Wardrobe.Cat.Rider, 3); Settle(20); Shoot("Closet10k_breanna_fleece.png");
             stage.Yaw = 160f; Settle(5); Shoot("Closet10l_breanna_back.png"); stage.Yaw = -22f;

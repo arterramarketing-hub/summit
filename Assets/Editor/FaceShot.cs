@@ -68,8 +68,8 @@ public static class FaceShot
             if (couple != null)
             {
                 Wait(1f);
-                string[] names = { "", "Val", "Breanna", "Paul" };
-                for (int who = 1; who <= 3; who++)
+                string[] names = { "", "Val", "Breanna", "Paul", "Nicholas" };
+                for (int who = 1; who < names.Length; who++)
                 {
                     var root = couple.Of(who); var rig = couple.RigOf(who);
                     if (root == null || rig == null) { Log($"{names[who]}: not shown"); continue; }

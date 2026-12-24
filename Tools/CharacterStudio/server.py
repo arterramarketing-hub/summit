@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA, FB = os.path.join(HERE, "data"), os.path.join(HERE, "feedback")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 PHOTOS = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "..", "..", "References", "Characters")
-WHO = {"val": "Valentino", "breanna": "Breanna", "paul": "Paul", "alyssa": "Alyssa"}
+WHO = {"val": "Valentino", "breanna": "Breanna", "paul": "Paul", "alyssa": "Alyssa", "nicholas": "Nicholas"}
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png",
          ".jpeg": "image/jpeg", ".jpg": "image/jpeg", ".webp": "image/webp", ".bin": "application/octet-stream"}
 HOSTS = {"localhost:%d" % PORT, "127.0.0.1:%d" % PORT}

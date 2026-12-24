@@ -140,6 +140,101 @@ namespace Summit
             return Shapes.Of(mesh);
         }
 
+        /// <summary>What the wind doesn't move, by the bone it hangs on: helmet and goggles, the pack, gloves, boots and their shafts.</summary>
+        static bool Stiff(string bone) => bone == "Head" || bone == "Backpack" || bone.EndsWith("Hand") || bone.EndsWith("Foot") || bone.EndsWith("Toes") || bone.EndsWith("LowerLeg") || bone.Contains("Index") || bone.Contains("Thumb");
+
+        /// <summary>The place on a triangle nearest a point, as shares of its three corners.</summary>
+        static Vector3 Nearest(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vector3 ab = b - a, ac = c - a, ap = p - a;
+            float d1 = Vector3.Dot(ab, ap), d2 = Vector3.Dot(ac, ap); if (d1 <= 0f && d2 <= 0f) return new Vector3(1f, 0f, 0f);
+            Vector3 bp = p - b; float d3 = Vector3.Dot(ab, bp), d4 = Vector3.Dot(ac, bp); if (d3 >= 0f && d4 <= d3) return new Vector3(0f, 1f, 0f);
+            float vc = d1 * d4 - d3 * d2; if (vc <= 0f && d1 >= 0f && d3 <= 0f) { float e = d1 / (d1 - d3); return new Vector3(1f - e, e, 0f); }
+            Vector3 cp = p - c; float d5 = Vector3.Dot(ab, cp), d6 = Vector3.Dot(ac, cp); if (d6 >= 0f && d5 <= d6) return new Vector3(0f, 0f, 1f);
+            float vb = d5 * d2 - d1 * d6; if (vb <= 0f && d2 >= 0f && d6 <= 0f) { float e = d2 / (d2 - d6); return new Vector3(1f - e, 0f, e); }
+            float va = d3 * d6 - d5 * d4; if (va <= 0f && d4 - d3 >= 0f && d5 - d6 >= 0f) { float e = (d4 - d3) / (d4 - d3 + (d5 - d6)); return new Vector3(0f, 1f - e, e); }
+            float sum = va + vb + vc; return sum > 0f ? new Vector3(va / sum, vb / sum, vc / sum) : new Vector3(1f, 0f, 0f);
+        }
+
+        /// <summary>One piece of cloth as it was made and as it hangs now (loosened, with the wind's shapes on it): Carry.</summary>
+        public struct Worn { public SkinnedMeshRenderer smr; public Vector3[] made; }
+
+        /// <summary>
+        /// What is stitched to the clothes but is a mesh of its own (zips, snaps, straps, the mountain on Val's chest) goes
+        /// with the cloth under it: loosened as far, and blown by the same shapes. Left where it was made, the cloth puffs
+        /// out over it. Each point within a couple of centimetres of the cloth moves as the nearest place on the cloth does; the
+        /// rest (goggles, helmet, gloves, boots, the pack itself) stays. Gives `gear` its own copy of its mesh, or None if nothing is near.
+        /// </summary>
+        public static Shapes Carry(SkinnedMeshRenderer gear, List<Worn> cloth)
+        {
+            var src = gear != null ? gear.sharedMesh : null;
+            if (src == null || !src.isReadable || cloth == null || cloth.Count == 0) return Shapes.None;
+            var v = src.vertices; var skip = new bool[v.Length];
+            var bones = gear.bones; var per = src.GetBonesPerVertex(); var all = src.GetAllBoneWeights();
+            for (int i = 0, b = 0; i < v.Length && i < per.Length; i++)
+                for (int k = 0; k < per[i]; k++, b++)
+                {
+                    int bi = all[b].boneIndex; string bn = bi < bones.Length && bones[bi] != null ? bones[bi].name : "";
+                    if (all[b].weight > 0.3f && Stiff(bn)) skip[i] = true;
+                }
+            var move = new Vector3[v.Length]; var d6 = new Vector3[6][]; for (int f = 0; f < 6; f++) d6[f] = new Vector3[v.Length];
+            var best = new float[v.Length]; for (int i = 0; i < v.Length; i++) best[i] = float.MaxValue;
+            bool any = false;
+            foreach (var c in cloth)
+            {
+                var m = c.smr != null ? c.smr.sharedMesh : null;
+                if (m == null || c.made == null || c.made.Length != m.vertexCount) continue;
+                var sh = Shapes.Of(m); if (!sh.Ok) continue;
+                // the two meshes hang on the same bones: a bone's two bind poses say how one's space lies in the other's
+                var toCloth = Matrix4x4.identity; var cb = c.smr.bones; var cp = m.bindposes; var gp = src.bindposes;
+                for (int i = 0; i < bones.Length && i < gp.Length; i++) { int j = bones[i] != null ? System.Array.IndexOf(cb, bones[i]) : -1; if (j >= 0 && j < cp.Length) { toCloth = cp[j].inverse * gp[i]; break; } }
+                var back = toCloth.inverse;
+                var w0 = MeshToWorld(c.smr); float unit = (w0.GetColumn(0).magnitude + w0.GetColumn(1).magnitude + w0.GetColumn(2).magnitude) / 3f;   // metres in a mesh unit
+                var now = m.vertices; var fr = new Vector3[6][]; int[] ix = { sh.billow, sh.nose, sh.toe, sh.heel, sh.flapA, sh.flapB };
+                for (int f = 0; f < 6; f++) { fr[f] = new Vector3[now.Length]; m.GetBlendShapeFrameVertices(ix[f], 0, fr[f], null, null); }
+                // the cloth's triangles as it was made, by the 3 cm boxes they pass through
+                const float cell = 0.03f;
+                int C(float x) => Mathf.FloorToInt(x * unit / cell);
+                var tris = m.triangles; var made = c.made; var grid = new Dictionary<Vector3Int, List<int>>();
+                for (int t = 0; t < tris.Length; t += 3)
+                {
+                    Vector3 a = made[tris[t]], b = made[tris[t + 1]], d = made[tris[t + 2]], lo = Vector3.Min(a, Vector3.Min(b, d)), hi = Vector3.Max(a, Vector3.Max(b, d));
+                    for (int x = C(lo.x); x <= C(hi.x); x++) for (int y = C(lo.y); y <= C(hi.y); y++) for (int z = C(lo.z); z <= C(hi.z); z++)
+                    { var k = new Vector3Int(x, y, z); if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<int>(); l.Add(t); }
+                }
+                for (int i = 0; i < v.Length; i++)
+                {
+                    if (skip[i]) continue;
+                    var q = toCloth.MultiplyPoint3x4(v[i]); int cx = C(q.x), cy = C(q.y), cz = C(q.z);
+                    int bt = -1; float bd = float.MaxValue; Vector3 bw = Vector3.zero;
+                    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++)
+                        if (grid.TryGetValue(new Vector3Int(cx + x, cy + y, cz + z), out var l))
+                            foreach (int t in l)
+                            {
+                                var w = Nearest(q, made[tris[t]], made[tris[t + 1]], made[tris[t + 2]]);
+                                float d = (made[tris[t]] * w.x + made[tris[t + 1]] * w.y + made[tris[t + 2]] * w.z - q).sqrMagnitude;
+                                if (d < bd) { bd = d; bt = t; bw = w; }
+                            }
+                    if (bt < 0) continue;
+                    // how far off the cloth it stands: stitched on it, all the way with it; three centimetres off, not at all
+                    float off = Mathf.Sqrt(bd) * unit, hold = 1f - Sm(0.014f, 0.030f, off);
+                    if (hold <= 0f || off >= best[i]) continue;
+                    best[i] = off; any = true;
+                    int i1 = tris[bt], i2 = tris[bt + 1], i3 = tris[bt + 2];
+                    move[i] = back.MultiplyVector(((now[i1] - made[i1]) * bw.x + (now[i2] - made[i2]) * bw.y + (now[i3] - made[i3]) * bw.z) * hold);
+                    for (int f = 0; f < 6; f++) d6[f][i] = back.MultiplyVector((fr[f][i1] * bw.x + fr[f][i2] * bw.y + fr[f][i3] * bw.z) * hold);
+                }
+            }
+            if (!any) return Shapes.None;
+            var own = Object.Instantiate(src); own.name = src.name + " (carried)";
+            for (int i = 0; i < v.Length; i++) v[i] += move[i];
+            own.vertices = v;
+            string[] names = { "Billow", "WindNose", "WindToe", "WindHeel", "FlapA", "FlapB" };
+            for (int f = 0; f < 6; f++) own.AddBlendShapeFrame(names[f], 100f, d6[f], null, null);
+            gear.sharedMesh = own;
+            return Shapes.Of(own);
+        }
+
         /// <summary>The wind's normals: welded by position, then smoothed across the cloth along its triangles' edges (six
         /// rings), so pieces lying side by side (a puffer's quilted panels, a pocket) move as one, no slit opens between
         /// them, and the bulges are broad and round.</summary>

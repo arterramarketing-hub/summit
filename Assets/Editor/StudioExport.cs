@@ -38,7 +38,7 @@ public static class StudioExport
             var rt = new RenderTexture(590, 1278, 24); Camera.main.targetTexture = rt; meta.UseCamera(Camera.main);
             Settle(20);
             Progress.Grant(200000); meta.ShowShop(1); Settle(30);
-            string[] ids = { "rider", "riderf", "val", "breanna", "paul" };
+            string[] ids = { "rider", "riderf", "val", "breanna", "paul", "nicholas" };
             for (int r = 0; r < ids.Length; r++)
             {
                 meta.ClosetTry(Wardrobe.Cat.Rider, r); Settle(12); meta.ClosetBuy(); Settle(10);
@@ -139,7 +139,7 @@ public static class StudioExport
 
     static string SourceName(string id, string mesh, int sub)
     {
-        string file = id == "rider" ? "Hero" : id == "riderf" ? "HeroF" : id == "val" ? "Buddy" : id == "breanna" ? "Breanna" : id == "paul" ? "Paul" : "Alyssa";
+        string file = id == "rider" ? "Hero" : id == "riderf" ? "HeroF" : id == "val" ? "Buddy" : id == "breanna" ? "Breanna" : id == "paul" ? "Paul" : id == "nicholas" ? "Nicholas" : "Alyssa";
         foreach (var f in new[] { file, "Hero" })
             foreach (var s in Resources.Load<GameObject>("Rider/" + f).GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 if (s.name == mesh && sub < s.sharedMaterials.Length && s.sharedMaterials[sub] != null) return s.sharedMaterials[sub].name;

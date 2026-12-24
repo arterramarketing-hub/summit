@@ -154,7 +154,7 @@ public static class ReceiptTest
         // the closet: another rider in other clothes is a new body, so a new ragdoll; its hits must still reach the
         // receipt (each Strike is one RiderBody.Injured, and each fall bills its diagnoses), then back as worn
         var worn = Wardrobe.Worn();
-        foreach (int who in new[] { 2, Wardrobe.PaulRow })   // (Val, then Paul: each a new body)
+        foreach (int who in new[] { 2, Wardrobe.PaulRow, Wardrobe.NicholasRow })   // (Val, Paul, Nicholas: each a new body)
         {
             var o = (int[])worn.Clone();
             o[(int)Wardrobe.Cat.Rider] = who; o[(int)Wardrobe.Cat.Outfit] = Wardrobe.OwnOutfit(who);

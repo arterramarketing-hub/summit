@@ -447,6 +447,57 @@ def paint(skin, n=1024):
     out[s] = e
     return out
 
+# ---- what was asked for in the character studio (Tools/CharacterStudio): its sliders, -1 to 1, built in here. The sums
+# are studio.js's reshape(), in its own axes (metres from between the eyes: a to the side, b up, c to the front; its head
+# leans a little back), so the model comes out as it looked on the page. Rounds add up: put the new numbers on these.
+ASKED = dict(faceW=-0.30, jawW=0.25, cheek=0.20, chin=0.10, browH=-0.10, browS=0.05, noseS=-0.10, tacheS=-0.20, tacheH=0.10,
+             mouthW=-0.05, mouthF=0.10, mouthH=0.30, smile=0.30, earO=0.05, hairH=0.05)
+SCALE, LEAN = 1.13, math.radians(11.8)       # MakeHero's head units to metres
+WIDE, NOSE, TACHE, MOUTH, CHIN = 0.112, -0.050, -0.084, -0.104, -0.148
+def asked(p, part):
+    """Where a point of the finished head goes. part: Head, Lids, Eyes, Ears, HairCurls or BrowHair."""
+    v = lambda k: ASKED.get(k, 0.0)
+    cs, sn = math.cos(LEAN), math.sin(LEAN); up, fr = p[2] * SCALE, -p[1] * SCALE
+    a0 = p[0] * SCALE; b0 = cs * up - sn * fr + 0.0148; c0 = sn * up + cs * fr - 0.0890
+    a, b, c = a0, b0, c0; k = WIDE / 0.078; s = -1 if a < 0 else 1; ax = abs(a0); e = EX * SCALE
+    st = lambda lo, hi, x: (lambda t: t * t * (3 - 2 * t))(min(1.0, max(0.0, (x - lo) / (hi - lo))))
+    ball = lambda x, y, z, r: math.exp(-(x * x + y * y + z * z) / (r * r))
+    hair = part == "HairCurls"; low = st(CHIN - 0.05, CHIN, b0)
+    # the neck keeps its shape; the jaw runs into it without a step
+    keep = 1.0 if part != "Head" else 1 - (1 - st(CHIN + 0.02, CHIN + 0.08, b0)) * (1 - st(-0.10 * k, -0.02 * k, c0))
+    a *= 1 + v("faceW") * 0.24 * low * keep
+    if not hair: a *= 1 + v("jawW") * 0.34 * low * keep * (1 - st(MOUTH, 0.0, b0))
+    ck = ball(ax - 0.62 * WIDE, b0 + 0.045 * k, (c0 + 0.03 * k) * 0.7, 0.04 * k) * v("cheek") * 0.022 * k
+    a += s * ck; c += ck * 0.6
+    c += ball(a0 * 0.8, b0 - CHIN - 0.012, 0, 0.03 * k) * st(-0.09 * k, 0.0, c0) * v("chin") * 0.026
+    if not hair:
+        on = lambda x, y, r: ball(a0 - x, b0 - y, 0.2 if c0 < -0.045 * k else 0.0, r); face = c0 > -0.05 * k
+        eg = on(s * e, 0, 0.027); es = v("eyeS") * 0.55 * eg
+        a += (a0 - s * e) * es + s * v("eyeGap") * 0.014 * eg; b += b0 * es + v("eyeH") * 0.016 * eg
+        if face and ax < 0.8 * WIDE:
+            bg = math.exp(-((b0 - 0.026) / 0.016) ** 2); b += v("browH") * 0.014 * bg + (b0 - 0.026) * v("browS") * 0.6 * bg
+        ny = NOSE + 0.006; ng = on(0, ny, 0.026 * k); ns = v("noseS") * 0.5 * ng
+        a += a0 * (ns + v("noseW") * 0.6 * ng); b += (b0 - ny) * ns + v("noseH") * 0.014 * ng
+        c += max(0.0, c0 + 0.012) * ns + v("noseO") * 0.024 * ng
+        if face:
+            side = math.exp(-(a0 / (0.045 * k)) ** 2)
+            tg = side * math.exp(-((b0 - TACHE) / (0.011 * k)) ** 2)
+            a += a0 * v("tacheS") * 0.4 * tg; b += (b0 - TACHE) * v("tacheS") * 0.7 * tg + v("tacheH") * 0.01 * tg
+            mg = side * math.exp(-((b0 - MOUTH) / (0.014 * k)) ** 2)
+            a += a0 * v("mouthW") * 0.5 * mg
+            b += (b0 - MOUTH) * v("mouthF") * 0.7 * mg + v("mouthH") * 0.012 * mg + v("smile") * 34 * a0 * a0 / k * mg * math.exp(-ax / 0.06)
+    if part == "Ears": a += s * v("earO") * 0.009
+    if hair and b0 > 0.03: b += (b0 - 0.03) * v("hairH") * (0.16 if v("hairH") < 0 else 0.6)
+    b -= 0.0148; c += 0.0890
+    return Vector((a / SCALE, -(cs * c - sn * b) / SCALE, (cs * b + sn * c) / SCALE))
+
+def variant(name):
+    """This module again, to make somebody else's head from: a fresh copy whose numbers and functions can be replaced
+    (K = valhead.variant("paul"); K.ROWS = [...]; K.sculpt = my_sculpt) without touching Val's. The rest works from them."""
+    import importlib.util
+    m = importlib.util.module_from_spec(importlib.util.spec_from_file_location("valhead_" + name, __file__))
+    m.__spec__.loader.exec_module(m); m.ASKED = {}; return m
+
 def build():
     """Everything, in head units: {name: Part or Head}, the shapes, and where the studs go."""
     H = Head(); shapes = {}
@@ -454,4 +505,7 @@ def build():
     for sx in (1, -1): eye(H, sx, lids, eyes, shapes)
     studs = [ear(H, sx, ears) for sx in (1, -1)]
     hair(H, curls); brows(H, brow, shapes)
-    return {"Head": H, "Lids": lids, "Eyes": eyes, "Ears": ears, "HairCurls": curls, "BrowHair": brow}, shapes, studs
+    parts = {"Head": H, "Lids": lids, "Eyes": eyes, "Ears": ears, "HairCurls": curls, "BrowHair": brow}
+    for name, P in parts.items(): P.v = [asked(p, name) for p in P.v]
+    shapes = {n: [(asked(p, "Lids"), asked(q, "Lids")) for p, q in m] for n, m in shapes.items()}
+    return parts, shapes, [asked(p, "Ears") for p in studs]

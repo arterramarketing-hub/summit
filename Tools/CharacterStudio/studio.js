@@ -2,15 +2,16 @@
 // Vertigo character studio. Draws the characters exported from the game (StudioExport.cs), lets parts be tapped, reshaped,
 // recoloured, kept or commented on, and saves it all for Claude to build into the Blender models.
 const $ = s => document.querySelector(s), el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
-const WHO = [['val', 'Val'], ['breanna', 'Breanna'], ['paul', 'Paul'], ['alyssa', 'Alyssa'], ['rider', 'Rider (him)'], ['riderf', 'Rider (her)']];
+const WHO = [['val', 'Val'], ['breanna', 'Breanna'], ['paul', 'Paul'], ['alyssa', 'Alyssa'], ['nicholas', 'Nicholas'], ['rider', 'Rider (him)'], ['riderf', 'Rider (her)']];
 const NAME = Object.fromEntries(WHO);
 
 // where the eyes are on each (metres, as exported), and how far below them the nose, moustache, mouth and chin sit
 const FACE = {
   val: { r: [-.0315, 1.577, .171], l: [.0635, 1.584, .141], w: .112, nose: -.05, tache: -.084, mouth: -.104, chin: -.148 },
-  breanna: { r: [-.0355, 1.5875, .157], l: [.046, 1.5935, .13], w: .078, nose: -.043, tache: -.066, mouth: -.083, chin: -.145 },
-  paul: { r: [-.046, 1.5885, .1525], l: [.0355, 1.5945, .124], w: .078, nose: -.043, tache: -.068, mouth: -.084, chin: -.146 },
-  alyssa: { r: [-.0525, 1.488, .1315], l: [.0265, 1.49, .119], w: .078, nose: -.043, tache: -.063, mouth: -.079, chin: -.14 },
+  breanna: { r: [-.0374, 1.582, .1563], l: [.0469, 1.589, .1259], w: .094, nose: -.034, tache: -.074, mouth: -.082, chin: -.13 },
+  paul: { r: [-.0476, 1.5854, .1541], l: [.0368, 1.5925, .1223], w: .107, nose: -.0475, tache: -.082, mouth: -.1, chin: -.16 },
+  alyssa: { r: [-.0556, 1.48, .1254], l: [.0285, 1.4824, .1125], w: .096, nose: -.045, tache: -.08, mouth: -.092, chin: -.14 },
+  nicholas: { r: [-.0531, 1.5792, .1595], l: [.0258, 1.5869, .1282], w: .1, nose: -.041, tache: -.078, mouth: -.0886, chin: -.145 },
 };
 
 // parts: name, sliders (key, label, what less and more mean), camera
@@ -45,7 +46,16 @@ const PARTS = {
 const RENAME = {
   val: { top: 'Sweater', legs: 'Pyjama trousers', feet: 'Sneakers', jewel: 'Ear studs' }, breanna: { top: 'Fleece', feet: 'Slipper boots' },
   paul: { feet: 'Ski boots', collar: 'Turtleneck' }, alyssa: { top: 'Hoodie', feet: 'Slipper boots', hands: 'Gloves', hair: 'Hair and plaits' },
+  nicholas: { feet: 'Snowboard boots' },
   rider: { hands: 'Gloves', feet: 'Boots' }, riderf: { hands: 'Gloves', feet: 'Boots' },
+};
+// the sculpted heads come in loose pieces: which part a piece is, by how many triangles it has (what's left is the head itself)
+const HEAD = {
+  val: { ears: [210], hair: [352, 100, 36], brows: [40], eyes: [140, 126, 20] },
+  breanna: { ears: [50], hair: [780, 276, 171, 156, 147, 76], brows: [40], eyes: [140, 126, 20] },
+  paul: { ears: [210], hair: [308, 60, 30, 24], brows: [40], eyes: [140, 126, 20] },
+  alyssa: { hair: [480, 440, 72, 50], beanie: [2000], eyes: [196, 112] },
+  nicholas: { ears: [210], hair: [104, 96, 80, 72], beanie: [1160], brows: [64], eyes: [168, 126, 24] },
 };
 const CHIPS = ['Bigger', 'Smaller', 'Funnier', 'More like the real person', 'Simpler', 'More detail', 'Different style'];
 // the game palette's places (Tools/MakeHero.py PAL): which part each colour belongs to, and what to call it
@@ -54,16 +64,18 @@ const CELL = {
   11: ['helmet', 'Vents'], 16: ['pack', 'Pack'], 17: ['pack', 'Sides'], 18: ['pack', 'Accent'], 19: ['top', 'Trim'], 20: ['top', 'Zip'], 21: ['gaiter', 'Fabric'], 22: ['gaiter', 'Band'], 23: ['helmet', 'Strap'],
   24: ['hands', 'Skin', 1], 27: ['feet', 'Shoe'], 28: ['feet', 'Trim'], 29: ['eyes', 'Pupil'], 30: ['chain', 'Metal'], 31: ['top', 'Stitching'], 32: ['eyes', 'White'], 34: ['mouth', 'Lips'], 35: ['hands', 'Skin', 1], 36: ['hair', 'Hair'], 37: ['eyes', 'Iris'],
   38: ['mouth', 'Lips'], 41: ['feet', 'Boot'], 42: ['feet', 'Sole'], 43: ['logo', 'Mountain'], 44: ['hands', 'Skin', 1], 45: ['hair', 'Hair'], 46: ['beanie', 'Knit'], 47: ['feet', 'Boot'], 48: ['feet', 'Buckles'], 49: ['beanie', 'Knit'],
-  50: ['goggles', 'Frame'], 51: ['goggles', 'Lens'], 52: ['goggles', 'Strap'], 55: ['neck', 'Skin', 1], 56: ['beanie', 'Knit'], 57: ['goggles', 'Lens'], 58: ['mouth', 'Lips'], 59: ['collar', 'Lining'],
+  26: ['goggles', 'Lens'], 39: ['hands', 'Skin', 1], 54: ['goggles', 'Lens'], 50: ['goggles', 'Frame'], 51: ['goggles', 'Lens'], 52: ['goggles', 'Strap'], 55: ['neck', 'Skin', 1], 56: ['beanie', 'Knit'], 57: ['goggles', 'Lens'], 58: ['mouth', 'Lips'], 59: ['collar', 'Lining'],
 };
-function cellPart(id, mesh, c) {
+function cellPart(id, mesh, c, y) {
   if (mesh === 'HeroHead') {
     if (c === 8) return ['goggles', 'Strap'];
     if (c === 20) return ['jewel', 'Stud'];
     if (c === 30) return id === 'val' ? ['chain', 'Metal'] : ['jewel', 'Metal'];
-    if (c === 24 || c === 35 || c === 44) return ['neck', 'Skin', 1];
+    if (c === 24 || c === 35 || c === 39 || c === 44) return ['neck', 'Skin', 1];
+    if (c === 59 && FACE[id]) return ['goggles', 'Foam'];
   }
   if (mesh === 'HeroHands' && (c === 38 || (c === 35 && id !== 'breanna'))) return ['nails', 'Nails'];
+  if (mesh === 'HeroGear' && FACE[id] && id !== 'val' && [2, 8, 10, 28, 46, 50].includes(c)) return y < .45 ? ['feet', 'Trim'] : ['top', c === 46 || c === 50 ? 'Zip' : 'Piping'];
   if (mesh === 'HeroGear') { if (c === 24) return ['neck', 'Skin', 1]; if (c === 29) return ['top', 'Snaps']; if (c === 32) return ['logo', 'Lettering']; }
   return CELL[c] || ['top', 'Trim'];
 }
@@ -104,12 +116,13 @@ async function loadChar(id, v) {
       for (let t = 0; t < s.count; t += 3) {
         const a = T[t] + vo, b = T[t + 1] + vo, c = T[t + 2] + vo; let part, sw;
         if (s.gear) {
-          const cell = Math.floor((U[a * 2 + 1] + U[b * 2 + 1] + U[c * 2 + 1]) / 3 * 8) * 8 + Math.floor((U[a * 2] + U[b * 2] + U[c * 2]) / 3 * 8), d = cellPart(id, m.name, cell), pc = j.palette[cell] || [1, 1, 1, .2];
-          part = d[0]; let lb = d[1]; if (part === 'hair' && id !== 'val') { const [x, y, z] = local(ch.fr, ...[0, 1, 2].map(k => (P[a * 3 + k] + P[b * 3 + k] + P[c * 3 + k]) / 3)); if (z > -.05 && Math.abs(x) < .068) { if (y > .01 && y < .05) { part = 'brows'; lb = 'Brows'; } else if (y > -.02 && y <= .01) { part = 'eyes'; lb = 'Lashes'; } else if (id === 'paul' && Math.abs(x) < .04 && y > -.1 && y <= -.02) { part = 'tache'; lb = 'Moustache'; } } }
+          const cell = Math.floor((U[a * 2 + 1] + U[b * 2 + 1] + U[c * 2 + 1]) / 3 * 8) * 8 + Math.floor((U[a * 2] + U[b * 2] + U[c * 2]) / 3 * 8), d = cellPart(id, m.name, cell, P[a * 3 + 1]), pc = j.palette[cell] || [1, 1, 1, .2];
+          part = d[0]; let lb = d[1]; if (part === 'hair' && !HEAD[id]) { const [x, y, z] = local(ch.fr, ...[0, 1, 2].map(k => (P[a * 3 + k] + P[b * 3 + k] + P[c * 3 + k]) / 3)); if (z > -.05 && Math.abs(x) < .068) { if (y > .01 && y < .05) { part = 'brows'; lb = 'Brows'; } else if (y > -.02 && y <= .01) { part = 'eyes'; lb = 'Lashes'; } else if (id === 'paul' && Math.abs(x) < .04 && y > -.1 && y <= -.02) { part = 'tache'; lb = 'Moustache'; } } }
           sw = swatch(part, lb, pc, { smooth: pc[3], fuzz: 0, skin: !!d[2] });
         } else if (comp) {
-          part = facePiece(ch, comp[t / 3], P, a, b, c); ch.skin[io / 3] = comp[t / 3] > 400 ? 1 : 0; sw = swatch('face', 'Skin', [1, 1, 1], { smooth: s.smooth, fuzz: 0, tex: 1, skin: true });
+          part = facePiece(ch, comp[t / 3], P, a, b, c); ch.skin[io / 3] = comp[t / 3] > 2500 ? 1 : 0; sw = swatch('face', 'Skin', [1, 1, 1], { smooth: s.smooth, fuzz: 0, tex: 1, skin: true });
           if (part === 'hair' || part === 'fade') sw = swatch('hair', 'Hair', [1, 1, 1], { smooth: .1, fuzz: 0, tex: 1 });
+          if (part === 'beanie') sw = swatch('beanie', 'Knit', [1, 1, 1], { smooth: .05, fuzz: 0, tex: 1 });
         } else {
           const d = SUB[s.name] || (s.name === 'FleeceWhite' ? (id === 'val' ? ['cream', 'Fabric'] : ['top', 'Fabric']) : ['top', 'Fabric']);
           part = d[0]; sw = swatch(part, d[1], s.color, { smooth: s.smooth, fuzz: s.fuzz, tex: s.tex ? 1 : 0 });
@@ -148,17 +161,15 @@ function region(ch, x, y, z) {
   if (ch.id === 'val' && c < -.07 * k && b > -.06) return 'fade';
   if (Math.abs(A - fr.eye) < .026 && Math.abs(b) < .015) return 'eyes';
   if (A < .017 * k && b > fr.nose - .014 * k && b < -.008) return 'nose';
-  if ((ch.id === 'val' || ch.id === 'paul') && A < .034 * k && Math.abs(b - fr.tache) < .0085 * k) return 'tache';
+  if ((ch.id === 'val' || ch.id === 'paul' || ch.id === 'nicholas') && A < .034 * k && Math.abs(b - fr.tache) < .0085 * k) return 'tache';
   if (A < .032 * k && Math.abs(b - fr.mouth) < .011 * k) return 'mouth';
   return b > .012 ? 'brows' : 'face';
 }
 function facePiece(ch, size, P, a, b, c) {
-  if (ch.id === 'val' ? size === 210 : size === 70) return 'ears';
-  if (ch.id === 'val' ? (size === 352 || size === 100 || size === 36) : false) return 'hair';
-  if (ch.id === 'val' && size === 40) return 'brows';
-  if (ch.id === 'val' ? size <= 140 : size === 24) return 'eyes';
-  if (ch.id !== 'val' && size === 352) return 'nose';
-  const m = k => (P[a * 3 + k] + P[b * 3 + k] + P[c * 3 + k]) / 3; return region(ch, m(0), m(1), m(2));
+  const m = k => (P[a * 3 + k] + P[b * 3 + k] + P[c * 3 + k]) / 3, H = HEAD[ch.id];
+  if (size === 48 && ch.id === 'alyssa') return local(ch.fr, m(0), m(1), m(2))[1] < .03 ? 'eyes' : 'hair';
+  if (size < 2500) for (const p in H) if (H[p].includes(size)) return p;
+; return region(ch, m(0), m(1), m(2));
 }
 
 // ------------------------------------------------------------------ the sliders, on the points

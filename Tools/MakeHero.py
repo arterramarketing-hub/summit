@@ -58,10 +58,21 @@ BRI = CHAR in ("breanna", "breannapj", "alyssa")   # Breanna (her head, hair and
 BRI_PJ = CHAR == "breannapj"
 PAUL = CHAR in ("paul", "paulb")
 PAUL_B = CHAR == "paulb"
-BUDDY = VAL or BRI or PAUL               # the riders built from photos: a bare face, their own clothes and hands
-SKIN, HAIR = ("skin5", "hair2") if ALY else ("skin3", "hair2") if BRI else ("skin4", "hair3") if PAUL else ("skin2", "hair")
+# --character nicholas: Nicholas, a snowboarder: loose near-black curls coming out from under a charcoal beanie, big
+# mirror goggles, a black insulated jacket with light piping, its collar standing open and its hood down, black snow
+# trousers, black boots. (--hatless builds him without the beanie and goggles, with all his hair, to look at.)
+NIC = CHAR == "nicholas"
+# whoever has a head of their own, sculpted after their photos: the module in Tools that makes it (absent, the ringed one)
+HEAD_FILE = {"buddy": "valhead", "breanna": "breannahead", "breannapj": "breannahead", "alyssa": "alyssahead", "paul": "paulhead", "paulb": "paulhead", "nicholas": "nicholashead"}.get(CHAR)
+OWN_HEAD = None
+if HEAD_FILE and os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), HEAD_FILE + ".py")):
+    import importlib; OWN_HEAD = importlib.import_module(HEAD_FILE)
+if NIC and OWN_HEAD: OWN_HEAD.HAT = "--hatless" not in argv
+BUDDY = VAL or BRI or PAUL or NIC        # the riders built from photos: a bare face, their own clothes and hands
+SKIN, HAIR = ("skin6", "hair3") if NIC else ("skin5", "hair2") if ALY else ("skin3", "hair2") if BRI else ("skin4", "hair3") if PAUL else ("skin2", "hair")
+if BRI and not ALY: SKIN = "skin6"      # (as her photo: fair but warm; skin3 came out nearly white)
 # the file each one is written to (Resources/Rider/<name>.fbx), and the name in the pictures it paints
-FILE = {"hero": "Hero", "herof": "HeroF", "buddy": "Buddy", "breanna": "Breanna", "breannapj": "BreannaPJ", "paul": "Paul", "paulb": "PaulB", "alyssa": "Alyssa"}[CHAR]
+FILE = {"hero": "Hero", "herof": "HeroF", "buddy": "Buddy", "breanna": "Breanna", "breannapj": "BreannaPJ", "paul": "Paul", "paulb": "PaulB", "alyssa": "Alyssa", "nicholas": "Nicholas"}[CHAR]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -162,7 +173,7 @@ PAL = [  # name, rgb, smoothness
     ("seam", (0.10, 0.10, 0.11), 0.3), ("zip", (0.70, 0.71, 0.74), 0.7), ("gaiter", (0.18, 0.19, 0.23), 0.12),
     ("gaiterband", (0.92, 0.72, 0.16), 0.15), ("chinstrap", (0.07, 0.07, 0.08), 0.3),
     # the buddy: skin and hair, the fleece's snaps and stitched mark, sneakers, a chain
-    ("skin2", (0.585, 0.330, 0.245), 0.3), ("hair", (0.045, 0.030, 0.022), 0.0), ("tache", (0.44, 0.28, 0.16), 0.3),
+    ("skin2", (0.585, 0.330, 0.245), 0.3), ("hair", (0.045, 0.030, 0.022), 0.0), ("lens4", (0.86, 0.23, 0.018), 0.93),
     ("sneaker", (0.93, 0.93, 0.92), 0.4), ("sneakergrey", (0.60, 0.62, 0.66), 0.4), ("snap", (0.06, 0.06, 0.08), 0.6),
     ("gold", (0.90, 0.68, 0.20), 0.85), ("stitch", (0.04, 0.16, 0.50), 0.3),
     ("eyewhite", (0.90, 0.89, 0.86), 0.5), ("iris", (0.34, 0.45, 0.50), 0.6), ("lip", (0.60, 0.30, 0.28), 0.35),
@@ -174,18 +185,18 @@ PAL = [  # name, rgb, smoothness
     # (the game's closet repaints swatches by their place here: Wardrobe / RiderBody's PaletteCells and ShoeCell.
     # Add new ones at the end, and never move helmet, frame, lens, glove, cuff, boot, vent, the pack's three, sneaker or slipper)
     ("skin3", (0.81, 0.58, 0.49), 0.3), ("hair2", (0.030, 0.018, 0.014), 0.0), ("irisb", (0.26, 0.15, 0.08), 0.6), ("lip2", (0.68, 0.30, 0.31), 0.4),
-    ("frameclear", (0.70, 0.74, 0.75), 0.9), ("scrunch", (0.30, 0.06, 0.10), 0.2), ("slipper", (0.66, 0.52, 0.37), 0.1), ("slippersole", (0.74, 0.63, 0.47), 0.15),
+    ("skin6", (0.645, 0.395, 0.288), 0.3), ("scrunch", (0.30, 0.06, 0.10), 0.2), ("slipper", (0.66, 0.52, 0.37), 0.1), ("slippersole", (0.74, 0.63, 0.47), 0.15),
     ("logocyan", (0.08, 0.68, 0.86), 0.45),
     # Paul: olive, tanned skin (measured off his photos: a warmer, deeper tone than Val's or Breanna's; it was a shade
     # off theirs at first, and in the closet's bright studio he came out as pale as them), near-black hair, his cream beanie, blue ski boots with grey buckles, the balaclava;
     # Breanna's grey beanie and her goggles (a white frame, a pink mirror lens, a pink strap)
     ("skin4", (0.54, 0.31, 0.21), 0.3), ("hair3", (0.035, 0.025, 0.020), 0.0), ("beanie", (0.60, 0.56, 0.47), 0.0),
-    ("skiboot", (0.10, 0.26, 0.58), 0.55), ("buckle", (0.62, 0.64, 0.68), 0.7), ("beanie2", (0.20, 0.20, 0.21), 0.0),
+    ("skiboot", (0.018, 0.055, 0.16), 0.55), ("buckle", (0.62, 0.64, 0.68), 0.7), ("beanie2", (0.20, 0.20, 0.21), 0.0),
     ("frame2", (0.90, 0.90, 0.91), 0.5), ("lens2", (0.95, 0.42, 0.62), 0.95), ("strap2", (0.88, 0.40, 0.56), 0.25),
-    ("balaclava", (0.92, 0.92, 0.91), 0.08), ("tache2", (0.10, 0.07, 0.05), 0.2),
+    ("balaclava", (0.92, 0.92, 0.91), 0.08), ("lens6", (0.44, 0.48, 0.54), 0.97),
     # Alyssa: fair, warm skin (between Breanna's and Val's), her white ribbed beanie, her goggles' smoked lens, her lips
     # (60 and 61 are the camp people's hair and pompom, 62 their lips: PeopleKit paints them per person)
-    ("skin5", (0.80, 0.555, 0.445), 0.3), ("beanie3", (0.86, 0.86, 0.84), 0.0), ("lens3", (0.05, 0.035, 0.022), 0.95), ("lip3", (0.66, 0.33, 0.32), 0.4),
+    ("skin5", (0.62, 0.358, 0.243), 0.3), ("beanie3", (0.86, 0.86, 0.84), 0.0), ("lens3", (0.05, 0.035, 0.022), 0.95), ("lip3", (0.66, 0.33, 0.32), 0.4),
     # the dark lining of Val's collar: no shine at all (any, and it takes the sky's grey)
     ("lining", (0.012, 0.012, 0.017), 0.0)]
 PALI = {p[0]: i for i, p in enumerate(PAL)}
@@ -328,8 +339,8 @@ def make_jacket():
             ("b", (1.285, 1.285), 0.226, 0.148, 0.148, 0.01, 2.6, {"Chest": 0.3, "UpperChest": 0.7}),
             ("c", (1.37, 1.37), 0.214, 0.126, 0.132, 0.02, 2.5, {"UpperChest": 1}),
             ("d", (1.425, 1.425), 0.100, 0.092, 0.096, 0.025, 2.0, {"UpperChest": 0.65, "Neck": 0.35}),
-            ("e", (1.512, 1.520), 0.092, 0.094, 0.090, 0.015, 2.0, nk),
-            ("efold", (1.498, 1.506), 0.074, 0.076, 0.072, 0.015, 2.0, nk),
+            ("e", (1.472, 1.512), 0.092, 0.095, 0.090, 0.015, 2.0, nk),
+            ("efold", (1.458, 1.498), 0.074, 0.078, 0.072, 0.015, 2.0, nk),
         ]
     elif BRI:
         # her half-zip fleece, as in her photo: loose and long, down over the hips, the shoulders dropped, a short stand
@@ -348,24 +359,46 @@ def make_jacket():
             ("e", (1.488, 1.494), 0.084, 0.088, 0.082, 0.015, 2.0, nk),
             ("efold", (1.476, 1.482), 0.070, 0.074, 0.068, 0.015, 2.0, nk),
         ]
+        if not ALY: R[-2:] = [("e", (1.462, 1.494), 0.087, 0.091, 0.084, 0.015, 2.0, nk), ("efold", (1.448, 1.480), 0.074, 0.078, 0.071, 0.015, 2.0, nk)]   # (under her chin)
+        if not ALY: R[:4] = [r_[:4] + (r_[4] + 0.016,) + r_[5:] for r_ in R[:4]]       # (fuller behind: her trousers nicked its hem)
     elif PAUL:
-        # a black puffer on a slim build (the vest of his second outfit is the same body): full and quilted, to the hips,
-        # the collar standing open round the white turtleneck (or the hoodie's neck)
+        # a black puffer on a slim build (the vest of his second outfit is the same body): full, to the hips, worn open over
+        # a sweatshirt (Tools/paulhead.py). A ring at each stitched row: the baffles swell between them (quilt)
         k_ = 0.96 if PAUL_B else 1.0
         R = [
-            ("hemfold", (0.86, 0.84), 0.190 * k_, 0.128 * k_, 0.140 * k_, 0.01, 2.3, {"Hips": 1}),
-            ("hem", (0.840, 0.815), 0.226 * k_, 0.160 * k_, 0.172 * k_, 0.012, 2.4, {"Hips": 1}),
-            ("skirt", (0.878, 0.858), 0.222 * k_, 0.158 * k_, 0.168 * k_, 0.012, 2.4, {"Hips": 1}),
-            ("hips", (0.94, 0.93), 0.210 * k_, 0.150 * k_, 0.158 * k_, 0.01, 2.5, {"Hips": 1}),
-            ("waist", (1.02, 1.02), 0.198 * k_, 0.142 * k_, 0.146 * k_, 0.01, 2.5, {"Hips": 0.45, "Spine": 0.55}),
-            ("belly", (1.115, 1.115), 0.206 * k_, 0.148 * k_, 0.146 * k_, 0.005, 2.5, {"Spine": 0.55, "Chest": 0.45}),
-            ("a", (1.20, 1.20), 0.232 * k_, 0.160 * k_, 0.154 * k_, 0.005, 2.6, {"Chest": 0.75, "UpperChest": 0.25}),
+            ("hemfold", (0.862, 0.858), 0.192 * k_, 0.130 * k_, 0.142 * k_, 0.01, 2.3, {"Hips": 1}),
+            ("hem", (0.838, 0.832), 0.224 * k_, 0.160 * k_, 0.172 * k_, 0.012, 2.4, {"Hips": 1}),
+            ("hips", (0.925, 0.925), 0.216 * k_, 0.155 * k_, 0.163 * k_, 0.01, 2.5, {"Hips": 1}),
+            ("waist", (1.015, 1.015), 0.204 * k_, 0.147 * k_, 0.151 * k_, 0.01, 2.5, {"Hips": 0.45, "Spine": 0.55}),
+            ("belly", (1.108, 1.108), 0.210 * k_, 0.151 * k_, 0.149 * k_, 0.005, 2.5, {"Spine": 0.55, "Chest": 0.45}),
+            ("a", (1.20, 1.20), 0.233 * k_, 0.160 * k_, 0.154 * k_, 0.005, 2.6, {"Chest": 0.75, "UpperChest": 0.25}),
             ("b", (1.285, 1.285), 0.248 * k_, 0.152 * k_, 0.150 * k_, 0.01, 2.7, {"Chest": 0.3, "UpperChest": 0.7}),
             ("c", (1.37, 1.37), 0.222 * k_, 0.132 * k_, 0.136 * k_, 0.02, 2.5, {"UpperChest": 1}),
-            ("d", (1.425, 1.425), 0.112, 0.102, 0.108, 0.025, 2.0, {"UpperChest": 0.65, "Neck": 0.35}),
-            ("e", (1.478, 1.470), 0.110, 0.112, 0.104, 0.015, 2.0, {"Neck": 0.5, "UpperChest": 0.5}),
-            ("efold", (1.466, 1.458), 0.096, 0.098, 0.090, 0.015, 2.0, {"Neck": 0.5, "UpperChest": 0.5}),
+            ("d", (1.425, 1.425), 0.120, 0.106, 0.110, 0.025, 2.0, {"UpperChest": 0.65, "Neck": 0.35}),
+            ("e", (1.480, 1.476), 0.124, 0.114, 0.110, 0.015, 2.0, {"Neck": 0.5, "UpperChest": 0.5}),
+            ("efold", (1.466, 1.462), 0.110, 0.100, 0.097, 0.015, 2.0, {"Neck": 0.5, "UpperChest": 0.5}),
         ]
+        OWN_HEAD.TORSO = R
+    elif NIC:
+        # his snowboard jacket: insulated but not puffed, square in the shoulders, straight down over the hips; unzipped at
+        # the top (the front opens in a V, as Val's does), its tall collar a part of its own (make_gear_buddy)
+        R = [
+            ("hemfold", (0.835, 0.815), 0.196, 0.134, 0.146, 0.01, 2.3, {"Hips": 1}),
+            ("hem", (0.812, 0.788), 0.224, 0.160, 0.172, 0.012, 2.4, {"Hips": 1}),
+            ("skirt", (0.860, 0.838), 0.222, 0.158, 0.170, 0.012, 2.4, {"Hips": 1}),
+            ("hips", (0.94, 0.93), 0.210, 0.150, 0.160, 0.01, 2.5, {"Hips": 1}),
+            ("waist", (1.02, 1.02), 0.202, 0.144, 0.148, 0.01, 2.5, {"Hips": 0.45, "Spine": 0.55}),
+            ("belly", (1.115, 1.115), 0.208, 0.148, 0.146, 0.005, 2.5, {"Spine": 0.55, "Chest": 0.45}),
+            ("a", (1.20, 1.20), 0.230, 0.154, 0.152, 0.005, 2.6, {"Chest": 0.75, "UpperChest": 0.25}),
+            ("b", (1.285, 1.285), 0.248, 0.148, 0.150, 0.01, 2.7, {"Chest": 0.3, "UpperChest": 0.7}),
+            ("c", (1.37, 1.37), 0.226, 0.130, 0.136, 0.02, 2.5, {"UpperChest": 1}),
+            ("d", (1.425, 1.425), 0.122, 0.104, 0.112, 0.025, 2.0, {"UpperChest": 0.65, "Neck": 0.35}),
+            ("e", (1.440, 1.444), 0.104, 0.092, 0.098, 0.02, 2.0, {"Neck": 0.4, "UpperChest": 0.6}),
+            ("efold", (1.428, 1.432), 0.090, 0.080, 0.086, 0.02, 2.0, {"Neck": 0.4, "UpperChest": 0.6}),
+        ]
+    if ALY:   # her hoodie's neck is low and wide: the hood lies round it (alyssahead.hood)
+        R[-3:] = [("d", (1.392, 1.425), 0.104, 0.102, 0.098, 0.025, 2.0, {"UpperChest": 0.65, "Neck": 0.35}),
+                  ("e", (1.396, 1.444), 0.090, 0.092, 0.088, 0.015, 2.0, nk), ("efold", (1.382, 1.430), 0.078, 0.080, 0.074, 0.015, 2.0, nk)]
     rings = {}
     for name, (zf, zb), rx, ryf, ryb, cy, p, w in R:
         if FEM: rx, ryf, ryb = rx * FEMCUT[name][0], ryf * FEMCUT[name][1], ryb * FEMCUT[name][1]
@@ -379,6 +412,7 @@ def make_jacket():
             idx.append(J.add(co, wv))
         rings[name] = idx
     order = [r[0] for r in R]
+    if PAUL: right_ = OWN_HEAD.open_front(J, rings, order, N, {r[0]: r[-1] for r in R}, V)     # (his is worn open)
     holes = {1: (2, 3, 4), -1: (10, 9, 8)}   # the arm openings: columns at 60/90/120 degrees each side
     def in_hole(lo, hi, k0, k1):
         for s, (c0, c1, c2) in holes.items():
@@ -391,7 +425,8 @@ def make_jacket():
         for k in range(N):
             k1 = (k + 1) % N
             if in_hole(lo, hi, k, k1): continue
-            if VAL and k in (N - 1, 0) and lo in ("c", "d", "e"):
+            if PAUL and k == N - 1: J.face(A[k], right_[lo], right_[hi], B[k]); continue
+            if (VAL or NIC) and k in (N - 1, 0) and lo in ("c", "d", "e"):
                 # the top snap is undone: the front opens in a V from the collar down to just above the second snap
                 if lo == "c":
                     sx_ = -1 if k == N - 1 else 1
@@ -442,7 +477,11 @@ def make_jacket():
         if FEM: sleeve = [(d, r * 0.88, e_, w) for d, r, e_, w in sleeve]   # slimmer arms
         if PAUL:
             # puffer sleeves, fuller than the summit jacket's; or the hoodie's, under the vest
-            sleeve = [(d, r * (1.0 if PAUL_B else 1.08), e_, w) for d, r, e_, w in sleeve]
+            if not PAUL_B:
+                half_ = {up_: 0.5, lo_: 0.5}
+                sleeve = [(0.105, 0.112, 0.15, sleeve[0][3]), (0.148, 0.094, 0.4, {up_: 0.9, sd + "Shoulder": 0.1}), (0.193, 0.108, 0.7, {up_: 1}), (0.238, 0.086, 1, sleeve[2][3]),
+                          (0.278, 0.094, 1, half_), (0.318, 0.092, 1, sleeve[4][3]), (0.354, 0.079, 1, {lo_: 1}), (0.396, 0.093, 1, {lo_: 0.7, tw: 0.3}), (0.436, 0.076, 1, {lo_: 0.4, tw: 0.6}),
+                          (0.472, 0.086, 1, {lo_: 0.2, tw: 0.8}), (0.502, 0.066, 1, sleeve[7][3]), (0.492, 0.050, 1, sleeve[8][3])]
         if VAL or BRI:
             # thicker arms in a loose fleece sleeve, gathered at an elastic cuff
             k_ = 1.06 if BRI else 1.16
@@ -556,6 +595,9 @@ def make_pants():
                 (0.118, 0.082, 0.086, 1, {ll: 0.88, ft: 0.12}, 0),
                 (0.126, 0.066, 0.070, 1, {ll: 0.88, ft: 0.12}, 0),
             ]
+        if PAUL:
+            # ski trousers: the hems stop on the cuffs of his boots, so the boots and their buckles show
+            legs = legs[:7] + [(0.330, 0.112, 0.116, 1, {ll: 1}, 0), (0.285, 0.106, 0.111, 1, {ll: 1}, 0), (0.248, 0.112, 0.117, 1, {ll: 1}, 0), (0.262, 0.092, 0.097, 1, {ll: 1}, 0)]
         if BRI and not BRI_PJ:
             # her black trousers: straight and slim-fitting, the hems resting on her boots
             legs = [
@@ -658,15 +700,16 @@ def bare_hand(s, skin, glove=False):
     nail = "lip2" if BRI else "skin3"
     hands.build(cage, swatch_uv, s, SIDE[s], (wr, kn, f), skin, nail=nail, glove=glove, trim="cuff" if glove else None, wide=wide, long=long_)
 
-def val_head(G, HV, hd):
-    """Val's own head (Tools/valhead.py), sculpted after his portraits: one skin to the base of his neck, his eyes, ears and curls."""
-    import valhead
-    parts, shapes, studs = valhead.build()
+def own_head(G, HV, hd):
+    """A head of their own (OWN_HEAD: Tools/valhead.py is Val's, and what the others start from), sculpted after their
+    photos: one skin to the base of the neck, their eyes, ears and hair."""
+    parts, shapes, studs = OWN_HEAD.build()
     for name, P in parts.items():
         C = Cage(name, "FaceSkin"); C.fuv = {}; XTRA.append((C, "HeroHead"))
         for v in P.v:
             q = HV(*v)
             k = sm(1.515, 1.45, q.z) if name == "Head" else 0.0          # the neck bends with the neck, its foot with the chest
+            if PAUL and name == "Head": k = lerp(k, sm(1.450, 1.415, q.z), sm(0.0, -0.045, q.y))     # (his chin is long: it turns with the head)
             c = sm(1.45, 1.40, q.z) * 0.6 if name == "Head" else 0.0
             C.add(q, {"Head": 1 - k, "Neck": k - c, "UpperChest": c} if k > 0 else hd)
         for i, f in enumerate(P.f): C.face(*f); C.fuv[i] = P.fuv[i]
@@ -674,18 +717,93 @@ def val_head(G, HV, hd):
     for sx, at in zip((1, -1), studs):
         c = HV(*at); loft(G, [(c, 0.0050, 0.0050, hd), (c + V(sx * 0.0045, 0, 0), 0.0040, 0.0040, hd)], 6, "zip", 2.0, ref=V(0, 0, 1))
 
+LOW_COLLAR, LOW_EDGE = {}, []       # an open collar's points, and where each goes on someone else (CollarDown); its open edges
+def low_collar(grid, base, foot, gnorm, thick, open_):
+    """On anyone but its owner an open collar lies down: a low even band round the foot of the neck, its corners not folded
+    (folded down as the other collars are, turned-over corners stick out in points)."""
+    M = len(grid[0]); rx, rf, rb = base; n = len(grid)
+    for ri in range(n):
+        e = open_[0] + open_[1] * ri; t = ri / (n - 1)
+        for i in range(M):
+            u_ = i / (M - 1); ph = math.radians(e + (360 - 2 * e) * (u_ - 0.1 * math.sin(2 * math.pi * u_))); cs, sn = math.cos(ph), math.sin(ph)
+            out = V(sn, -cs, 0); q = grid[ri][i]
+            to = q.copy() if ri == 0 else V(rx * sn, 0.02 - (rf if cs > 0 else rb) * cs, lerp(foot[0], foot[1], 0.5 - 0.5 * cs)) + out * (0.004 + 0.009 * t) + V(0, 0, 0.035 * t ** 0.7)
+            LOW_COLLAR[tuple(round(c, 4) for c in q)] = to
+            LOW_COLLAR[tuple(round(c, 4) for c in q - gnorm(ri, i) * thick)] = to - out * thick
+            if i in (0, M - 1): LOW_EDGE.append((q.copy(), to - q))
+def low_shape(rest):
+    """CollarDown for a mesh with an open collar in it: its own points where they go, what is sewn up its edges with them."""
+    def go(v):
+        to = LOW_COLLAR.get(tuple(round(c, 4) for c in v.co))
+        if to is not None: return to
+        d, by = min(((v.co - q).length, by) for q, by in LOW_EDGE)
+        return v.co + by if d < 0.0075 else rest(v)
+    return go
+def nic_outfit(G):
+    """What goes with Nicholas's head and jacket: a black shirt at the throat, the tall collar standing open, his goggles."""
+    cur, G.cur = G.cur, "gear"
+    loft(G, [(V(0, 0.012, 1.32), 0.118, 0.122, {"UpperChest": 1}), (V(0, 0.012, 1.375), 0.094, 0.106, {"UpperChest": 1}),
+             (V(0, 0.018, 1.400), 0.112, 0.098, {"UpperChest": 0.8, "Neck": 0.2}),      # (out to the collar's foot: no way to see out between shirt and jacket)
+             (V(0, 0.016, 1.412), 0.069, 0.081, {"UpperChest": 0.8, "Neck": 0.2}), (V(0, 0.016, 1.420), 0.064, 0.077, {"UpperChest": 0.7, "Neck": 0.3})],
+         14, "lining", 2.0, closed_start=False, ref=FWD)      # (closed at the top, inside his neck)
+    G.cur = cur
+    XJ = Cage("Collar", "Jacket"); XL = Cage("CollarLining", "Gear"); XTRA.append((XJ, "HeroBody")); XTRA.append((XL, "HeroGear"))
+    M = 25
+    rows = [  # height (front, back), radius (side, front, back), where the open edge is (degrees off the front), weights
+        ((1.406, 1.410), (0.120, 0.102, 0.110), 11, {"UpperChest": 0.75, "Neck": 0.25}),
+        ((1.436, 1.448), (0.121, 0.108, 0.107), 19, {"UpperChest": 0.6, "Neck": 0.4}),
+        ((1.466, 1.484), (0.126, 0.118, 0.107), 27, {"UpperChest": 0.5, "Neck": 0.5}),
+        ((1.492, 1.512), (0.131, 0.125, 0.109), 34, {"UpperChest": 0.4, "Neck": 0.6}),
+        ((1.512, 1.532), (0.136, 0.131, 0.112), 40, {"UpperChest": 0.4, "Neck": 0.6})]
+    grid = []
+    for ri, ((zf, zb), (rx, rf, rb), edge, w_) in enumerate(rows):
+        row = []
+        for i in range(M):
+            u_ = i / (M - 1); ph = math.radians(edge + (360 - 2 * edge) * (u_ - 0.1 * math.sin(2 * math.pi * u_))); cs, sn = math.cos(ph), math.sin(ph)
+            co = V(rx * sn, 0.02 - (rf if cs > 0 else rb) * cs, lerp(zf, zb, 0.5 - 0.5 * cs))
+            # the stiff front corners lean out and droop, the one on his left (the flap) further
+            fold = max(0.0, 1.0 - min(u_, 1 - u_) / 0.20) ** 1.4 * (max(0, ri - 1) / 3) ** 1.3 * (1.35 if u_ < 0.5 else 0.85)
+            row.append(co + V(sn, -cs * 0.6, 0) * 0.026 * fold + V(0, 0, -0.026) * fold)
+        grid.append(row)
+    def gnorm(ri, i):
+        a_ = grid[ri][min(i + 1, M - 1)] - grid[ri][max(i - 1, 0)]; b_ = grid[min(ri + 1, len(grid) - 1)][i] - grid[max(ri - 1, 0)][i]
+        return a_.cross(b_).normalized()
+    lay = lambda C, d, uv: [[C.add(grid[ri][i] - gnorm(ri, i) * d, rows[ri][3], uv) for i in range(M)] for ri in range(len(grid))]
+    outer = lay(XJ, 0.0, (0.5, 0.5)); inner = lay(XL, 0.008, swatch_uv("lining")); rim = lay(XL, 0.0, swatch_uv("lining")); top = len(grid) - 1
+    for ri in range(top):
+        for i in range(M - 1):
+            XJ.face(outer[ri][i], outer[ri][i + 1], outer[ri + 1][i + 1], outer[ri + 1][i]); XL.face(inner[ri][i + 1], inner[ri][i], inner[ri + 1][i], inner[ri + 1][i + 1])
+        XL.face(rim[ri][0], rim[ri + 1][0], inner[ri + 1][0], inner[ri][0]); XL.face(rim[ri + 1][M - 1], rim[ri][M - 1], inner[ri][M - 1], inner[ri + 1][M - 1])
+    for i in range(M - 1): XL.face(rim[top][i], rim[top][i + 1], inner[top][i + 1], inner[top][i])
+    # the lining goes on down under the shirt's neck, so there's no way to see out between the two
+    under = [XL.add(V(q.x * 0.68, 0.016 + (q.y - 0.016) * 0.76, 1.399), rows[0][3], swatch_uv("lining")) for q in grid[0]]
+    for i in range(M - 1): XL.face(under[i + 1], under[i], inner[0][i], inner[0][i + 1])
+    low_collar(grid, rows[0][1], (1.406, 1.410), gnorm, 0.008, (11, 2))
+    # the zip's teeth, up both open edges of the collar
+    for i, sx in ((0, 1), (M - 1, -1)):
+        loft(XL, [(grid[ri][i] + gnorm(ri, i) * 0.0015, 0.0030, 0.0030, rows[ri][3]) for ri in range(len(grid))], 4, "bstrap", 2.0, ref=V(1, 0, 0))
+    if not (OWN_HEAD and OWN_HEAD.HAT): return
+    global GOGGLES
+    HC, HS = V(0, -0.004, 1.615), 1.08
+    GOGGLES = dict(OWN_HEAD.GOGGLES, cols=("frame", "lens6", "strap"), HC=HC, HS=HS, beanie=dict(OWN_HEAD.BEANIE, crown=[(z_, k_ * 1.03) for z_, k_ in OWN_HEAD.BEANIE["crown"]]))
+    for col, vs_, fs_ in OWN_HEAD.goggles():
+        C = Cage("Goggles_" + col, "Gear"); XTRA.append((C, "HeroHead"))
+        for v in vs_: C.add(HC + v * HS, {"Head": 1}, swatch_uv(col))
+        for f in fs_: C.face(*f)
+
 def make_gear_buddy():
     """The buddy's head, hands and feet: bare-headed with curly dark hair and a moustache, bare hands, sneakers."""
     G = Cage("HeroGear", "Gear"); G.cur = "head"
     hd = {"Head": 1}
     HC = V(0, -0.004, 1.615)
-    HS = 1.07 if BRI else 1.08 if PAUL else 1.13     # a touch big, as the hero's helmet is: the head is what you read first at phone size
+    HS = 1.07 if BRI else 1.08 if PAUL or NIC else 1.13     # a touch big, as the hero's helmet is: the head is what you read first at phone size
     def HV(x, y, z): return HC + V(x, y, z) * HS
-    if BRI or PAUL:
+    if (BRI or PAUL) and not OWN_HEAD:
         nr = 1.0 if BRI else 1.16     # (his a little thicker)
         loft(G, [(V(0, 0.018, 1.40), 0.058 * nr, 0.060 * nr, {"UpperChest": 0.7, "Neck": 0.3}), (V(0, 0.015, 1.455), 0.050 * nr, 0.052 * nr, {"Neck": 1}),
                  (V(0, 0.008, 1.53), 0.050 * nr, 0.052 * nr, {"Neck": 0.4, "Head": 0.6})], 10, SKIN, 2.0, closed_start=False, closed_end=False, ref=FWD)
-    else:
+    elif NIC: nic_outfit(G)
+    elif VAL:
         # a thick neck, a gold chain round its base
         uc = {"UpperChest": 1}
         G.cur = "gear"
@@ -718,7 +836,7 @@ def make_gear_buddy():
     # The head, nose and ears are skin with a painted face on it (face_paint, further down): colour in the cheeks,
     # the shadow of a beard, lids and lips, laid on from the front. They are smoothed here, not later with the
     # rest of the gear, so the features below can be laid on the finished skin.
-    if VAL: val_head(G, HV, hd)
+    if OWN_HEAD: own_head(G, HV, hd)
     else:
         XH = Cage("Head", "FaceSkin"); XH.recalc = True; XTRA.append((XH, "HeroHead"))
         def face_uv(q):
@@ -909,6 +1027,9 @@ def make_gear_buddy():
                         co = (below + V(0, 0, 0.012)).lerp(co, 1 - fold) + out * 0.026 * fold + V(0, 0, -0.030) * fold
                 row.append(co)
             grid.append(row)
+        for ri, row in enumerate(grid):      # (a little smaller, as asked in the studio; its foot stays on the fleece)
+            k_ = 1 - 0.05 * ri / (len(rows) - 1)
+            grid[ri] = [V(q.x * k_, 0.02 + (q.y - 0.02) * k_, 1.409 + (q.z - 1.409) * (1 - 0.05 * min(1, ri))) for q in row]
         def gnorm(ri, i):   # which way the outside faces at a point of the grid
             a_ = grid[ri][min(i + 1, M - 1)] - grid[ri][max(i - 1, 0)]
             b_ = grid[min(ri + 1, len(grid) - 1)][i] - grid[max(ri - 1, 0)][i]
@@ -923,7 +1044,8 @@ def make_gear_buddy():
             XL.face(rim[ri][0], rim[ri + 1][0], inner[ri + 1][0], inner[ri][0])                        # the two open edges
             XL.face(rim[ri + 1][M - 1], rim[ri][M - 1], inner[ri][M - 1], inner[ri + 1][M - 1])
         top = len(grid) - 1
-        for i in range(M - 1): XL.face(rim[top][i + 1], rim[top][i], inner[top][i], inner[top][i + 1])  # the top edge
+        for i in range(M - 1): XL.face(rim[top][i], rim[top][i + 1], inner[top][i + 1], inner[top][i])  # the top edge
+        low_collar(grid, rows[0][1], (1.408, 1.410), gnorm, 0.006, (13, 2))
     # ---- caps, goggles and long hair (Breanna and Paul)
     def beanie(col, fz, sz, bz, rx, ryf, ryb, slouch=0.0, n=24):
         """A knit beanie pulled down over the head: a turned-up ribbed cuff (its edge fz, sz, bz high at the front, the
@@ -989,182 +1111,55 @@ def make_gear_buddy():
         for a_, b_ in zip(rows, rows[1:]): G.bridge(a_, b_)
         G.cap(rows[0][::-1], HV(0, 0.010, rows_spec[0][0] + 0.006), hd, swatch_uv(HAIR))
     if PAUL:
-        # short dark hair, mostly under the beanie: it shows at the sides over the ears, in short sideburns and at the nape
-        cap_hair([(0.110, 0.080), (0.074, 0.110), (0.038, 0.112), (0.0, 0.110), (-0.050, 0.102), (-0.094, 0.082)], 0.082, -0.090, sq=0.95)
-        # the cream beanie, its cuff low on the forehead; his goggles pushed up on it (black frame, orange lens)
-        crx, cry, crb = beanie("beanie", 0.046, 0.012, -0.044, 0.118, 0.106, 0.122, slouch=0.018)
-        goggles(0.010, 0.104, 0.094, 0.120, ("frame", "lens", "strap"), a0=1.18, h=0.090, lift=0.012)
-        # outfit pieces that go with the head: the turtleneck's roll collar (outfit one), the balaclava (outfit two)
-        def tring(C_, zf, zb, rx_, ry_, cy_, w_, uvn, n_=12):
-            return [C_.add(V(rx_ * math.sin(a), cy_ - ry_ * math.cos(a), lerp(zf, zb, 0.5 - 0.5 * math.cos(a))), w_, swatch_uv(uvn)) for a in [2 * math.pi * k / n_ for k in range(n_)]]
-        if not PAUL_B:
-            XK = Cage("Turtleneck", "Knit"); XK.recalc = True; XTRA.append((XK, "HeroBody"))
-            nk_ = {"Neck": 0.7, "Head": 0.1, "UpperChest": 0.2}
-            rs = [tring(XK, 1.405, 1.405, 0.074, 0.076, 0.018, {"UpperChest": 0.7, "Neck": 0.3}, "spare"),
-                  tring(XK, 1.445, 1.455, 0.066, 0.068, 0.017, {"Neck": 1}, "spare"),
-                  tring(XK, 1.470, 1.508, 0.068, 0.070, 0.014, nk_, "spare"),
-                  tring(XK, 1.482, 1.522, 0.077, 0.079, 0.014, nk_, "spare"),
-                  tring(XK, 1.462, 1.500, 0.079, 0.081, 0.015, nk_, "spare")]
-            for a_, b_ in zip(rs, rs[1:]): XK.bridge(a_, b_)
-        else:
-            # the white balaclava, pulled up over the mouth and nose: laid round the neck and on the face, a centimetre
-            # off the skin, and up under the beanie at the back
-            XB = Cage("Balaclava", "Gear"); XB.recalc = True; XTRA.append((XB, "HeroGear"))
-            nb = 16; rows_b = []
-            for t in [0.0, 0.18, 0.36, 0.52, 0.66, 0.78, 0.88, 0.96, 1.0]:
-                row = []
-                for k in range(nb):
-                    a = 2 * math.pi * k / nb; ca, sa = math.cos(a), math.sin(a)
-                    ztop = lerp(-0.010, 0.020, 0.5 - 0.5 * ca)         # the top edge: over the nose in front, under the beanie behind
-                    zl = lerp(-0.22, ztop, t)                            # head units, from the base of the neck up
-                    zabs = HC.z + zl * HS
-                    if zl < -0.135:
-                        rr = (0.068 + 0.010 * (1 - t)) ; q = V(sa * rr, 0.015 - ca * rr, zabs)
-                    else:
-                        hit = skin_tree.ray_cast(HV(sa * 0.6, 0.012 - ca * 0.6, zl), V(-sa, ca, 0))[0]
-                        q = (hit if hit is not None else HV(sa * 0.10, 0.012 - ca * 0.10, zl)) + V(sa, -ca, 0) * (0.009 + (0.010 if ca > 0.85 and -0.06 < zl < 0.0 else 0.0))
-                    w_ = {"UpperChest": 0.4, "Neck": 0.6} if zabs < 1.46 else {"Neck": 0.5, "Head": 0.5} if zabs < 1.51 else hd
-                    row.append(XB.add(q, w_, swatch_uv("balaclava")))
-                    # pulled down: bunched round the neck below the chin, a roll at its top edge (lower in front)
-                    zt_ = lerp(1.452, 1.490, 0.5 - 0.5 * ca)
-                    rd = 0.074 + 0.012 * math.sin(math.pi * t) + 0.006 * t
-                    GEAR_SHAPES.setdefault("MaskDown", []).append((q.copy(), V(sa * rd, 0.015 - ca * rd, lerp(1.418, zt_, t))))
-                rows_b.append(row)
-            for a_, b_ in zip(rows_b, rows_b[1:]): XB.bridge(a_, b_)
+        # his tall cream beanie, its cuff low on the forehead, his goggles, his neck warmer and what shows in the open front
+        # of his jacket: all in Tools/paulhead.py, with his head
+        from types import SimpleNamespace
+        M_ = SimpleNamespace(**globals())
+        globals()["GOGGLES"] = OWN_HEAD.goggles(M_, HV, hd, HC, HS, OWN_HEAD.hat(M_, HV, hd))
+        OWN_HEAD.warmer(M_, HV, hd, PAUL_B)
+        OWN_HEAD.shirt(M_, OWN_HEAD.shirt_at(M_), "Hoodie" if PAUL_B else "Knit", 0.004 if PAUL_B else 0.0)
+        if PAUL_B: OWN_HEAD.drawstrings(M_)
     if ALY:
-        # her hair (after her photos): near-black, parted in the middle and drawn back flat under a white ribbed beanie
-        # worn low on the forehead; two long plaits from behind the ears, over the front of her shoulders to her chest,
-        # tied off with a short loose tail. Her goggles (a white frame, a smoked lens, a black strap) are worn over the
-        # eyes as modelled; the game keeps them pushed up on the beanie ("GogglesUp").
-        cap_hair([(0.122, 0.030), (0.116, 0.068), (0.096, 0.093), (0.064, 0.103), (0.030, 0.105), (-0.010, 0.103), (-0.055, 0.094), (-0.090, 0.074)], 0.096, -0.090)
-        beanie("beanie3", 0.046, 0.022, -0.030, 0.117, 0.103, 0.122, slouch=0.012)
-        goggles(0.010, 0.106, 0.091, 0.118, ("frame2", "lens3", "strap"), a0=1.20, h=0.078, lift=0.011)
-        def wz(z):
+        # what goes with her head (Tools/alyssahead.py): the ribbed beanie, her goggles (over the eyes as modelled; the game
+        # keeps them pushed up on the beanie, "GogglesUp"), the hood lying behind her neck, and her two plaits
+        def cage_of(P, name, mat, target, weight, col=None):
+            C = Cage(name, mat); XTRA.append((C, target))
+            for i, q in enumerate(P.v): C.add(q, weight(i, q), swatch_uv(col) if col else P.uv[i])
+            for f in P.f: C.face(*f)
+        worn, moves = OWN_HEAD.wear(swatch_uv)
+        for name, P in worn.items():
+            P.v = [HV(*q) for q in P.v]; cage_of(P, name, "FaceSkin" if name == "Beanie" else "Gear", "HeroHead", lambda i, q: hd)
+        for nm, m_ in moves.items(): SHAPES.setdefault(nm, []).extend((HV(*a), HV(*b)) for a, b in m_)
+        hood_, hang = OWN_HEAD.hood()
+        def hood_weight(i, q):
+            k = 0.45 * sm(1.42, 1.49, q.z) * (1 - hang[i])
+            return {"Hood": hang[i], "Neck": k, "UpperChest": 1 - k - hang[i]}
+        cage_of(hood_, "HoodDown", "Jacket", "HeroBody", hood_weight)
+        global ALY_HOOD; ALY_HOOD = {tuple(round(c, 4) for c in q) for q in hood_.v}      # (for the shapes that fit it to others)
+        # a black shirt under it, its neck showing at the throat
+        loft(G, [(V(0, 0.010, z), r, r * 1.02, {"UpperChest": 0.6, "Neck": 0.4}) for z, r in ((1.360, 0.084), (1.400, 0.076), (1.432, 0.0690), (1.449, 0.0655), (1.445, 0.054))], 12, "lining", 2.0, closed_start=False, closed_end=False, ref=FWD)
+        def plait_weight(i, q):   # from the head's bone to the neck's to the chest's, going with the cloth they lie on
+            z = q.z
             if z > 1.56: return {"Head": 1.0}
             if z > 1.47: k = (z - 1.47) / 0.09; return {"Head": k, "Neck": 1 - k}
             if z > 1.39: k = (z - 1.39) / 0.08; return {"Neck": k, "UpperChest": 1 - k}
-            if z > 1.25: return {"UpperChest": 1.0}
-            return {"UpperChest": 0.6, "Chest": 0.4}
-        XP = Cage("Plaits", "Gear"); XP.recalc = True; XTRA.append((XP, "HeroHead"))
-        def blob(c, ax_, ay_, az_, w_, col, n_=6, m_=4):
-            """A closed ellipsoid on three axes (vectors: half lengths), faces out."""
-            top_ = XP.add(c + az_, w_, swatch_uv(col)); bot_ = XP.add(c - az_, w_, swatch_uv(col)); rings_ = []
-            for j in range(1, m_):
-                ph = math.pi * j / m_
-                rings_.append([XP.add(c + az_ * math.cos(ph) + (ax_ * math.cos(2 * math.pi * k / n_) + ay_ * math.sin(2 * math.pi * k / n_)) * math.sin(ph), w_, swatch_uv(col)) for k in range(n_)])
-            f0 = len(XP.f)
-            for k in range(n_): XP.face(top_, rings_[0][k], rings_[0][(k + 1) % n_])
-            for a_, b_ in zip(rings_, rings_[1:]):
-                for k in range(n_): XP.face(a_[k], b_[k], b_[(k + 1) % n_], a_[(k + 1) % n_])
-            for k in range(n_): XP.face(bot_, rings_[-1][(k + 1) % n_], rings_[-1][k])
-            for i in range(f0, len(XP.f)):
-                q0, q1, q2 = [XP.v[j_] for j_ in XP.f[i][:3]]
-                cc = sum([XP.v[j_] for j_ in XP.f[i]], Vector()) / len(XP.f[i])
-                if (q1 - q0).cross(q2 - q0).dot(cc - c) < 0: XP.f[i] = tuple(reversed(XP.f[i]))
-        def catmull(ctrl, m):
-            P_ = [ctrl[0]] + list(ctrl) + [ctrl[-1]]; out = []
-            for i in range(m):
-                u = i / (m - 1) * (len(ctrl) - 1); j = min(int(u), len(ctrl) - 2); t = u - j
-                p0, p1, p2, p3 = P_[j], P_[j + 1], P_[j + 2], P_[j + 3]
-                out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t))
-            return out
-        for sx in (1, -1):
-            # the plait's line: from under the beanie behind the ear, round and forward over the shoulder, down the chest
-            ctrl = [V(sx * 0.078, 0.078, 1.612), V(sx * 0.104, 0.040, 1.566), V(sx * 0.124, 0.000, 1.505), V(sx * 0.132, -0.050, 1.452),
-                    V(sx * 0.126, -0.118, 1.405), V(sx * 0.116, -0.158, 1.335), V(sx * 0.108, -0.174, 1.250), V(sx * 0.104, -0.178, 1.170)]
-            P_ = catmull(ctrl, 60)
-            L_ = [0.0]
-            for a_, b_ in zip(P_, P_[1:]): L_.append(L_[-1] + (b_ - a_).length)
-            def at_len(d):
-                for i in range(1, len(L_)):
-                    if L_[i] >= d: k = (d - L_[i - 1]) / max(1e-9, L_[i] - L_[i - 1]); return P_[i - 1].lerp(P_[i], k), (P_[i] - P_[i - 1]).normalized()
-                return P_[-1], (P_[-1] - P_[-2]).normalized()
-            # a core along it (fills between the lobes), then the plait's lobes, crossing left and right down its length
-            loft(G, [(at_len(d)[0], r_, r_, wz(at_len(d)[0].z)) for d, r_ in ((0.0, 0.021), (0.05, 0.017), (0.15, 0.0135), (0.30, 0.0125), (L_[-1] - 0.01, 0.0105))],
-                 6, HAIR, 2.2, ref=V(0, 0, 1))
-            d = 0.06; i = 0; step = 0.0170
-            while d < L_[-1] - 0.012:
-                c, t = at_len(d)
-                out_ = V(sx, 0, 0) if t.z < -0.7 else V(0, 0, 1).cross(t).normalized() * sx   # across the plait
-                if out_.length < 0.5: out_ = V(sx, 0, 0)
-                nrm = t.cross(out_).normalized()                                                # out from the body
-                if nrm.y > 0 and c.y < -0.05: nrm = -nrm
-                k_ = 1.0 - 0.28 * d / L_[-1]                                                    # thinner toward the end
-                side = 1 if i % 2 == 0 else -1
-                diag = (t * 0.86 + out_ * 0.50 * side).normalized()
-                blob(c + out_ * side * 0.0046 * k_, diag * 0.0128 * k_, out_.cross(diag).normalized() * 0.0086 * k_, nrm * 0.0098 * k_, wz(c.z), HAIR)
-                d += step * k_; i += 1
-            # the tie, and the loose tail below it
-            c, t = at_len(L_[-1])
-            loft(G, [(c + t * 0.002, 0.0085, 0.0085, wz(c.z)), (c + t * 0.010, 0.0085, 0.0085, wz(c.z))], 6, "strap", 2.0, ref=V(1, 0, 0))
-            loft(G, [(c + t * 0.010, 0.0080, 0.0080, wz(c.z)), (c + t * 0.030, 0.0125, 0.0105, wz(c.z)), (c + t * 0.055, 0.0110, 0.0090, wz(c.z)), (c + t * 0.072, 0.003, 0.003, wz(c.z))],
-                 6, HAIR, 2.2, ref=V(1, 0, 0))
+            k = 0.70 * sm(1.34, 1.18, z); return {"UpperChest": 1 - k, "Chest": k}
+        # (laid on the hoodie as it is once smoothed, and on its hood)
+        bm_ = smooth_tree(next(c for c in CAGES if c.name == "HeroBody"), 1)[1]; bmesh.ops.recalc_face_normals(bm_, faces=bm_.faces); bm_.verts.ensure_lookup_table()
+        vs_ = [v.co.copy() for v in bm_.verts]; fs_ = [tuple(v.index for v in f.verts) for f in bm_.faces]; bm_.free()
+        from mathutils.bvhtree import BVHTree
+        pl, tie = OWN_HEAD.plaits(BVHTree.FromPolygons(vs_ + hood_.v, fs_ + [tuple(i + len(vs_) for i in f) for f in hood_.f]))
+        cage_of(pl, "Plaits", "FaceSkin", "HeroHead", plait_weight); cage_of(tie, "PlaitTies", "Gear", "HeroHead", plait_weight, "lining")
     if BRI and not ALY:
-        # her hair (after her new photo): long, dark brown and curly, falling from under a grey beanie past her shoulders
-        # to her chest in front and down her back. Under the locks, a close cap and a mass behind; the locks themselves
-        # are tight curls (each a thin tube wound round its line), hanging from the head's bone and lying on her shoulders
-        # and back on the chest's, so they stay on her when she turns her head.
-        cap_hair([(0.122, 0.030), (0.116, 0.068), (0.096, 0.093), (0.064, 0.104), (0.030, 0.106), (-0.010, 0.104), (-0.055, 0.096), (-0.092, 0.078)], 0.098, -0.096)
-        crx, cry, crb = beanie("beanie2", 0.040, 0.020, -0.034, 0.118, 0.104, 0.124, slouch=0.022)
-        # her goggles over her eyes: a white frame, a pink mirror lens, a pink strap round the beanie's edge
-        goggles(0.010, 0.106, 0.091, 0.118, ("frame2", "lens2", "strap2"), a0=1.22, h=0.092, lift=0.011)
-        def wz(z):
-            if z > 1.56: return {"Head": 1.0}
-            if z > 1.47: k = (z - 1.47) / 0.09; return {"Head": k, "Neck": 1 - k}
-            if z > 1.39: k = (z - 1.39) / 0.08; return {"Neck": k, "UpperChest": 1 - k}
-            if z > 1.25: return {"UpperChest": 1.0}
-            return {"UpperChest": 0.6, "Chest": 0.4}
-        def catmull(ctrl, m):
-            out = []
-            P_ = [ctrl[0]] + list(ctrl) + [ctrl[-1]]
-            for i in range(m):
-                u = i / (m - 1) * (len(ctrl) - 1); j = min(int(u), len(ctrl) - 2); t = u - j
-                p0, p1, p2, p3 = P_[j], P_[j + 1], P_[j + 2], P_[j + 3]
-                out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t))
-            return out
-        # the mass behind: a broad soft sheet from under the beanie down her back, and one down each side of the face
-        loft(G, [(V(0, 0.100, 1.585), 0.020, 0.100, wz(1.585)), (V(0, 0.132, 1.505), 0.024, 0.130, wz(1.505)), (V(0, 0.168, 1.415), 0.024, 0.150, wz(1.415)),
-                 (V(0, 0.182, 1.330), 0.022, 0.150, wz(1.33)), (V(0, 0.186, 1.255), 0.016, 0.118, wz(1.255))], 10, HAIR, 2.2, ref=V(0, 1, 0))
-        for sx in (1, -1):
-            loft(G, [(V(sx * 0.104, 0.010, 1.630), 0.030, 0.018, wz(1.63)), (V(sx * 0.122, 0.018, 1.545), 0.036, 0.022, wz(1.545)),
-                     (V(sx * 0.132, 0.030, 1.470), 0.034, 0.022, wz(1.47)), (V(sx * 0.150, 0.040, 1.420), 0.024, 0.016, wz(1.42))], 8, HAIR, 2.2, ref=V(0, 1, 0))
-        XC = Cage("Curls", "Gear"); XC.recalc = True; XTRA.append((XC, "HeroHead"))
-        import random
-        rc = random.Random(7)
-        def lock(ctrl, r=0.011, amp=0.009, turns=3.2, n=5, m=18):
-            r, amp = r * 0.85, amp * 1.7     # (springy coils, not twisted rope)
-            P_ = catmull([V(*q) for q in ctrl], m)
-            rings_ = []; tip = None
-            for i in range(m):
-                t = (P_[min(i + 1, m - 1)] - P_[max(i - 1, 0)]).normalized()
-                a1, a2 = frame_of(t, V(0, 1, 0) if abs(t.y) < 0.9 else V(1, 0, 0))
-                u_ = i / (m - 1); ang = 2 * math.pi * (turns * u_ + rc.random() * 0.15)
-                c = P_[i] + (a1 * math.cos(ang) + a2 * math.sin(ang)) * amp * (0.35 + 0.65 * u_)
-                if i == m - 1: tip = XC.add(c, wz(c.z), swatch_uv(HAIR)); break
-                rr = r * (1.0 - 0.5 * u_ * u_)
-                rings_.append([XC.add(c + (a1 * math.cos(2 * math.pi * k / n) + a2 * math.sin(2 * math.pi * k / n)) * rr, wz(c.z), swatch_uv(HAIR)) for k in range(n)])
-            for a_, b_ in zip(rings_, rings_[1:]):
-                for k in range(n): XC.face(a_[k], a_[(k + 1) % n], b_[(k + 1) % n], b_[k])
-            for k in range(n): XC.face(rings_[-1][k], rings_[-1][(k + 1) % n], tip)
-            XC.face(*rings_[0][::-1])
-        for sx in (1, -1):
-            # in front of the shoulders, framing the face, down to her chest
-            for k, (x0, y0, x1, y1, zend) in enumerate([(0.098, -0.035, 0.122, -0.168, 1.255), (0.106, -0.012, 0.150, -0.162, 1.235), (0.112, 0.010, 0.176, -0.150, 1.27)]):
-                lock([(sx * x0, y0, 1.628), (sx * (x0 + 0.020), y0 - 0.006, 1.555), (sx * (x0 + 0.030), y0 - 0.020 - 0.01 * k, 1.478), (sx * (x1 - 0.010), y1 * 0.55, 1.415),
-                      (sx * x1, y1 * 0.95, 1.335), (sx * (x1 - 0.004), y1, zend)], r=0.016, amp=0.012, turns=3.4 + 0.3 * k)
-            # over the tops of the shoulders, to the back
-            for k, ps in enumerate((112, 128, 144)):
-                a = math.radians(ps); xs, yc = math.sin(a), -math.cos(a)
-                lock([(sx * xs * 0.118, 0.012 + yc * 0.120, 1.600), (sx * xs * 0.135, 0.020 + yc * 0.135, 1.520), (sx * xs * 0.160, 0.050 + yc * 0.130, 1.440),
-                      (sx * xs * 0.170, 0.100 + yc * 0.090, 1.380), (sx * xs * 0.160, 0.175, 1.300), (sx * xs * 0.150, 0.190, 1.245)], r=0.016, amp=0.012, turns=3.0 + 0.4 * k)
-        for k, xb in enumerate((-0.095, -0.050, -0.010, 0.030, 0.070, 0.105)):
-            # down her back
-            lock([(xb * 0.9, 0.118, 1.590), (xb, 0.150, 1.515), (xb * 1.05, 0.180, 1.430), (xb * 1.1, 0.196, 1.345), (xb * 1.05, 0.200, 1.265), (xb, 0.198, 1.215)],
-                 r=0.017, amp=0.013, turns=3.6 + 0.25 * (k % 3))
-        for k, xb in enumerate((-0.072, -0.030, 0.010, 0.050, 0.088)):
-            # a second layer over them, a little shorter: the curls are thick
-            lock([(xb * 0.9, 0.124, 1.575), (xb, 0.160, 1.505), (xb * 1.05, 0.192, 1.425), (xb * 1.1, 0.206, 1.345), (xb, 0.206, 1.280)],
-                 r=0.016, amp=0.012, turns=3.2 + 0.3 * (k % 2), m=12)
+        # her long dark ringlets, the grey ribbed beanie and her goggles (Tools/breannahead.py)
+        OWN_HEAD.dress(Cage, XTRA, SHAPES, HV, hd, swatch_uv, smooth_tree(CAGES[0], 1)[1])
+        if not BRI_PJ:
+            # the black collar of what she wears under the fleece, standing a finger above it
+            XB = Cage("BaseLayer", "Gear"); XB.recalc = True; XTRA.append((XB, "HeroGear")); rs = []
+            for zf, zb, r_, w_ in ((1.425, 1.440, 0.0690, {"Neck": 0.5, "UpperChest": 0.5}), (1.462, 1.497, 0.0685, {"Neck": 0.7, "Head": 0.1, "UpperChest": 0.2}),
+                                   (1.468, 1.504, 0.0660, {"Neck": 0.7, "Head": 0.1, "UpperChest": 0.2}), (1.455, 1.490, 0.0600, {"Neck": 0.7, "Head": 0.1, "UpperChest": 0.2})):
+                rs.append([XB.add(V(r_ * math.sin(a), 0.014 - r_ * 1.04 * math.cos(a), lerp(zf, zb, 0.5 - 0.5 * math.cos(a))), w_, swatch_uv("lining")) for a in [2 * math.pi * k / 20 for k in range(20)]])
+            for a_, b_ in zip(rs, rs[1:]): XB.bridge(a_, b_)
     for s in (1, -1):
         sd = SIDE[s]
         sh, u, el, f, wr, kn = arm_points(s)
@@ -1189,26 +1184,22 @@ def make_gear_buddy():
             zc, hh = (h0 + h1) / 2, (h1 - h0) / 2
             foot.append((V(x + 0.004 * s, y, zc), hh, w_, fw(y)))
         if PAUL:
-            # blue ski boots: a stiff shell to mid-shin round the trouser cuff, a big square-toed foot on a thick sole, grey
-            # buckles over the instep and up the shin
-            loft(G, [(V(x, 0.020, 0.060), 0.082, 0.074, {ft: 1}), (V(x, 0.022, 0.170), 0.078, 0.070, {ft: 0.7, sd + "LowerLeg": 0.3}),
-                     (V(x, 0.024, 0.260), 0.074, 0.068, {ft: 0.25, sd + "LowerLeg": 0.75}), (V(x, 0.026, 0.305), 0.076, 0.070, {sd + "LowerLeg": 1})], 10, "skiboot", 2.4, ref=FWD)
-            sfoot = []
-            for y, w_, h0, h1 in [(0.095, 0.054, 0.030, 0.17), (0.06, 0.072, 0.028, 0.18), (0.0, 0.078, 0.028, 0.17), (-0.07, 0.078, 0.028, 0.135),
-                                  (-0.14, 0.074, 0.030, 0.105), (-0.198, 0.064, 0.032, 0.090), (-0.236, 0.044, 0.036, 0.078), (-0.252, 0.016, 0.044, 0.066)]:
-                sfoot.append((V(x + 0.004 * s, y, (h0 + h1) / 2), (h1 - h0) / 2, w_, fw(y)))
-            loft(G, sfoot, 10, "skiboot", 2.8, ref=V(0, 0, 1))
-            loft(G, [(V(x + 0.004 * s, y, 0.022), 0.022, w_, fw(y)) for y, w_ in
-                     [(0.106, 0.054), (0.085, 0.078), (0.0, 0.084), (-0.10, 0.082), (-0.19, 0.074), (-0.242, 0.052), (-0.262, 0.020)]], 8, "sole", 3.4, ref=V(0, 0, 1))
-            for zb, yb, rb in ((0.205, 0.022, 0.082), (0.268, 0.024, 0.078)):     # up the shin
-                loft(G, [(V(x + math.sin(a) * rb, yb - math.cos(a) * rb, zb), 0.006, 0.011, {sd + "LowerLeg": 0.7, ft: 0.3}) for a in [-1.3 + 2.6 * k / 6 for k in range(7)]],
-                     4, "buckle", 2.0, ref=V(0, 0, 1), twist=math.pi / 4)
-            for yb in (-0.02, -0.085):                                          # over the instep
-                zt = 0.17 if yb > -0.05 else 0.142
-                loft(G, [(V(x + 0.004 * s + math.sin(a) * 0.080, yb, 0.09 + math.cos(a) * (zt - 0.09 + 0.006)), 0.006, 0.011, fw(yb)) for a in [-1.35 + 2.7 * k / 6 for k in range(7)]],
-                     4, "buckle", 2.0, ref=V(0, 1, 0), twist=math.pi / 4)
+            OWN_HEAD.boots(M_, s, x, ft, ts, sd + "LowerLeg", fw)     # dark blue ski boots
+        elif NIC:
+            # black snowboard boots: a soft shaft up under the trousers, a rounded foot, a strap over the instep, a thick sole
+            loft(G, [(V(x, 0.020, 0.050), 0.078, 0.071, {ft: 1}), (V(x, 0.020, 0.150), 0.074, 0.067, {ft: 0.8, sd + "LowerLeg": 0.2}),
+                     (V(x, 0.022, 0.235), 0.070, 0.066, {ft: 0.4, sd + "LowerLeg": 0.6})], 10, "boot", 2.3, ref=FWD)
+            loft(G, [(V(x + 0.004 * s, y, (h0 + h1) / 2), (h1 - h0) / 2, w_, fw(y)) for y, w_, h0, h1 in
+                     [(0.092, 0.052, 0.028, 0.155), (0.062, 0.071, 0.026, 0.176), (0.0, 0.077, 0.026, 0.166), (-0.07, 0.077, 0.026, 0.142),
+                      (-0.14, 0.075, 0.028, 0.117), (-0.198, 0.066, 0.030, 0.103), (-0.234, 0.044, 0.034, 0.090), (-0.247, 0.015, 0.042, 0.074)]], 10, "boot", 2.6, ref=V(0, 0, 1))
+            loft(G, [(V(x + 0.004 * s, y, 0.022), 0.023, w_, fw(y)) for y, w_ in
+                     [(0.103, 0.052), (0.084, 0.077), (0.0, 0.085), (-0.10, 0.083), (-0.19, 0.071), (-0.241, 0.046), (-0.259, 0.017)]], 8, "sole", 3.0, ref=V(0, 0, 1))
+            for yb, zt in ((-0.105, 0.125), (-0.160, 0.107)):
+                loft(G, [(V(x + 0.004 * s + math.sin(a) * 0.073, yb, 0.08 + math.cos(a) * (zt - 0.08 + 0.004)), 0.005, 0.013, fw(yb)) for a in [-1.4 + 2.8 * k / 6 for k in range(7)]],
+                     4, "strap", 2.0, ref=V(0, 1, 0), twist=math.pi / 4)
         elif BRI:
             # tan slipper boots on a thick sole
+            if not ALY: foot[:2] = [(V(x + 0.004 * s, 0.078, 0.057), 0.027, 0.036, fw(0.078)), (V(x + 0.004 * s, 0.056, 0.066), 0.038, 0.052, fw(0.056))]   # (the heel came through the back of the trousers' hem)
             loft(G, [(c_ + V(0, 0, 0.022), r1_ + 0.010, r2_ + 0.004, w_) for c_, r1_, r2_, w_ in foot], 10, "slipper", 2.6, ref=V(0, 0, 1))
             loft(G, [(V(x + 0.004 * s, y, 0.027), 0.028, w_, fw(y)) for y, w_ in
                      [(0.104, 0.050), (0.085, 0.074), (0.0, 0.080), (-0.10, 0.082), (-0.19, 0.072), (-0.240, 0.050), (-0.258, 0.018)]], 8, "slippersole", 3.0, ref=V(0, 0, 1))
@@ -1381,7 +1372,7 @@ def make_board():
 make_jacket()
 if not BUDDY: make_hood()
 if PAUL: make_hood("Hoodie" if PAUL_B else "Jacket")   # (his puffer's hood down behind the collar; the hoodie's, under the vest)
-if ALY: make_hood("Jacket")   # (her hoodie's hood, down)
+if NIC: make_hood("Jacket")
 make_pants(); make_gear(); make_board()
 
 # ----------------------------------------------------------------------------------------------- meshes
@@ -1583,7 +1574,7 @@ def bear_print(path, n=512):
     write_png(path, n, n, [[(srgb(c[0]), srgb(c[1]), srgb(c[2]), 1.0) for c in row] for row in reversed(px)])
 
 if BUDDY:
-    WHO = "Alyssa" if ALY else "Breanna" if BRI else "Paul" if PAUL else "Buddy"     # (whose face and print pictures: one each, whatever they wear)
+    WHO = "Alyssa" if ALY else "Breanna" if BRI else "Paul" if PAUL else "Nicholas" if NIC else "Buddy"     # (whose face and print pictures: one each, whatever they wear)
     RDIR = os.path.join(PROJECT, "Assets/Summit/Resources/Rider") if PROJECT else (bpy.app.tempdir or "/tmp")
     if VAL or BRI_PJ:
         PRINT_PATH = os.path.join(RDIR, "%sPants.png" % WHO)
@@ -1601,13 +1592,13 @@ if BUDDY:
         material("Jacket", (0.03, 0.03, 0.035), 0.4)                           # the black puffer (or vest)
         material("Knit", (0.92, 0.91, 0.88), 0.05)                             # the white turtleneck
         material("Hoodie", (0.50, 0.51, 0.53), 0.05)                           # the grey hoodie
+    elif NIC: material("Jacket", (0.022, 0.022, 0.025), 0.25)                  # his black jacket
     else:
         material("Jacket", (0.055, 0.165, 0.40), 0.12).name = "FleeceBlue"      # royal blue over cream, as the real fleece
         MATS["FleeceWhite"] = material("FleeceWhite", (0.93, 0.90, 0.82), 0.12)
     FACE_PATH = os.path.join(RDIR, "%sFace.png" % WHO)
-    if VAL:
-        import valhead
-        write_png(FACE_PATH, 1024, 1024, [[(srgb(c[0]), srgb(c[1]), srgb(c[2]), 1.0) for c in row] for row in valhead.paint(PAL[PALI[SKIN]][1])[::-1].tolist()])
+    if OWN_HEAD:
+        write_png(FACE_PATH, 1024, 1024, [[(srgb(c[0]), srgb(c[1]), srgb(c[2]), 1.0) for c in row] for row in OWN_HEAD.paint(PAL[PALI[SKIN]][1])[::-1].tolist()])
     else: face_paint(FACE_PATH, "aly" if ALY else "bri" if BRI else "paul", PAL[PALI[SKIN]][1])
     face_img = bpy.data.images.load(FACE_PATH); face_img.alpha_mode = 'NONE'
     m_ = material("FaceSkin", (1, 1, 1), 0.3, face_img)
@@ -1749,10 +1740,11 @@ def grid_on(surf, origin_fn, d_fn, us, vs, lift=0.0):
 
 def lin(a, b, n): return [a + (b - a) * i / (n - 1) for i in range(n)]
 
+if PAUL: OWN_HEAD.quilt(OBJS["HeroBody"], (0.838, 0.925, 1.015, 1.108, 1.20, 1.285, 1.37), *((0.003, 0.003) if PAUL_B else (0.009, 0.010)))
 JS, LS = Surface(OBJS["HeroBody"]), Surface(OBJS["HeroLegs"])
 JD = Cage("JacketDetail", "Jacket"); LD = Cage("LegDetail", "Pants"); GD = Cage("GearDetail", "Gear")
 by, PK = 0.17, {"Backpack": 1.0}
-if BRI or PAUL:
+if BRI or PAUL or NIC:
     fwd_ray = lambda u, v: V(0, 1, 0)
     def line_on(rays, wd, lift, col):
         hits = [JS.cast(o_, d_, lift) for o_, d_ in rays]
@@ -1761,32 +1753,49 @@ if BRI or PAUL:
     def round_on(z, a0, a1, n, wd, lift, col):   # round the body at a height, between two angles (0 = the front)
         line_on([(V(0.7 * math.sin(a), 0.02 - 0.7 * math.cos(a), z), V(-math.sin(a), math.cos(a), 0)) for a in lin(math.radians(a0), math.radians(a1), n)], wd, lift, col)
     if ALY:
-        # the hoodie's big front pocket, and its drawstrings
-        round_on(1.06, -32, 32, 7, 0.006, 0.002, "seam")
-        for sx_ in (1, -1):
-            line_on([(V(sx_ * (0.110 - 0.012 * k), -0.7, z), V(0, 1, 0)) for k, z in enumerate(lin(1.06, 0.92, 4))], 0.006, 0.002, "seam")
-            line_on([(V(sx_ * (0.030 + 0.003 * k), -0.7, z), V(0, 1, 0)) for k, z in enumerate(lin(1.44, 1.28, 5))], 0.006, 0.008, "seam")
+        # the hoodie's big front pocket (no drawstrings: hers has none), and the seam of its hem
+        g = grid_on(JS, lambda u, v: V(u * (1.0 - 0.30 * sm(0.93, 1.06, v)), -0.7, v), fwd_ray, lin(-0.145, 0.145, 7), lin(1.055, 0.905, 5))
+        if g: raised(JD, g, 0.012, 0.005)
+        round_on(0.880, 0, 360, 25, 0.004, 0.0015, "seam")
     elif BRI and not BRI_PJ:
-        # the half zip: down from the collar to the top of the chest, and its pull
-        line_on([(V(0.0, -0.7, z), V(0, 1, 0)) for z in lin(1.488, 1.300, 6)], 0.007, 0.004, "sneakergrey")
-        q, nq = JS.cast(V(0.0, -0.7, 1.305), V(0, 1, 0), 0.008)
-        if q is not None: loft(GD, [(q, 0.006, 0.004, {}), (q + V(0, 0, -0.03), 0.006, 0.004, {})], 4, "zip", 2.0, ref=V(0, 1, 0))
+        # the half zip, as in her photo: a placket from the top of the collar down over the chest, the tape and its two
+        # rows of teeth in cream, the pull hanging at the top. (All of it stands clear of the pile the game grows on the fleece.)
+        g = grid_on(JS, lambda u, v: V(u, -0.7, v), fwd_ray, lin(-0.015, 0.015, 3), lin(1.452, 1.236, 9))
+        if g: raised(JD, g, 0.0035, 0.0025)
+        else: print("HERO the placket missed the cloth")
+        line_on([(V(0.0, -0.7, z), V(0, 1, 0)) for z in lin(1.452, 1.246, 10)], 0.0115, 0.0070, "beanie")
+        for k in range(48):
+            z_, sx_ = 1.450 - 0.0042 * k, 1 if k % 2 else -1
+            c_ = [JS.cast(V(x_, -0.7, z_ + dz_), V(0, 1, 0), 0.0112)[0] for x_, dz_ in ((-0.0008 * sx_, 0.0), (0.0030 * sx_, 0.0), (0.0030 * sx_, -0.0027), (-0.0008 * sx_, -0.0027))]
+            if all(q is not None for q in c_): GD.face(*[GD.add(q, {}, swatch_uv("frame2")) for q in c_][::sx_])      # (not "balaclava": CollarDown leaves that cell alone)
+        q, nq = JS.cast(V(0.0, -0.7, 1.444), V(0, 1, 0), 0.0135)
+        if q is not None:
+            dn_ = (JS.cast(V(0.0, -0.7, 1.415), V(0, 1, 0), 0.0135)[0] - q).normalized()
+            loft(GD, [(q, 0.0030, 0.0062, {}), (q + dn_ * 0.010, 0.0030, 0.0062, {}), (q + dn_ * 0.013, 0.0022, 0.0040, {}), (q + dn_ * 0.036, 0.0022, 0.0052, {})], 4, "beanie", 2.0, ref=nq, twist=math.pi / 4)
+    if NIC:
+        # the jacket's lines, no lettering anywhere: a pale piping down each side of the chest from the shoulder, another over
+        # each shoulder down the sleeve, slanted pocket zips edged with it, the front zip and its pull, a storm flap's seam
+        front = lambda pts, wd, lift, col: line_on([(V(x_, -0.7, z_), V(0, 1, 0)) for x_, z_ in pts], wd, lift, col)
+        for sx_ in (1, -1):
+            front([(sx_ * x_, z_) for x_, z_ in ((0.158, 1.362), (0.146, 1.325), (0.136, 1.285), (0.130, 1.240), (0.127, 1.190), (0.126, 1.140))], 0.0070, 0.0025, "sneakergrey")
+            front([(sx_ * x_, z_) for x_, z_ in ((0.120, 1.060), (0.130, 1.015), (0.141, 0.970), (0.152, 0.925))], 0.0075, 0.0025, "sneakergrey")
+            sh_, u_, el_, f_, wr_, kn_ = arm_points(sx_); up_ = (V(0, 0, 1) - u_ * u_.z).normalized(); ac_ = u_.cross(up_).normalized()
+            for off_ in (0.0,):
+                line_on([(sh_ + u_ * d_ + ac_ * off_ + up_ * 0.4, -up_) for d_ in lin(0.015, 0.215, 7)], 0.0060, 0.0025, "sneakergrey")
+            ax_ = (el_ - wr_).normalized(); a1_, a2_ = frame_of(ax_); c_ = wr_ + ax_ * 0.045      # the cuff's band
+            line_on([(c_ + (a1_ * math.cos(a) + a2_ * math.sin(a)) * 0.3, -(a1_ * math.cos(a) + a2_ * math.sin(a))) for a in lin(0, 2 * math.pi, 11)], 0.005, 0.002, "seam")
+        front([(0.0, z_) for z_ in lin(1.362, 0.82, 10)], 0.0090, 0.0035, "bstrap"); front([(-0.017, z_) for z_ in lin(1.355, 0.825, 9)], 0.0050, 0.0020, "seam")
+        q, nq = JS.cast(V(0.0, -0.7, 1.360), V(0, 1, 0), 0.009)
+        if q is not None: loft(GD, [(q, 0.006, 0.0035, {}), (q + V(0, -0.002, -0.034), 0.005, 0.003, {})], 4, "zip", 2.0, ref=V(0, 1, 0))
+        round_on(0.850, 0, 360, 25, 0.005, 0.002, "seam")
     if PAUL:
-        # the puffer's quilting: stitched lines round the body between the baffles, and the front zip
-        for z in ((0.97, 1.07, 1.17, 1.27) if PAUL_B else (0.95, 1.04, 1.13, 1.22, 1.31)):
-            round_on(z, -62, 62, 9, 0.005, 0.002, "seam"); round_on(z, 118, 242, 9, 0.005, 0.002, "seam")
-        line_on([(V(0.0, -0.7, z), V(0, 1, 0)) for z in lin(1.47, 0.86, 10)], 0.010, 0.004, "seam")
-        if PAUL_B:
-            # the hoodie's drawstrings, hanging out over the vest
-            for sx_ in (1, -1):
-                line_on([(V(sx_ * (0.032 + 0.004 * k), -0.7, z), V(0, 1, 0)) for k, z in enumerate(lin(1.45, 1.24, 5))], 0.006, 0.008, "sneakergrey")
-        else:
-            # the puffer's sleeves quilted too
-            for s_ in (1, -1):
-                sh_, u_, el_, f_, wr_, kn_ = arm_points(s_)
-                for c_, ax_ in ((sh_ + u_ * 0.15, u_), (el_ + f_ * 0.07, f_), (el_ + f_ * 0.17, f_)):
-                    a1_, a2_ = frame_of(ax_)
-                    line_on([(c_ + (a1_ * math.cos(a) + a2_ * math.sin(a)) * 0.3, -(a1_ * math.cos(a) + a2_ * math.sin(a))) for a in lin(0, 2 * math.pi, 11)], 0.005, 0.002, "seam")
+        # the zip's two halves down the open edges, its pull at the foot of one, and a slanted zip on each front pocket
+        for sx_ in (1, -1):
+            line_on([(V(sx_ * (OWN_HEAD.edge_x(JS, z, sx_) + 0.0085), -0.7, z), V(0, 1, 0)) for z in lin(1.470, 0.842, 34)], 0.008, 0.0004, "strap")
+            if not PAUL_B: line_on([(V(sx_ * lerp(0.128, 0.160, k), -0.7, lerp(1.085, 0.935, k)), V(0, 1, 0)) for k in lin(0, 1, 7)], 0.010, 0.002, "frame")
+        for x_, z_ in (((OWN_HEAD.gap(0.86) + 0.007, 0.862),) if PAUL_B else ((OWN_HEAD.gap(0.86) + 0.007, 0.862), (0.160, 0.940), (-0.160, 0.940))):
+            q, nq = JS.cast(V(x_, -0.7, z_), V(0, 1, 0), 0.006)
+            if q is not None: loft(GD, [(q, 0.0045, 0.003, {}), (q + V(0, 0, -0.026), 0.0055, 0.003, {})], 4, "buckle", 2.0, ref=V(1, 0, 0))
 elif VAL:
     fwd_ray = lambda u, v: V(0, 1, 0)
     # the fleece: a kangaroo pocket low on the front, a snap placket from the collar to the colour seam, a small
@@ -1937,6 +1946,8 @@ for C, target in [(JD, "HeroBody"), (LD, "HeroLegs"), (GD, "HeroGear")] + XTRA:
     if C not in [x[0] for x in XTRA] or getattr(C, "recalc", False): bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(me); bm.free()
     for pg in me.polygons: pg.use_smooth = True
+    if getattr(C, "sharp", None):      # (creases: between the ribs of Paul's knits)
+        for e_ in me.edges: e_.use_edge_sharp = frozenset(e_.vertices) in C.sharp
     me.materials.append(MATS[C.mat])
     ob = bpy.data.objects.new(C.name, me); scene.collection.objects.link(ob)
     groups = {}
@@ -1986,7 +1997,7 @@ if GOGGLES:
                 if ci == 2: strap_v.add(lp.vertex_index)
     HC_, HS_, bn = GOGGLES["HC"], GOGGLES["HS"], GOGGLES["beanie"]
     pivot = HC_ + V(0, 0.118, GOGGLES["zc"]) * HS_
-    R_ = Matrix.Rotation(math.radians(-21), 3, 'X')
+    R_ = Matrix.Rotation(math.radians(GOGGLES.get("tilt", -21)), 3, 'X')
     up = {i: pivot + R_ @ (me.vertices[i].co - pivot) for i in gv}
     def k_at(z):   # how wide the beanie is at a height (head units), against its cuff
         if z <= bn["crown"][0][0]: return 1.0
@@ -2003,9 +2014,11 @@ if GOGGLES:
         r0 = (me.vertices[i].co - HC_) / HS_; d0x, d0y = r0.x, r0.y - 0.012
         if math.hypot(d0x, d0y) < 1e-6: continue
         off = math.hypot(d0x, d0y) - ell(d0x, d0y, GOGGLES["rx"], GOGGLES["ryf"], GOGGLES["ryb"])
+        if i in strap_v:
+            if GOGGLES.get("strap_on_hat"): off = math.hypot(d0x, d0y) - ell(d0x, d0y, bn["rx"], bn["ryf"], bn["ryb"])     # (worn over the hat: it stands off that)
         r = (q - HC_) / HS_; dx, dy = r.x, r.y - 0.012; dl = math.hypot(dx, dy)
         if dl < 1e-6: continue
-        nr = ell(dx, dy, bn["rx"], bn["ryf"], bn["ryb"]) * k_at(r.z) + max(off, 0.0) + 0.002
+        nr = ell(dx, dy, bn["rx"], bn["ryf"], bn["ryb"]) * k_at(r.z) + (off if GOGGLES.get("strap_on_hat") and i in strap_v else max(off, 0.0) + 0.002)
         up[i] = HC_ + V(dx / dl * nr, 0.012 + dy / dl * nr, r.z) * HS_
         need = max(need, nr - dl)
     if gob.data.shape_keys is None: gob.shape_key_add(name="Basis", from_mix=False)
@@ -2056,6 +2069,10 @@ def collar_down(v):
     if co.z < 1.43 or r > 0.18 or hood_w(ob_, v) > 0.2: return None
     k = min(1.0, (co.z - 1.43) / 0.11)
     return V(co.x + (d.x / r if r > 1e-6 else 0) * 0.028 * k, co.y + (d.y / r if r > 1e-6 else 0) * 0.028 * k, 1.43 + (co.z - 1.43) * 0.30)
+if ALY:   # her hood lies low and wide round the neck: under someone else's jaw it stays as it is, and it tucks away evenly
+    collar_all, in_hood = collar_down, lambda v: tuple(round(c, 4) for c in v.co) in ALY_HOOD
+    collar_down = lambda v: None if in_hood(v) else collar_all(v)
+if LOW_COLLAR: collar_down = low_shape(collar_down)
 add_key(ob_, "CollarDown", collar_down)
 # the same for what is stitched or laid on the collar (a zip's top, a stand collar's lining): it's in the gear mesh.
 # (not the balaclava: it has its own shape, and stays on its owner's face)
@@ -2069,17 +2086,20 @@ def collar_gear(v):
     if co.z < 1.43 or r > 0.18: return None
     k = min(1.0, (co.z - 1.43) / 0.11)
     return V(co.x + (d.x / r if r > 1e-6 else 0) * 0.028 * k, co.y + (d.y / r if r > 1e-6 else 0) * 0.028 * k, 1.43 + (co.z - 1.43) * 0.30)
+if LOW_COLLAR: collar_gear = low_shape(collar_gear)
 add_key(gob_, "CollarDown", collar_gear)
 if ob_.vertex_groups.get("Hood") is not None:
     # the hood tucked away inside the collar, for long hair to fall where it was
     tuck = V(0, 0.07, 1.40)
-    add_key(ob_, "HoodAway", lambda v: tuck.lerp(v.co, 0.15) if hood_w(ob_, v) > 0.3 else None)
+    hood_away = lambda v: tuck.lerp(v.co, 0.15) if hood_w(ob_, v) > 0.3 else None
+    if ALY: hood_away = lambda v: v.co.lerp(tuck, 0.85 * sm(35, 100, abs(math.degrees(math.atan2(v.co.x, NECK.y - v.co.y))))) if in_hood(v) else None
+    add_key(ob_, "HoodAway", hood_away)
 if BRI and not ALY:
     # her curls a little further out from the body: over someone else's (bulkier) jacket they'd sink into it
-    hair_cell = swatch_uv(HAIR); me_ = OBJS["HeroHead"].data; uvl_ = me_.uv_layers.active; hv_ = set()
+    me_ = OBJS["HeroHead"].data; uvl_ = me_.uv_layers.active; hv_ = set()
     for li, lp in enumerate(me_.loops):
         u, w_ = uvl_.data[li].uv
-        if abs(u - hair_cell[0]) < 1e-3 and abs(w_ - hair_cell[1]) < 1e-3: hv_.add(lp.vertex_index)
+        if u > OWN_HEAD.HAIR_P[0] and w_ > OWN_HEAD.HAIR_P[1]: hv_.add(lp.vertex_index)     # (her hair is on her picture; what else is up there is above 1.56)
     def hair_out(v):
         if v.index not in hv_ or v.co.z > 1.56: return None
         d = V(v.co.x - NECK.x, v.co.y - NECK.y, 0)
@@ -2089,8 +2109,8 @@ if BRI and not ALY:
         # over the summit kit's backpack: the curls down her back rest on its top instead of running through it
         if v.index not in hv_ or v.co.y < 0.06 or v.co.z > 1.50: return None
         z = v.co.z if v.co.z > 1.42 else 1.42 + (v.co.z - 1.42) * 0.22
-        d = V(v.co.x - NECK.x, v.co.y - NECK.y, 0)
-        return V(v.co.x, v.co.y, z) + (d.normalized() * 0.03 * sm(1.50, 1.40, v.co.z) if d.length > 1e-6 else V(0, 0, 0))
+        k = sm(1.45, 1.27, v.co.z)                   # (and turn in under themselves there, a full round end and not a shelf)
+        return V(v.co.x * (1 - 0.14 * k), v.co.y - 0.042 * k, z)
     add_key(OBJS["HeroHead"], "HairPack", hair_pack)
 if VAL:
     # the fleece is blue above the chest seam and down the sleeves, white below (the pocket too)
@@ -2813,13 +2833,13 @@ if RENDER and "hands" in WHAT:
         look_from(yaw, pitch, mid_, 1.0, 95); shot(os.path.join(RENDER, "hand_%s_%s.png" % (FILE, nm_)))
     sys.exit(0)
 
-if RENDER and "valhead" in WHAT:
+if RENDER and "head" in WHAT and OWN_HEAD:
     # his head from the angles of his two portraits, and round it
     render_setup(700, 700)
     for nm_, yaw, pitch, z_ in (("a_front", 0, -6, 1.60), ("b_34", 28, 0, 1.60), ("c_side", 90, 0, 1.60), ("d_back", 165, 5, 1.60), ("e_top", 20, 40, 1.62)):
-        look_from(yaw, pitch, V(0, 0, z_), 1.75, 85); shot(os.path.join(RENDER, "val_%s.png" % nm_))
+        look_from(yaw, pitch, V(0, 0, z_), 1.75, 85); shot(os.path.join(RENDER, "%s_%s.png" % (CHAR, nm_)))
     ks_ = OBJS["HeroHead"].data.shape_keys.key_blocks; ks_["Blink"].value = 1.0
-    look_from(0, 0, V(0, 0, 1.60), 1.75, 85); shot(os.path.join(RENDER, "val_f_blink.png")); ks_["Blink"].value = 0.0
+    look_from(0, 0, V(0, 0, 1.60), 1.75, 85); shot(os.path.join(RENDER, "%s_f_blink.png" % CHAR)); ks_["Blink"].value = 0.0
     sys.exit(0)
 
 def pose_by_name(name, t=0.0):

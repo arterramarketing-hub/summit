@@ -31,10 +31,10 @@ public static class ClothAudit
         TestBoot.Boot(game, false);
         var body = game.body;
         var modelF = typeof(RiderBody).GetField("model", NP);
-        string[] who = { "summit rider", "Val", "Breanna", "Paul" };
+        string[] who = { "summit rider", "Val", "Breanna", "Paul", "Nicholas" };
         int bad = 0;
         var looks = new List<int>();
-        for (int w = 0; w < 4; w++) for (int o = 0; o < Wardrobe.OutfitModels.Length; o++) looks.Add(w + 10 * o);
+        for (int w = 0; w < who.Length; w++) for (int o = 0; o < Wardrobe.OutfitModels.Length; o++) looks.Add(w + 10 * o);
         looks.Add(100);   // the summit kit cut for a woman
         looks.Add(1010);  // Val's pyjamas, trousers dyed
         Say("| rider | clothes | mesh | shaders | verts | height (m) | wind shapes | its own shapes first | old Flutter (shapes 0-2) reached the wind's |");
@@ -130,7 +130,7 @@ public static class ClothAudit
         {
             var smr = kv.Key; if (smr == null) continue;
             var t = smr.transform; string who = t.name;
-            for (var q = t.parent; q != null; q = q.parent) { if (q.GetComponent<Person>() != null || q.name == "Val" || q.name == "Breanna" || q.name == "Paul" || q.GetComponent<Alyssa>() != null || q.GetComponent<RiderBody>() != null) { who = q.name; break; } }
+            for (var q = t.parent; q != null; q = q.parent) { if (q.GetComponent<Person>() != null || q.name == "Val" || q.name == "Breanna" || q.name == "Paul" || q.name == "Nicholas" || q.GetComponent<Alyssa>() != null || q.GetComponent<RiderBody>() != null) { who = q.name; break; } }
             var p = smr.GetComponentInParent<Person>();
             bool inside = camp.InsideAt(smr.rootBone != null ? smr.rootBone.position : t.position);
             float dist = Vector3.Distance(cam.transform.position, smr.rootBone != null ? smr.rootBone.position : t.position);

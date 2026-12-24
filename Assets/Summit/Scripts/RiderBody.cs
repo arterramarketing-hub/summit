@@ -248,6 +248,7 @@ namespace Summit
             Vector3 tailW = roll.TransformDirection(Vector3.back), toeW = roll.TransformDirection(Vector3.right), upW = roll.TransformDirection(Vector3.up);
             clothFrame = hips != null ? hips : roll;
             clothTail = clothFrame.InverseTransformDirection(tailW); clothToe = clothFrame.InverseTransformDirection(toeW);
+            var worn = new System.Collections.Generic.List<ClothWind.Worn>();
             foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
                 bool jacket = smr.name.Contains("Body"), pants = smr.name.Contains("Legs");
@@ -278,6 +279,13 @@ namespace Summit
                 snowy?.Bake(smr, mesh);
                 smr.sharedMesh = mesh;
                 cloth.Add(new WindCloth { smr = smr, shapes = shapes });
+                worn.Add(new ClothWind.Worn { smr = smr, made = src.vertices });
+            }
+            foreach (var smr in go.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                if (!smr.name.StartsWith("HeroGear")) continue;
+                var shapes = ClothWind.Carry(smr, worn);   // zips, snaps, straps and the mountain on Val's chest go with the cloth
+                if (shapes.Ok) cloth.Add(new WindCloth { smr = smr, shapes = shapes });
             }
         }
 

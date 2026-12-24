@@ -760,13 +760,13 @@ namespace Summit
                 case CLip: return SLip;
                 case CGaiter: return SGaiter;
                 case CGaiterBand: return SGaiterBand;
-                // (the swatches the other riders' clothes and faces added: Val, Breanna, Paul)
-                case 24: case 35: case 44: case 32: case 33: case 34: case 37: case 38: return SSkin;   // skins, eyes, lips
-                case 25: case 36: case 45: case 26: case 51: case 40: return SHair;                       // hair, moustaches, a scrunchie
+                // (the swatches the other riders' clothes and faces added: Val, Breanna, Paul, Nicholas)
+                case 24: case 35: case 39: case 44: case 32: case 33: case 34: case 37: case 38: return SSkin;   // skins, eyes, lips
+                case 25: case 36: case 45: case 51: case 40: return SHair;                       // hair, moustaches, a scrunchie
                 case 27: case 28: case 41: case 42: case 47: return SBoot;                                // sneakers, slippers, ski boots
                 case 29: case 48: return SDark;                                                           // snaps, buckles
                 case 30: return SMetal;                                                                   // gold
-                case 39: return SFrame;                                                                   // clear glasses' frames
+                case 26: case 54: return SLens;                                                           // Paul's amber lens, Nicholas's silver one
                 case 46: case 49: return SHead;                                                           // knitted beanies
                 case 50: return SGaiter;                                                                  // a balaclava
                 default: return -1;   // seams, zips, the chin strap, stitching, logos
