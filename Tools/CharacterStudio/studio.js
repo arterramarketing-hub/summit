@@ -204,7 +204,8 @@ function reshape(ch, sl) {
       if (part === 'neck') { const nc = local(fr, ...B.Neck.at), w = 1 + v('neckW') * .2 * sm(fr.chin + .03, fr.chin - .03, b0); a = nc[0] + (a - nc[0]) * w; c = nc[2] + (c - nc[2]) * w; }
       p = [0, 1, 2].map(q => fr.o[q] + fr.X[q] * a + fr.Y[q] * b + fr.Z[q] * c);
     }
-    if (part === 'beanie' || part === 'helmet') { const m = mid(part); zoom([m.c[0], m.lo[1], m.c[2]], 1 + v('hatS', .3) * .3); p[1] += v('hatH') * .05; }
+    const hat = part === 'goggles' && FACE[ch.id] && parts.includes('beanie') ? 'beanie' : part;   // (goggles pushed up on a beanie go with it)
+    if (hat === 'beanie' || hat === 'helmet') { const m = mid(hat); zoom([m.c[0], m.lo[1], m.c[2]], 1 + v('hatS', .3) * .3); p[1] += v('hatH') * .05; }
     if (part === 'goggles') { zoom([mid(part).c[0], mid(part).c[1], hd[2] + .03], 1 + v('gogS', .35) * .25); p[1] += v('gogH') * .025; }
     if (part === 'gaiter' || part === 'chain' || part === 'collar') { const m = mid(part).c, q = 1 + v(part + 'S', .4) * (part === 'collar' ? .16 : .35); p[0] = m[0] + (p[0] - m[0]) * q; p[2] = m[2] + (p[2] - m[2]) * q; if (part === 'collar') p[1] = mid(part).lo[1] + (p[1] - mid(part).lo[1]) * q; }
     if (h > .02) { const q = 1 + v('headS') * .35 * Math.min(1, g.head[i]); zoom([hd[0], hd[1] - .02, hd[2]], q); }
