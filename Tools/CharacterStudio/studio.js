@@ -8,10 +8,10 @@ const NAME = Object.fromEntries(WHO);
 // where the eyes are on each (metres, as exported), and how far below them the nose, moustache, mouth and chin sit
 const FACE = {
   val: { r: [-.0315, 1.577, .171], l: [.0635, 1.584, .141], w: .112, nose: -.05, tache: -.084, mouth: -.104, chin: -.148 },
-  breanna: { r: [-.0374, 1.582, .1563], l: [.0469, 1.589, .1259], w: .094, nose: -.034, tache: -.074, mouth: -.082, chin: -.13 },
-  paul: { r: [-.0476, 1.5854, .1541], l: [.0368, 1.5925, .1223], w: .107, nose: -.0475, tache: -.082, mouth: -.1, chin: -.16 },
-  alyssa: { r: [-.0556, 1.48, .1254], l: [.0285, 1.4824, .1125], w: .096, nose: -.045, tache: -.08, mouth: -.092, chin: -.14 },
-  nicholas: { r: [-.0531, 1.5792, .1595], l: [.0258, 1.5869, .1282], w: .1, nose: -.041, tache: -.078, mouth: -.0886, chin: -.145 },
+  breanna: { r: [-.0367, 1.5821, .1560], l: [.0462, 1.5889, .1262], w: .094, nose: -.04, tache: -.074, mouth: -.082, chin: -.13 },
+  paul: { r: [-.0465, 1.5855, .1537], l: [.0357, 1.5924, .1227], w: .1044, nose: -.0475, tache: -.082, mouth: -.1, chin: -.16 },
+  alyssa: { r: [-.0517, 1.4751, .1229], l: [.0242, 1.4774, .1114], w: .0943, nose: -.0414, tache: -.0735, mouth: -.0846, chin: -.1287 },
+  nicholas: { r: [-.0512, 1.5794, .1588], l: [.0239, 1.5867, .1289], w: .0952, nose: -.0417, tache: -.0792, mouth: -.09, chin: -.1473 },
 };
 
 // parts: name, sliders (key, label, what less and more mean), camera
@@ -52,7 +52,7 @@ const RENAME = {
 // the sculpted heads come in loose pieces: which part a piece is, by how many triangles it has (what's left is the head itself)
 const HEAD = {
   val: { ears: [210], hair: [352, 100, 36], brows: [40], eyes: [140, 126, 20] },
-  breanna: { ears: [50], hair: [780, 276, 171, 156, 147, 76], brows: [40], eyes: [140, 126, 20] },
+  breanna: { ears: [50], goggles: [238], hair: [780, 276, 171, 156, 147, 76], brows: [40], eyes: [140, 126, 20] },
   paul: { ears: [210], hair: [308, 60, 30, 24], brows: [40], eyes: [140, 126, 20] },
   alyssa: { hair: [480, 440, 72, 50], beanie: [2000], eyes: [196, 112] },
   nicholas: { ears: [210], hair: [104, 96, 80, 72], beanie: [1160], brows: [64], eyes: [168, 126, 24] },
@@ -123,6 +123,7 @@ async function loadChar(id, v) {
           part = facePiece(ch, comp[t / 3], P, a, b, c); ch.skin[io / 3] = comp[t / 3] > 2500 ? 1 : 0; sw = swatch('face', 'Skin', [1, 1, 1], { smooth: s.smooth, fuzz: 0, tex: 1, skin: true });
           if (part === 'hair' || part === 'fade') sw = swatch('hair', 'Hair', [1, 1, 1], { smooth: .1, fuzz: 0, tex: 1 });
           if (part === 'beanie') sw = swatch('beanie', 'Knit', [1, 1, 1], { smooth: .05, fuzz: 0, tex: 1 });
+          if (part === 'goggles') sw = swatch('goggles', 'Mirror', [1, 1, 1], { smooth: .85, fuzz: 0, tex: 1 });
         } else {
           const d = SUB[s.name] || (s.name === 'FleeceWhite' ? (id === 'val' ? ['cream', 'Fabric'] : ['top', 'Fabric']) : ['top', 'Fabric']);
           part = d[0]; sw = swatch(part, d[1], s.color, { smooth: s.smooth, fuzz: s.fuzz, tex: s.tex ? 1 : 0 });

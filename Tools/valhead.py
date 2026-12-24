@@ -452,13 +452,14 @@ def paint(skin, n=1024):
 # leans a little back), so the model comes out as it looked on the page. Rounds add up: put the new numbers on these.
 ASKED = dict(faceW=-0.30, jawW=0.25, cheek=0.20, chin=0.10, browH=-0.10, browS=0.05, noseS=-0.10, tacheS=-0.20, tacheH=0.10,
              mouthW=-0.05, mouthF=0.10, mouthH=0.30, smile=0.30, earO=0.05, hairH=0.05)
-SCALE, LEAN = 1.13, math.radians(11.8)       # MakeHero's head units to metres
+# Where a head stands on the page: its head units to metres, how far it leans, and the point between the eyes (up, front).
+SCALE, LEAN, EYES = 1.13, math.radians(11.8), (0.0148, -0.0890)
 WIDE, NOSE, TACHE, MOUTH, CHIN = 0.112, -0.050, -0.084, -0.104, -0.148
 def asked(p, part):
     """Where a point of the finished head goes. part: Head, Lids, Eyes, Ears, HairCurls or BrowHair."""
     v = lambda k: ASKED.get(k, 0.0)
     cs, sn = math.cos(LEAN), math.sin(LEAN); up, fr = p[2] * SCALE, -p[1] * SCALE
-    a0 = p[0] * SCALE; b0 = cs * up - sn * fr + 0.0148; c0 = sn * up + cs * fr - 0.0890
+    a0 = p[0] * SCALE; b0 = cs * up - sn * fr + EYES[0]; c0 = sn * up + cs * fr + EYES[1]
     a, b, c = a0, b0, c0; k = WIDE / 0.078; s = -1 if a < 0 else 1; ax = abs(a0); e = EX * SCALE
     st = lambda lo, hi, x: (lambda t: t * t * (3 - 2 * t))(min(1.0, max(0.0, (x - lo) / (hi - lo))))
     ball = lambda x, y, z, r: math.exp(-(x * x + y * y + z * z) / (r * r))
@@ -469,6 +470,7 @@ def asked(p, part):
     if not hair: a *= 1 + v("jawW") * 0.34 * low * keep * (1 - st(MOUTH, 0.0, b0))
     ck = ball(ax - 0.62 * WIDE, b0 + 0.045 * k, (c0 + 0.03 * k) * 0.7, 0.04 * k) * v("cheek") * 0.022 * k
     a += s * ck; c += ck * 0.6
+    if b0 < 0 and not hair: b += b0 * 0.32 * v("faceL") * low
     c += ball(a0 * 0.8, b0 - CHIN - 0.012, 0, 0.03 * k) * st(-0.09 * k, 0.0, c0) * v("chin") * 0.026
     if not hair:
         on = lambda x, y, r: ball(a0 - x, b0 - y, 0.2 if c0 < -0.045 * k else 0.0, r); face = c0 > -0.05 * k
@@ -488,7 +490,7 @@ def asked(p, part):
             b += (b0 - MOUTH) * v("mouthF") * 0.7 * mg + v("mouthH") * 0.012 * mg + v("smile") * 34 * a0 * a0 / k * mg * math.exp(-ax / 0.06)
     if part == "Ears": a += s * v("earO") * 0.009
     if hair and b0 > 0.03: b += (b0 - 0.03) * v("hairH") * (0.16 if v("hairH") < 0 else 0.6)
-    b -= 0.0148; c += 0.0890
+    b -= EYES[0]; c -= EYES[1]
     return Vector((a / SCALE, -(cs * c - sn * b) / SCALE, (cs * b + sn * c) / SCALE))
 
 def variant(name):
@@ -505,7 +507,12 @@ def build():
     for sx in (1, -1): eye(H, sx, lids, eyes, shapes)
     studs = [ear(H, sx, ears) for sx in (1, -1)]
     hair(H, curls); brows(H, brow, shapes)
-    parts = {"Head": H, "Lids": lids, "Eyes": eyes, "Ears": ears, "HairCurls": curls, "BrowHair": brow}
+    return finish({"Head": H, "Lids": lids, "Eyes": eyes, "Ears": ears, "HairCurls": curls, "BrowHair": brow}, shapes, studs)
+
+def finish(parts, shapes, studs=()):
+    """What was asked for, on every part; what is made over the head afterwards finds it as it is now."""
+    if not ASKED: return parts, shapes, list(studs)
     for name, P in parts.items(): P.v = [asked(p, name) for p in P.v]
+    H = parts["Head"]; H.tree = BVHTree.FromPolygons(H.v, H.f)
     shapes = {n: [(asked(p, "Lids"), asked(q, "Lids")) for p, q in m] for n, m in shapes.items()}
     return parts, shapes, [asked(p, "Ears") for p in studs]

@@ -334,6 +334,11 @@ def ear(H, sx, P):
     return at
 K.ear = ear
 
+# asked for in the character studio (see valhead.asked): where her or his head stands on the page, and the sliders
+K.SCALE, K.LEAN, K.EYES = 1.08, math.radians(10.4), (0.0128, -0.087)
+K.WIDE, K.NOSE, K.TACHE, K.MOUTH, K.CHIN = 0.1, -0.041, -0.078, -0.0886, -0.145
+K.ASKED = dict(faceW=-0.20, jawW=0.10, cheek=-0.20, faceL=0.05, chin=0.15)
+
 def build():
     parts, shapes, _ = K.build()
     if HAT: parts["Beanie"] = K.Part(); beanie(parts["Beanie"])

@@ -185,14 +185,14 @@ PAL = [  # name, rgb, smoothness
     # (the game's closet repaints swatches by their place here: Wardrobe / RiderBody's PaletteCells and ShoeCell.
     # Add new ones at the end, and never move helmet, frame, lens, glove, cuff, boot, vent, the pack's three, sneaker or slipper)
     ("skin3", (0.81, 0.58, 0.49), 0.3), ("hair2", (0.030, 0.018, 0.014), 0.0), ("irisb", (0.26, 0.15, 0.08), 0.6), ("lip2", (0.68, 0.30, 0.31), 0.4),
-    ("skin6", (0.645, 0.395, 0.288), 0.3), ("scrunch", (0.30, 0.06, 0.10), 0.2), ("slipper", (0.66, 0.52, 0.37), 0.1), ("slippersole", (0.74, 0.63, 0.47), 0.15),
+    ("skin6", (0.609, 0.374, 0.273), 0.3), ("scrunch", (0.30, 0.06, 0.10), 0.2), ("slipper", (0.66, 0.52, 0.37), 0.1), ("slippersole", (0.74, 0.63, 0.47), 0.15),
     ("logocyan", (0.08, 0.68, 0.86), 0.45),
     # Paul: olive, tanned skin (measured off his photos: a warmer, deeper tone than Val's or Breanna's; it was a shade
     # off theirs at first, and in the closet's bright studio he came out as pale as them), near-black hair, his cream beanie, blue ski boots with grey buckles, the balaclava;
     # Breanna's grey beanie and her goggles (a white frame, a pink mirror lens, a pink strap)
     ("skin4", (0.54, 0.31, 0.21), 0.3), ("hair3", (0.035, 0.025, 0.020), 0.0), ("beanie", (0.60, 0.56, 0.47), 0.0),
-    ("skiboot", (0.018, 0.055, 0.16), 0.55), ("buckle", (0.62, 0.64, 0.68), 0.7), ("beanie2", (0.20, 0.20, 0.21), 0.0),
-    ("frame2", (0.90, 0.90, 0.91), 0.5), ("lens2", (0.95, 0.42, 0.62), 0.95), ("strap2", (0.88, 0.40, 0.56), 0.25),
+    ("skiboot", (0.018, 0.055, 0.16), 0.55), ("buckle", (0.62, 0.64, 0.68), 0.7), ("beanie2", (0.060, 0.060, 0.068), 0.0),
+    ("frame2", (0.90, 0.90, 0.91), 0.5), ("lens2", (0.95, 0.42, 0.62), 0.95), ("strap2", (0.78, 0.19, 0.29), 0.25),
     ("balaclava", (0.92, 0.92, 0.91), 0.08), ("lens6", (0.44, 0.48, 0.54), 0.97),
     # Alyssa: fair, warm skin (between Breanna's and Val's), her white ribbed beanie, her goggles' smoked lens, her lips
     # (60 and 61 are the camp people's hair and pompom, 62 their lips: PeopleKit paints them per person)
@@ -797,6 +797,7 @@ def make_gear_buddy():
     hd = {"Head": 1}
     HC = V(0, -0.004, 1.615)
     HS = 1.07 if BRI else 1.08 if PAUL or NIC else 1.13     # a touch big, as the hero's helmet is: the head is what you read first at phone size
+    if ALY: k_ = 1 + 0.35 * OWN_HEAD.HEAD_SIZE; HS *= k_; HC = V(0, HC.y, 1.43 + (HC.z - 1.43) * k_)      # (as asked in the studio: about the top of the neck)
     def HV(x, y, z): return HC + V(x, y, z) * HS
     if (BRI or PAUL) and not OWN_HEAD:
         nr = 1.0 if BRI else 1.16     # (his a little thicker)

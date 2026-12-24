@@ -225,6 +225,12 @@ def hair(H, P):
 K.hair = hair
 
 LAST = {}
+# asked for in the character studio (see valhead.asked): where her or his head stands on the page, and the sliders
+K.SCALE, K.LEAN, K.EYES = 0.9951, math.radians(5.8), (0.0065, -0.0738)
+K.WIDE, K.NOSE, K.TACHE, K.MOUTH, K.CHIN = 0.096, -0.045, -0.08, -0.092, -0.14
+K.ASKED = dict(jawW=0.05, faceL=-0.20, chin=0.10, eyeS=0.05, eyeGap=-0.25, eyeH=-0.15)
+HEAD_SIZE = -0.05                               # (the whole head: MakeHero.py)
+
 def build():
     parts, shapes, _ = K.build()
     del parts["Ears"]                        # (under the beanie, always: no ears and no studs)

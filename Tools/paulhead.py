@@ -292,6 +292,11 @@ def paint(skin, n=1024):
     out[s] = e * (0.72 + 0.56 * lock)[..., None] * (0.78 + 0.44 * strand)[..., None]
     return out
 
+# asked for in the character studio (see valhead.asked): where her or his head stands on the page, and the sliders
+K.SCALE, K.LEAN, K.EYES = 1.08, math.radians(9.7), (0.0077, -0.0871)
+K.WIDE, K.NOSE, K.TACHE, K.MOUTH, K.CHIN = 0.107, -0.0475, -0.082, -0.1, -0.16
+K.ASKED = dict(faceW=-0.10, jawW=-0.05, cheek=-0.40, chin=0.05)
+
 def build():
     global FACE
     parts, shapes, _ = K.build()              # (no studs)

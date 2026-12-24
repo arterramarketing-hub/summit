@@ -1,9 +1,9 @@
 # Breanna's head, sculpted after her photo (References/Characters/Breanna, never committed) and built the way Val's is:
-# this is valhead.py with her own outline, features and picture. The one photo has her goggles on, so her eyes and brows
-# are a guess that suits the rest of her: dark brown, open and friendly, under soft dark brows.
+# this is valhead.py with her own outline, features and picture: grey-green eyes close under thick, straight dark brows, a
+# long straight nose, high cheeks, near-black curls.
 #
 # build() and paint() are what MakeHero.py's own_head() asks for. dress() makes what she wears on her head and her long
-# hair: a soft ribbed beanie with a deep turned cuff, the white goggles with the pink mirror lens (worn, and pushed up on
+# hair: a soft ribbed beanie with a deep turned cuff, the white goggles with the pink strap and the rainbow mirror (worn, and pushed up on
 # the beanie as the game's "GogglesUp" shape), and loose dark ringlets from under it all.
 #
 # Measures are in head units like Val's, unless they are called world (metres, the rider standing at rest).
@@ -18,10 +18,11 @@ import valhead
 K = valhead.variant("breanna")
 g, sst, HEAD_V = K.g, K.sst, K.HEAD_V
 K.EX, K.EZ, K.ER = EX, EZ, ER = 0.0415, 0.002, 0.0205
-K.EW, K.EUP, K.ELOW = 0.0207, 0.0096, 0.0067
+K.EW, K.EUP, K.ELOW = 0.0207, 0.0094, 0.0066
 K.MOUTH_Z, K.MOUTH_W = MOUTH_Z, MOUTH_W = -0.0750, 0.0285
-K.BROW = BROW = [(0.0145, 0.0236, 0.0018), (0.0215, 0.0254, 0.0037), (0.0335, 0.0280, 0.0041), (0.0450, 0.0288, 0.0033), (0.0560, 0.0262, 0.0023), (0.0655, 0.0215, 0.0011)]
-EYE_P, EAR_P, HAIR_P = K.EYE_P, K.EAR_P, K.HAIR_P
+K.BROW = BROW = [(0.0120, 0.0168, 0.0032), (0.0200, 0.0196, 0.0048), (0.0320, 0.0226, 0.0049), (0.0450, 0.0238, 0.0040), (0.0570, 0.0218, 0.0028), (0.0675, 0.0170, 0.0013)]
+K.HAIR_P = (0.32, 0.87, 0.50, 0.12)
+EYE_P, EAR_P, HAIR_P, LENS_P = K.EYE_P, K.EAR_P, K.HAIR_P, (0.845, 0.87, 0.145, 0.12)
 
 # a slim oval: full, high cheeks drawn in to a small rounded chin, on a slender neck
 K.ROWS = [
@@ -35,24 +36,27 @@ K.ROWS = [
     (-0.1540, -0.1500, -0.1600, 0.0495, 0.0490, 0.0615), (-0.1750, -0.1720, -0.1760, 0.0510, 0.0490, 0.0640),
     (-0.2020, -0.2020, -0.2020, 0.0580, 0.0550, 0.0720)]
 
+NOSE = 1.17                                    # how much longer than Val's plan of it her nose is
 def sculpt(x, z):
     ax = np.abs(x)
-    d = 0.0018 * g(ax, 0.036, 0.030) * g(z, 0.030, 0.011)                      # a soft brow
+    zn = np.where(z < 0, z / NOSE, z)
+    d = 0.0028 * g(ax, 0.034, 0.030) * g(z, 0.026, 0.010)                      # the brow's ridge, level and low over the eyes
     d = d - 0.0074 * g(ax, EX - 0.003, 0.0215) * g(z, EZ + 0.001, 0.0150)      # the sockets
-    d = d - 0.0022 * g(ax, 0.0, 0.014) * g(z, 0.014, 0.011)                    # the root of the nose
-    # the nose: a slim straight bridge to a small rounded tip, a touch lifted, with neat wings
-    k = sst(0.022, -0.030, z)
-    d = d + 0.0172 * k ** 1.25 * sst(-0.0455, -0.0350, z) * np.exp(-(ax / (0.0068 + 0.0044 * k)) ** 2.2)
-    d = d + 0.0030 * g(ax, 0.0, 0.0085) * g(z, -0.0300, 0.0075)
-    d = d + 0.0066 * g(ax, 0.0120, 0.0056) * g(z, -0.0352, 0.0064)
-    d = d - 0.0013 * g(ax, 0.0200, 0.0045) * g(z, -0.036, 0.009)
+    d = d - 0.0008 * g(ax, 0.0, 0.014) * g(z, 0.014, 0.011)                    # the root of the nose
+    # the nose: long and straight from a high root, a bridge you can see, a rounded tip that doesn't lift, neat wings
+    k = sst(0.026, -0.030, zn)
+    d = d + 0.0190 * k ** 1.05 * sst(-0.0450, -0.0362, zn) * np.exp(-(ax / (0.0070 + 0.0042 * k)) ** 2.2)
+    d = d + 0.0010 * g(ax, 0.0, 0.0065) * g(z, -0.0090, 0.0080)
+    d = d + 0.0030 * g(ax, 0.0, 0.0085) * g(zn, -0.0318, 0.0070)
+    d = d + 0.0066 * g(ax, 0.0120, 0.0056) * g(zn, -0.0352, 0.0062)
+    d = d - 0.0013 * g(ax, 0.0200, 0.0045) * g(zn, -0.036, 0.009)
     # the cheeks: high and full
     d = d + 0.0050 * g(ax, 0.050, 0.024) * g(z, -0.030, 0.024)
-    d = d + 0.0010 * g(ax, 0.042, 0.024) * g(z, -0.074, 0.022)
+    d = d - 0.0014 * g(ax, 0.058, 0.015) * g(z, -0.066, 0.016)                 # (and leaner under them)
     d = d - 0.0007 * g(ax, 0.031 + 0.25 * np.clip(-0.050 - z, 0, 0.03), 0.0050) * g(z, -0.057, 0.014)
     # the mouth: full lips, the upper with its bow, the lower rounder, a dip and a small chin under them
     d = d + 0.0040 * np.exp(-(ax / 0.030) ** 2.4) * g(z, -0.0745, 0.0150)
-    d = d - 0.0010 * g(ax, 0.0, 0.0032) * g(z, -0.0565, 0.0070)                # the groove under the nose
+    d = d - 0.0010 * g(ax, 0.0, 0.0032) * g(z, -0.0600, 0.0055)                # the groove under the nose
     d = d + 0.0036 * np.exp(-(ax / 0.0215) ** 2.4) * g(z, -0.0695, 0.0046) * (1 - 0.25 * g(ax, 0.0, 0.0030))
     d = d + 0.0052 * np.exp(-(ax / 0.0185) ** 2.4) * g(z, -0.0815, 0.0056)
     d = d - 0.0032 * np.exp(-(ax / MOUTH_W) ** 4) * g(z, MOUTH_Z + 5.4 * ax ** 2, 0.0019)
@@ -63,7 +67,7 @@ K.sculpt = sculpt
 
 def rows_and_columns():
     """Val's grid, closer where her lips are, and wide apart where the beanie and the hair cover it."""
-    zs = [0.036, 0.027, 0.019, 0.012, 0.005, -0.003, -0.011, -0.018, -0.0245, -0.0300, -0.0350, -0.0395, -0.0440, -0.0500, -0.0570, -0.0630, -0.0675, -0.0712, -0.0744,
+    zs = [0.036, 0.027, 0.019, 0.012, 0.005, -0.003, -0.011, -0.018, -0.0245, -0.0305, -0.0360, -0.0412, -0.0462, -0.0512, -0.0565, -0.0625, -0.0675, -0.0712, -0.0744,
           -0.0768, -0.0800, -0.0845, -0.0905, -0.0970, -0.1050, -0.1140, -0.1225]
     fine = np.linspace(0, len(K.ROWS) - 1, 4000); fz = K.curve(fine)[:, 0]
     at_z = lambda z: float(fine[np.argmin(np.abs(fz[:3300] - z))])
@@ -106,6 +110,11 @@ def ear(H, sx, P):
     for i in range(n): P.face((rings[-1][i], rings[-1][(i + 1) % n], mid), out=out)
 
 HEAD = None
+# asked for in the character studio (see valhead.asked): where her or his head stands on the page, and the sliders
+K.SCALE, K.LEAN, K.EYES = 1.07, math.radians(10.7), (0.0109, -0.0824)
+K.WIDE, K.NOSE, K.TACHE, K.MOUTH, K.CHIN = 0.094, -0.034, -0.074, -0.082, -0.13
+K.ASKED = dict(eyeS=0.10, eyeGap=-0.05)
+
 def build():
     global HEAD
     HEAD = H = K.Head(); shapes = {}
@@ -115,10 +124,10 @@ def build():
         ear(H, sx, ears)
     shapes["Blink"] = [(p, q + Vector((0, -0.0004, -0.0007))) for p, q in shapes["Blink"]]       # (shut tight: no white left at the corners)
     close_hair(H, curls); K.brows(H, brow, shapes)
-    return {"Head": H, "Lids": lids, "Eyes": eyes, "Ears": ears, "HairCurls": curls, "BrowHair": brow}, shapes, []
+    return K.finish({"Head": H, "Lids": lids, "Eyes": eyes, "Ears": ears, "HairCurls": curls, "BrowHair": brow}, shapes)
 
 def paint(skin, n=1024):
-    """Her picture (as valhead.paint): skin with soft colour, brows in strokes, lips, brown eyes, dark brown strands."""
+    """Her picture (as valhead.paint): skin with soft colour, brows in strokes, lips, grey-green eyes, near-black strands, and the mirror of her goggles."""
     rng = np.random.default_rng(11)
     def noise(w, h, cx, cy):
         a = rng.random((h // cy + 3, w // cx + 3)); y, x = np.mgrid[0:h, 0:w]; fx, fy = x / cx, y / cy
@@ -132,12 +141,12 @@ def paint(skin, n=1024):
     def mix(to, k): k = np.clip(k, 0, 1)[..., None]; col[:] = col + (np.array(to) - col) * k
     deep, pink, lit = skin * (0.66, 0.50, 0.44), skin * (1.02, 0.70, 0.64), np.minimum(skin * (1.14, 1.18, 1.20), 0.95)
     G = lambda cx, cz, rx, rz: g(ax, cx, rx) * g(z, cz, rz) * f
-    mix(lit, 0.34 * G(0.0, 0.050, 0.060, 0.022)); mix(lit, 0.40 * G(0.0, -0.004, 0.0048, 0.024)); mix(lit, 0.42 * G(0.0, -0.028, 0.0060, 0.0055))
+    mix(lit, 0.34 * G(0.0, 0.050, 0.060, 0.022)); mix(lit, 0.46 * G(0.0, -0.006, 0.0046, 0.026)); mix(lit, 0.42 * G(0.0, -0.034, 0.0060, 0.0060))
     mix(lit, 0.30 * G(0.052, -0.020, 0.018, 0.011)); mix(lit, 0.22 * G(0.0, -0.110, 0.015, 0.009))
     mix(deep, 0.24 * sst(0.074, 0.100, ax) * f * sst(-0.12, -0.05, z))
     mix(deep, 0.80 * sst(11.3, 12.6, t) * (0.45 + 0.55 * sst(-0.5, 0.8, np.cos(th))))
     # her colour: warm over the cheeks, a little on the nose and the chin
-    mix(pink, 0.58 * G(0.054, -0.034, 0.028, 0.022)); mix(pink, 0.42 * G(0.0, -0.030, 0.014, 0.010)); mix(pink, 0.22 * G(0.0, -0.110, 0.020, 0.012))
+    mix(pink, 0.36 * G(0.054, -0.036, 0.028, 0.022)); mix(pink, 0.34 * G(0.0, -0.035, 0.014, 0.010)); mix(pink, 0.22 * G(0.0, -0.110, 0.020, 0.012))
     # the eyes: a soft socket, the crease over the lid, her lashes' shade along it
     mix(deep, 0.34 * G(0.026, 0.010, 0.012, 0.012)); mix(deep, 0.30 * G(EX + 0.004, 0.0165, 0.022, 0.0050)); mix(deep, 0.20 * G(EX, -0.0125, 0.018, 0.0040))
     crease = EZ + 0.0146 - 11.0 * (ax - EX) ** 2
@@ -148,12 +157,13 @@ def paint(skin, n=1024):
     low = EZ - 0.0012 * q - K.ELOW * np.clip(1 - np.abs(q) ** 2.3, 0, 1)
     mix(deep * 0.55, 0.50 * np.exp(-((z - low + 0.0005) / 0.0008) ** 2) * sst(-0.5, 0.5, q) * (q < 1.0) * f)
     # the nose
-    mix(deep, 0.32 * G(0.0125, -0.010, 0.0045, 0.022)); mix(deep, 0.42 * G(0.0190, -0.0355, 0.0030, 0.0070))
-    mix(deep * (0.50, 0.38, 0.38), 0.88 * G(0.0068, -0.0418, 0.0034, 0.0017)); mix(deep, 0.42 * G(0.0, -0.0450, 0.0120, 0.0034))
-    mix(deep, 0.14 * G(0.0, -0.0565, 0.0026, 0.0060)); mix(lit, 0.16 * G(0.0062, -0.0580, 0.0024, 0.0060))
+    mix(deep, 0.38 * G(0.0125, -0.010, 0.0045, 0.026)); mix(deep, 0.42 * G(0.0190, -0.0355 * NOSE, 0.0030, 0.0074))
+    mix(deep * (0.50, 0.38, 0.38), 0.88 * G(0.0068, -0.0418 * NOSE, 0.0034, 0.0018)); mix(deep, 0.42 * G(0.0, -0.0446 * NOSE, 0.0120, 0.0034))
+    mix(deep, 0.14 * G(0.0, -0.0605, 0.0026, 0.0050)); mix(lit, 0.16 * G(0.0062, -0.0610, 0.0024, 0.0050))
+    mix(deep * (0.45, 0.35, 0.34), 0.60 * g(x, -0.0255, 0.0009) * g(z, -0.0600, 0.0009) * f)     # (the small mole by her mouth)
     # the lips: rosy, the upper a shade deeper with its bow, a light on the lower
     q = ax / MOUTH_W; line = MOUTH_Z + 0.0044 * q ** 2.2 - 0.0006 * g(ax, 0.0, 0.005); inside = np.clip(1 - q ** 2.2, 0, 1)
-    lip = skin * (0.84, 0.37, 0.43)
+    lip = skin * (0.78, 0.39, 0.43)
     up = line + 0.0088 * np.clip(1 - q ** 1.7, 0, 1) ** 0.85 - 0.0017 * g(ax, 0.0, 0.0034)
     dn = line - 0.0112 * np.clip(1 - (ax / 0.0262) ** 2.4, 0, 1) ** 0.75
     mix(lip * 0.82, 0.92 * sst(0.0, 0.0011, up - z) * sst(-0.0004, 0.0004, z - line) * (inside > 0) * f)
@@ -161,13 +171,13 @@ def paint(skin, n=1024):
     mix(np.minimum(lip * (1.25, 1.55, 1.50), 0.95), 0.36 * G(0.0, -0.0812, 0.0110, 0.0021)); mix(lit, 0.22 * np.exp(-((z - up - 0.0010) / 0.0009) ** 2) * g(ax, 0.0, 0.012) * f)
     mix((0.13, 0.035, 0.032), 0.80 * np.exp(-((z - line) / 0.0009) ** 2) * np.clip(1 - (q / 1.04) ** 8, 0, 1) * f)
     mix(deep, 0.38 * G(MOUTH_W + 0.0012, MOUTH_Z + 0.0044, 0.0032, 0.0036)); mix(deep, 0.32 * G(0.0, -0.0935, 0.014, 0.0032))
-    # the brows: soft, dark, in strokes
+    # the brows: thick, near black, in strokes
     streak, blot = noise(n, hh, 2, 7), noise(n, hh, 40, 40)
     bx = np.array(BROW); bz, bh = np.interp(ax, bx[:, 0], bx[:, 1]), np.interp(ax, bx[:, 0], bx[:, 2])
-    mix((0.055, 0.031, 0.021), 0.90 * np.exp(-(np.abs(z - bz) / (bh * 1.0)) ** 2.6) * sst(0.0105, 0.0185, ax) * sst(0.0690, 0.0620, ax) * (0.45 + 0.70 * streak) * f)
+    mix((0.026, 0.017, 0.013), 0.95 * np.exp(-(np.abs(z - bz) / bh) ** 2.8) * sst(0.0080, 0.0165, ax) * sst(0.0705, 0.0630, ax) * (0.62 + 0.55 * streak) * f)
     # hair where it grows: up under the beanie, at the temples and the nape
     hr = np.maximum(sst(0.060, 0.074, z + 0.004 * (blot - 0.5)), sst(0.50, 0.30, np.cos(th)) * sst(-0.060, -0.030, z + 0.05 * sst(0.0, -0.6, np.cos(th))))
-    mix((0.040, 0.023, 0.016), 0.97 * hr)
+    mix((0.026, 0.017, 0.013), 0.97 * hr)
     out = np.empty((n, n, 3)); out[:] = (0.022, 0.013, 0.009); out[:hh] = col
     # ---- the patches
     def patch(p):
@@ -180,9 +190,9 @@ def paint(skin, n=1024):
     def em(to, k): k = np.clip(k, 0, 1)[..., None]; e[:] = e + (np.array(to) - e) * k
     em((0.64, 0.38, 0.33), 0.38 * sst(0.012, 0.020, np.abs(X)))
     a_ = np.arctan2(Z, X); IR = 0.0100
-    em((0.070, 0.030, 0.013), sst(IR + 0.0004, IR - 0.0004, r))
-    em((0.200, 0.088, 0.034), 0.80 * sst(IR * 0.90, IR * 0.50, r) * (0.62 + 0.38 * np.sin(a_ * 17 + 2 * np.sin(a_ * 5))) * sst(0.004, -0.007, Z))
-    em((0.020, 0.010, 0.007), 0.85 * np.exp(-((r - IR * 0.97) / 0.0009) ** 2)); em((0.006, 0.005, 0.005), sst(0.0045, 0.0039, r))
+    em((0.075, 0.088, 0.062), sst(IR + 0.0004, IR - 0.0004, r))
+    em((0.250, 0.275, 0.180), 0.85 * sst(IR * 0.90, IR * 0.50, r) * (0.62 + 0.38 * np.sin(a_ * 17 + 2 * np.sin(a_ * 5))) * sst(0.004, -0.007, Z))
+    em((0.018, 0.022, 0.018), 0.85 * np.exp(-((r - IR * 0.97) / 0.0009) ** 2)); em((0.20, 0.13, 0.055), 0.55 * np.exp(-((r - 0.0050) / 0.0011) ** 2)); em((0.006, 0.005, 0.005), sst(0.0043, 0.0037, r))
     em((0.10, 0.06, 0.05), 0.50 * sst(0.0025, 0.0105, Z))
     em((0.95, 0.95, 0.95), sst(0.0019, 0.0012, np.hypot(X - 0.0032, Z - 0.0042))); em((0.60, 0.50, 0.42), 0.6 * sst(0.0011, 0.0005, np.hypot(X + 0.0030, Z + 0.0036)))
     out[s] = e
@@ -194,8 +204,15 @@ def paint(skin, n=1024):
     s, U, V_ = patch(HAIR_P); w_, h_ = U.shape[1], U.shape[0]
     lock, strand, fine, wave = noise(w_, h_, 40, 400), noise(w_, h_, 5, 90), noise(w_, h_, 2, 40), noise(w_, h_, 60, 26)
     d = np.clip(1 - V_, 0, 1); k = (0.18 + 0.82 * d ** 0.8)[..., None]
-    e = np.array((0.018, 0.0100, 0.0070)) * (1 - k) + np.array((0.082, 0.043, 0.026)) * k
+    e = np.array((0.018, 0.0100, 0.0070)) * (1 - k) + np.array((0.060, 0.034, 0.022)) * k
     e = e * (0.70 + 0.60 * lock)[..., None] * (0.55 + 0.90 * strand * (0.6 + 0.8 * fine))[..., None] * (0.80 + 0.40 * wave)[..., None]
+    out[s] = e
+    # the goggles' mirror: a rainbow round a spot off its middle, firs along the bottom of what it reflects, a soft light
+    s, U, V_ = patch(LENS_P); X, Z = (U - 0.5) * 2, (V_ - 0.5) * 2; r = np.hypot((X + 0.10) / 1.06, (Z - 0.12) / 1.10)
+    stops = [(0.0, (0.46, 0.16, 0.30)), (0.22, (0.52, 0.26, 0.16)), (0.44, (0.46, 0.44, 0.07)), (0.64, (0.10, 0.36, 0.13)), (0.82, (0.03, 0.22, 0.42)), (0.98, (0.15, 0.07, 0.42)), (1.25, (0.34, 0.04, 0.28))]
+    e = np.stack([np.interp(r, [q[0] for q in stops], [q[1][c] for q in stops]) for c in range(3)], -1)
+    firs = -0.52 + 0.10 * np.abs(((X * 4.3 + 0.35 * np.sin(5 * X)) % 1.0) * 2 - 1) * (1.6 + np.sin(9 * X + 1)) + 0.05 * np.sin(3 * X + 0.7)
+    em(e * 0.28, 0.75 * sst(0.03, -0.03, Z - firs)); em((0.80, 0.86, 0.90), 0.50 * g(X, -0.46, 0.20) * g(Z, 0.52, 0.16))
     out[s] = e
     return out
 
@@ -256,7 +273,7 @@ RIBS = 38
 OUTLINE = [(0, 0.0530), (13, 0.0545), (28, 0.0562), (43, 0.0550), (56, 0.0480), (65, 0.0340), (69, 0.0140), (67, -0.0070), (59, -0.0260), (47, -0.0390),
            (34, -0.0435), (23, -0.0405), (14, -0.0315), (7, -0.0235), (0, -0.0210)]
 LENS_Z = 0.0085
-def goggles(C, HV, hd, sw, shapes):
+def goggles(C, L, HV, hd, sw, shapes):
     half = [Vector((math.radians(a) * 0.115, z, 0)) for a, z in OUTLINE]; loop = half + [Vector((-p.x, p.y, 0)) for p in half[-2:0:-1]]
     fine = catmull(loop[-3:] + loop + loop[:4], 60 * (len(loop) + 6) + 1)[180:-180]; run = [0.0]            # (evenly spaced round it)
     for p, q in zip(fine, fine[1:]): run.append(run[-1] + (q - p).length)
@@ -270,7 +287,8 @@ def goggles(C, HV, hd, sw, shapes):
     r_cone = lambda a, z: oval(a, *[q * 1.03 for q in BRIM]) - lean * max(0.0, z_up(z) - rise) * max(0.3, math.cos(a))
     clear = max(knit_r(a, z_up(z)) - r_cone(a, z) for a, z in ring) + 0.0085
     def put(worn, up, cell):
-        shapes.setdefault("GogglesUp", []).append((HV(*worn), HV(*up))); return C.add(HV(*worn), hd, sw(cell))
+        shapes.setdefault("GogglesUp", []).append((HV(*worn), HV(*up))); return C.add(HV(*worn), hd, sw(cell)) if isinstance(cell, str) else L.add(HV(*worn), hd, cell)
+    def mirror(a, z): return (LENS_P[0] + LENS_P[2] * (0.5 + 0.47 * a / 1.21), LENS_P[1] + LENS_P[3] * (0.03 + 0.94 * (z + 0.0435) / 0.0997))
     def pt(a, z, out, cell): return put(at(a, r_worn(a) + out, z), at(a, r_cone(a, z) + clear + out, z_up(z) + 0.3 * out), cell)
     def off(i, b):
         """The outline's point i moved b out of its middle, across the outline."""
@@ -288,12 +306,12 @@ def goggles(C, HV, hd, sw, shapes):
     for k, out in ((0.965, 0.0022), (0.88, 0.0060), (0.66, 0.0100), (0.34, 0.0123)):
         cur = []; e = ease(0.0, 0.75, 1 - k)                    # (inward it loses the arch over the nose)
         for a, z in ring:
-            t = math.atan2((z - LENS_Z) / 0.045, a / 1.2); cur.append(pt(k * (a + (1.2 * math.cos(t) - a) * e), LENS_Z + k * (z - LENS_Z + (0.045 * math.sin(t) - z + LENS_Z) * e), out, "lens2"))
+            t = math.atan2((z - LENS_Z) / 0.045, a / 1.2); al, zl = k * (a + (1.2 * math.cos(t) - a) * e), LENS_Z + k * (z - LENS_Z + (0.045 * math.sin(t) - z + LENS_Z) * e); cur.append(pt(al, zl, out, mirror(al, zl)))
         if prev:
-            for i in range(n): C.face(prev[i], prev[(i + 1) % n], cur[(i + 1) % n], cur[i])
+            for i in range(n): L.face(prev[i], prev[(i + 1) % n], cur[(i + 1) % n], cur[i])
         prev = cur
-    mid = pt(0.0, LENS_Z, 0.0130, "lens2")
-    for i in range(n): C.face(prev[i], prev[(i + 1) % n], mid)
+    mid = pt(0.0, LENS_Z, 0.0130, mirror(0.0, LENS_Z))
+    for i in range(n): L.face(prev[i], prev[(i + 1) % n], mid)
     # the foam between the frame and her face (up on the beanie, into the knit)
     A, B = [], []
     for a, z in ring:
@@ -424,5 +442,7 @@ def ringlets(C, HV, body):
 def dress(Cage, XTRA, SHAPES, HV, hd, sw, body):
     """Everything over her head, into the cages MakeHero.py finishes. body: her smoothed fleece, as a bmesh."""
     bmesh.ops.recalc_face_normals(body, faces=body.faces); tree = BVHTree.FromBMesh(body)
-    for name, mat, make in (("Beanie", "Gear", lambda C: beanie(C, HV, hd, sw)), ("Goggles", "Gear", lambda C: goggles(C, HV, hd, sw, SHAPES)), ("Ringlets", "FaceSkin", lambda C: ringlets(C, HV, tree))):
+    lens = Cage("GogglesLens", "FaceSkin"); lens.recalc = True
+    for name, mat, make in (("Beanie", "Gear", lambda C: beanie(C, HV, hd, sw)), ("Goggles", "Gear", lambda C: goggles(C, lens, HV, hd, sw, SHAPES)), ("Ringlets", "FaceSkin", lambda C: ringlets(C, HV, tree))):
         C = Cage(name, mat); C.recalc = True; XTRA.append((C, "HeroHead")); make(C)
+    XTRA.append((lens, "HeroHead"))
