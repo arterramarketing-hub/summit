@@ -100,9 +100,10 @@ public static class CoupleShot
             var v = couple.Of(1);
             if (v != null)
             {
-                // the hero a few metres in front of him, in the camera's view
+                // the hero a few metres in front of him, in the camera's view (on whatever he's standing on: at the
+                // snow's height she'd be up to her chest in the chalet's terrace)
                 var at = v.position + v.forward * 6f;
-                camp.TeleportTo(new Vector3(at.x, Slope.DrawnHeight(at.x, at.z), at.z), Mathf.Atan2(-v.forward.x, -v.forward.z) * Mathf.Rad2Deg);
+                camp.TeleportTo(new Vector3(at.x, camp.FloorHeight(at, v.position.y), at.z), Mathf.Atan2(-v.forward.x, -v.forward.z) * Mathf.Rad2Deg);
                 for (int i = 0; i < 20; i++) Frame();
                 couple.WaveNow();
                 Wait(0.9f);
