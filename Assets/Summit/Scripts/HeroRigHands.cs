@@ -25,11 +25,14 @@ namespace Summit
                 var deg = new[] { 78f, 95f, 55f, 26f, 40f, 42f };
                 var set = new Finger[6];
                 bool all = Hand[s] != null;
-                for (int i = 0; i < 6; i++) { if (!byName.TryGetValue(sd + names[i], out var t)) { all = false; break; } set[i] = new Finger { t = t, bind = t.localRotation, thumb = i >= 3 }; }
+                for (int i = 0; i < 6; i++) { if (!byName.TryGetValue(sd + names[i], out var t)) { all = false; break; } set[i] = new Finger { t = t, bind = MadeRotation(t), thumb = i >= 3 }; }
                 if (!all) continue;
+                // measured with the hand as it was made: the closet's rider is copied off one already standing in some pose
+                var was = new Quaternion[6];
+                for (int i = 0; i < 6; i++) { was[i] = set[i].t.localRotation; set[i].t.localRotation = set[i].bind; }
                 Vector3 wr = Hand[s].position, f = (set[0].t.position - wr).normalized;
                 Vector3 a = Vector3.ProjectOnPlane(set[5].t.position - wr, f).normalized, p = Vector3.Cross(f, a);
-                if (Vector3.Dot(p, Hips.position - wr) < 0f) p = -p;
+                if (s == 1) p = -p;   // (the palm's side: mirrored on the right hand)
                 Vector3 td = (set[5].t.position - set[3].t.position).normalized, over = (p * 0.8f - a * 0.5f + f * 0.1f).normalized;
                 for (int i = 0; i < 6; i++)
                 {
@@ -37,9 +40,24 @@ namespace Summit
                     set[i].fist = Quaternion.AngleAxis(deg[i], Quaternion.Inverse(set[i].t.parent.rotation) * axis.normalized) * set[i].bind;
                 }
                 var inv = Quaternion.Inverse(Hand[s].rotation);
+                for (int i = 0; i < 6; i++) set[i].t.localRotation = was[i];
                 alongL[s] = inv * f; palmL[s] = inv * p; thumbL[s] = inv * a;
                 fingers[s] = set;
             }
+        }
+
+        /// <summary>A bone's own turn in the pose the model was made in, out of its skin's bind poses (now, if no skin has it).</summary>
+        static Quaternion MadeRotation(Transform t)
+        {
+            foreach (var smr in t.root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (smr.sharedMesh == null) continue;
+                var bones = smr.bones; int b = System.Array.IndexOf(bones, t), p = System.Array.IndexOf(bones, t.parent);
+                if (b < 0 || p < 0) continue;
+                var made = smr.sharedMesh.bindposes;
+                return (made[p] * made[b].inverse).rotation;
+            }
+            return t.localRotation;
         }
 
         /// <summary>After the clips: a hand they have gripping something closes all the way round it.</summary>
