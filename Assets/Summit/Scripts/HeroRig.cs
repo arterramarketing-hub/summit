@@ -18,7 +18,7 @@ namespace Summit
     /// and four IK solves a frame. It works in world space from the bones themselves, so it doesn't care
     /// how the file's bones are oriented.
     /// </summary>
-    public class HeroRig
+    public partial class HeroRig
     {
         public readonly Transform Model;
         public bool Ok { get; private set; }
@@ -86,6 +86,7 @@ namespace Summit
             for (int i = 0; i < clips.Count; i++) rate[i] = 1f;
             for (int s = 0; s < 2; s++) { if (Twist[s] != null) twistBind[s] = Twist[s].localRotation; if (Hand[s] != null) handBind[s] = Hand[s].localRotation; }
             Ok = hipsIndex >= 0 && UpperLeg[0] != null && UpperArm[0] != null;
+            FindFingers();
         }
 
         static Table Read(byte[] data)
@@ -202,6 +203,7 @@ namespace Summit
                 bone[b].localRotation = n > 1e-6f ? new Quaternion(a.x / n, a.y / n, a.z / n, a.w / n) : bindRot[b];
             }
             bone[hipsIndex].localPosition = hp;
+            ClipGrip();
         }
 
         static Quaternion Nlerp(Quaternion a, Quaternion b, float t)
@@ -361,21 +363,23 @@ namespace Summit
             if (d.handR > 0.01f) Reach(1, wristR, elbowR, handRr, d.handR);
 
             // 7. the forearm twist bone takes half the wrist's twist about the forearm
-            for (int s = 0; s < 2; s++)
-            {
-                if (Twist[s] == null) continue;
-                Vector3 axis = Hand[s].localPosition.normalized;   // along the forearm, in its own frame
-                Quaternion delta = Hand[s].localRotation * Quaternion.Inverse(handBind[s]);
-                Vector3 v = new Vector3(delta.x, delta.y, delta.z);
-                Vector3 p = Vector3.Project(v, axis);
-                var tw = new Quaternion(p.x, p.y, p.z, delta.w);
-                float n = Mathf.Sqrt(tw.x * tw.x + tw.y * tw.y + tw.z * tw.z + tw.w * tw.w);
-                tw = n > 1e-6f ? new Quaternion(tw.x / n, tw.y / n, tw.z / n, tw.w / n) : Quaternion.identity;
-                // half the twist, but never more than a forearm can turn: past that the sleeve would wring
-                tw.ToAngleAxis(out float ang, out Vector3 ax);
-                if (ang > 180f) ang -= 360f;
-                Twist[s].localRotation = Quaternion.AngleAxis(Mathf.Clamp(ang * 0.5f, -45f, 45f), ax) * twistBind[s];
-            }
+            for (int s = 0; s < 2; s++) TwistForearm(s);
+        }
+
+        void TwistForearm(int s)
+        {
+            if (Twist[s] == null) return;
+            Vector3 axis = Hand[s].localPosition.normalized;   // along the forearm, in its own frame
+            Quaternion delta = Hand[s].localRotation * Quaternion.Inverse(handBind[s]);
+            Vector3 v = new Vector3(delta.x, delta.y, delta.z);
+            Vector3 p = Vector3.Project(v, axis);
+            var tw = new Quaternion(p.x, p.y, p.z, delta.w);
+            float n = Mathf.Sqrt(tw.x * tw.x + tw.y * tw.y + tw.z * tw.z + tw.w * tw.w);
+            tw = n > 1e-6f ? new Quaternion(tw.x / n, tw.y / n, tw.z / n, tw.w / n) : Quaternion.identity;
+            // half the twist, but never more than a forearm can turn: past that the sleeve would wring
+            tw.ToAngleAxis(out float ang, out Vector3 ax);
+            if (ang > 180f) ang -= 360f;
+            Twist[s].localRotation = Quaternion.AngleAxis(Mathf.Clamp(ang * 0.5f, -45f, 45f), ax) * twistBind[s];
         }
 
         /// <summary>A damped spring on a bone's tip: it trails the body's movement and settles back (a damped transform).</summary>

@@ -322,9 +322,11 @@ namespace Summit
                 float reach = Mathf.Clamp01((t - 0.2f) / 0.4f);
                 Vector3 rest = chest + face * 0.2f + right * 0.15f - Vector3.up * 0.35f;
                 h.ArmTo(1, Vector3.Lerp(rest, r, reach), elbowR);
+                h.Close(1, (t < TopAt ? 0.9f : 0.4f) * reach);
                 // left hand steadies the mug (or, for the marshmallows, drops them in from the jar's side)
                 Vector3 l = workMug != null ? workMug.TransformPoint(new Vector3(-0.09f, 0.06f, 0f)) : rest - right * 0.3f;
                 h.ArmTo(0, Vector3.Lerp(rest - right * 0.3f, l, reach), h.UpperArm[0].position - right * 0.35f - Vector3.up * 0.35f);
+                h.Palm(0, face, right, reach); h.Close(0, 0.38f * reach);
                 return;
             }
             if (mug == null) return;
@@ -332,12 +334,14 @@ namespace Summit
             float s = sipT >= 0f ? Mathf.Sin(Mathf.Clamp01(sipT / SipLen) * Mathf.PI) : 0f;
             if (finishT >= 0f) s = 0f;
             Vector3 hold = chest + face * 0.26f + right * 0.24f - Vector3.up * 0.2f;   // (out to the side a little: seen past you from behind)
-            Vector3 lift = mouth + face * 0.08f + right * 0.03f - Vector3.up * 0.05f;
+            Vector3 lift = mouth + face * 0.05f + right * 0.05f - Vector3.up * 0.12f;
             h.ArmTo(1, Vector3.Lerp(hold, lift, s), elbowR);
             Vector3 hand = h.Hand[1].position;
-            mug.position = hand + face * 0.05f - right * 0.06f - Vector3.up * 0.07f;
-            // upright, handle toward the hand; tipped toward the mouth at the top of a sip
-            mug.rotation = Quaternion.AngleAxis(-58f * s, right) * Quaternion.LookRotation(face, Vector3.up);   // (its handle, +X, to the right)
+            // the hand round its side, the palm to it and the fingers across the front; the two tip together at the top of a sip
+            var tip = Quaternion.AngleAxis(-58f * s, right);
+            h.Palm(1, tip * face, -right); h.Close(1, 0.38f, 0.45f);
+            mug.position = hand + tip * (face * 0.065f - right * 0.078f - Vector3.up * 0.06f);
+            mug.rotation = tip * Quaternion.LookRotation(right, Vector3.up);   // (its handle, +X, back toward you, clear of the hand)
         }
     }
 }

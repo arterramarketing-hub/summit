@@ -295,6 +295,7 @@ namespace Summit
             if (heroMallow != null)
             {
                 if (stick) CampPoses.HoldStick(h, heroMallow, CampPoses.StickAim(h, OverFire(), lift, blow, 1f), rpT * 80f);
+                if (rp == Roast.Build || rp == Roast.Eat) CampPoses.PinchSmore(h, heroFace, w);
                 if (heroMallow.Smore != null) { heroMallow.Smore.position = h.Hand[0].position + heroFace * 0.06f + Vector3.up * 0.03f; heroMallow.Smore.rotation = Quaternion.LookRotation(heroFace, Vector3.up); }
             }
         }

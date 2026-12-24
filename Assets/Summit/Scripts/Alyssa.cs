@@ -315,6 +315,7 @@ namespace Summit
             Vector3 over = fire + Vector3.up * Mathf.Lerp(0.85f, 0.42f, k) - face * Mathf.Lerp(0.3f, 0.1f, k);
             Vector3 aim = Vector3.Slerp(CampPoses.StickRest(h), CampPoses.StickAim(h, over, lift, blow, s), stickOut);
             lastTip = CampPoses.HoldStick(h, mm, aim, t * 70f);
+            CampPoses.PinchSmore(h, face, Mathf.Max(build, eat));
             PoseSelfie(s);   // the phone and the peace sign, over the rest
             if (mm.Smore != null) { mm.Smore.position = h.Hand[0].position + face * 0.06f * s + Vector3.up * 0.03f; mm.Smore.rotation = Quaternion.LookRotation(face, Vector3.up); }
         }

@@ -607,6 +607,10 @@ namespace Summit
             j += fw * (0.05f + 0.05f * Mathf.Sin(2f * Mathf.PI * bri.phase) * bri.walk);
             Reach(val.rig, 1, j - across * 0.025f, val.rig.UpperArm[1].position - fw * 0.25f - Vector3.up * 0.45f - across * 0.05f, holdW);
             Reach(bri.rig, 0, j + across * 0.025f, bri.rig.UpperArm[0].position - fw * 0.25f - Vector3.up * 0.45f + across * 0.05f, holdW);
+            // palm to palm, the fingers folded round each other's hand
+            Vector3 hang = (Vector3.down + fw * 0.35f).normalized;
+            val.rig.Palm(1, hang, across, holdW); val.rig.Close(1, 0.42f * holdW, 0.5f * holdW);
+            bri.rig.Palm(0, hang, -across, holdW); bri.rig.Close(0, 0.42f * holdW, 0.5f * holdW);
         }
 
         static void Turn(Transform t, Vector3 axis, float deg) { if (t != null) t.rotation = Quaternion.AngleAxis(deg, axis) * t.rotation; }
@@ -797,7 +801,7 @@ namespace Summit
                     for (int i = 0; i < mats.Length; i++)
                     {
                         string n = mats[i] != null ? mats[i].name : "";
-                        mats[i] = n.StartsWith("FleeceBlue") ? (blue ??= Fleece(new Color(0.08f, 0.24f, 0.72f), 1.3f))
+                        mats[i] = n.StartsWith("FleeceBlue") ? (blue ??= Fleece(new Color(0.055f, 0.165f, 0.40f), 1.3f))
                                 : n.StartsWith("FleeceWhite") ? (white ??= Fleece(new Color(0.93f, 0.90f, 0.82f), 1.5f))
                                 : n.StartsWith("PantsPrint") ? (pants != 0 ? (plain ??= Cloth(Color.white, 0.2f, 0.5f)) : (print ??= Tex(set == 2 ? "Rider/BreannaPants" : "Rider/BuddyPants", 0.12f)))
                                 : n.StartsWith("FaceSkin") ? (face ??= Tex(p.who == 2 ? "Rider/BreannaFace" : p.who == 3 ? "Rider/PaulFace" : "Rider/BuddyFace", 0.3f))

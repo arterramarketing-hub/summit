@@ -152,10 +152,13 @@ namespace Summit
             Vector3 aimAt = head + Vector3.up * 0.05f;
             if (selfieKind == 2 && Hero != null) aimAt = Vector3.Lerp(aimAt, Hero.position + Vector3.up * 1.55f, 0.45f);
             Vector3 toFace = (aimAt - h.Hand[1].position).normalized;
-            phone.position = h.Hand[1].position + toFace * 0.03f + Vector3.up * 0.04f;
-            phone.rotation = Quaternion.LookRotation(-toFace, Vector3.up);
+            // (stood in the palm, the fingers up its back and the thumb round its edge)
+            Vector3 stand = Vector3.ProjectOnPlane(Vector3.up, toFace).normalized;
+            h.Palm(1, stand, toFace, w); h.Close(1, 0.06f, 0.55f * w);
+            phone.position = h.Hand[1].position + toFace * 0.030f * s + stand * 0.095f * s;
+            phone.rotation = Quaternion.LookRotation(-toFace, stand);
             vee.gameObject.SetActive(peace > 0.3f);
-            if (peace > 0.3f) { vee.position = h.Hand[0].position + Vector3.up * 0.04f; vee.rotation = Quaternion.LookRotation(face, Vector3.up); }
+            if (peace > 0.3f) { h.Palm(0, Vector3.up, face, peace); h.Close(0, peace); vee.position = h.Hand[0].position + Vector3.up * 0.085f * s; vee.rotation = Quaternion.LookRotation(face, Vector3.up); }
             // the flash, then the screen's glow while she looks at the picture (its light on her face, at night above all)
             float f = Mathf.Clamp01(1f - Mathf.Abs(selfieT - FlashAt) / 0.09f);
             float glow = 0.35f * w + 0.4f * look;

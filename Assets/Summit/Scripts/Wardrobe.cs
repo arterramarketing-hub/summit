@@ -94,7 +94,7 @@ namespace Summit
         // (any other row dyes it, pattern and all)
         static readonly Item[] ownFleece =
         {
-            null, I("VAL'S BLUE", 0, C(0.08f, 0.24f, 0.72f)),
+            null, I("VAL'S BLUE", 0, C(0.055f, 0.165f, 0.40f)),
             P(Breanna + "'S NORDIC", 0, C(0.86f, 0.81f, 0.70f), C(0.98f, 0.96f, 0.91f), Pattern.Nordic, 8f),
             I("BLACK PUFFER", 0, C(0.035f, 0.035f, 0.04f)), I("BLACK VEST", 0, C(0.035f, 0.035f, 0.04f)), I("CREAM FLEECE", 0, C(0.90f, 0.86f, 0.77f)),
         };

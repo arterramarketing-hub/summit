@@ -373,6 +373,7 @@ namespace Summit
                         var lap = hips + fwd * 0.3f + right * side * 0.13f + Vector3.up * 0.12f;
                         var bar = m.MultiplyPoint3x4(SkiLift.BarPoint(LiftRiders.SeatX[seat] + side * 0.14f, up));
                         h.ArmTo(sd, Vector3.Lerp(lap, bar, lift), h.UpperArm[sd].position + right * side * 0.35f - Vector3.up * 0.3f);
+                        h.Close(sd, lift);
                     }
                 }
             }

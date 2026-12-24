@@ -162,7 +162,7 @@ PAL = [  # name, rgb, smoothness
     ("seam", (0.10, 0.10, 0.11), 0.3), ("zip", (0.70, 0.71, 0.74), 0.7), ("gaiter", (0.18, 0.19, 0.23), 0.12),
     ("gaiterband", (0.92, 0.72, 0.16), 0.15), ("chinstrap", (0.07, 0.07, 0.08), 0.3),
     # the buddy: skin and hair, the fleece's snaps and stitched mark, sneakers, a chain
-    ("skin2", (0.80, 0.52, 0.42), 0.3), ("hair", (0.045, 0.030, 0.022), 0.0), ("tache", (0.44, 0.28, 0.16), 0.3),
+    ("skin2", (0.585, 0.330, 0.245), 0.3), ("hair", (0.045, 0.030, 0.022), 0.0), ("tache", (0.44, 0.28, 0.16), 0.3),
     ("sneaker", (0.93, 0.93, 0.92), 0.4), ("sneakergrey", (0.60, 0.62, 0.66), 0.4), ("snap", (0.06, 0.06, 0.08), 0.6),
     ("gold", (0.90, 0.68, 0.20), 0.85), ("stitch", (0.04, 0.16, 0.50), 0.3),
     ("eyewhite", (0.90, 0.89, 0.86), 0.5), ("iris", (0.34, 0.45, 0.50), 0.6), ("lip", (0.60, 0.30, 0.28), 0.35),
@@ -185,7 +185,9 @@ PAL = [  # name, rgb, smoothness
     ("balaclava", (0.92, 0.92, 0.91), 0.08), ("tache2", (0.10, 0.07, 0.05), 0.2),
     # Alyssa: fair, warm skin (between Breanna's and Val's), her white ribbed beanie, her goggles' smoked lens, her lips
     # (60 and 61 are the camp people's hair and pompom, 62 their lips: PeopleKit paints them per person)
-    ("skin5", (0.80, 0.555, 0.445), 0.3), ("beanie3", (0.86, 0.86, 0.84), 0.0), ("lens3", (0.05, 0.035, 0.022), 0.95), ("lip3", (0.66, 0.33, 0.32), 0.4)]
+    ("skin5", (0.80, 0.555, 0.445), 0.3), ("beanie3", (0.86, 0.86, 0.84), 0.0), ("lens3", (0.05, 0.035, 0.022), 0.95), ("lip3", (0.66, 0.33, 0.32), 0.4),
+    # the dark lining of Val's collar: no shine at all (any, and it takes the sky's grey)
+    ("lining", (0.012, 0.012, 0.017), 0.0)]
 PALI = {p[0]: i for i, p in enumerate(PAL)}
 assert len(PALI) == len(PAL), "two swatches share a name: the later one would take the first one's gear"
 PAL_ROWS = 8   # always 8 x 8: a size the game takes as it is. Any other height it rescales, which bleeds each row of colours into the next
@@ -644,22 +646,33 @@ def shell(G, rows, axis_pt, thick, w, uvname):
         G.face(O[0][c + 1], O[0][c], I[0][c], I[0][c + 1])
         G.face(O[m - 1][c], O[m - 1][c + 1], I[m - 1][c + 1], I[m - 1][c])
 
-def bare_hand(G, s, SKIN):
-    """A bare hand: a broad palm, the fingers together, a thumb."""
-    sd = SIDE[s]
+def bare_hand(s, skin, glove=False):
+    """A hand of Tools/hands.py (a palm, four fingers, a thumb), bare or gloved, sized to who it belongs to."""
+    import hands
+    target = "HeroGear" if glove else "HeroHands"
+    def cage(name, recalc):
+        C = Cage(name, "Gear"); C.recalc = recalc; XTRA.append((C, target)); return C
     sh, u, el, f, wr, kn = arm_points(s)
-    H = {sd + "Hand": 1}
-    I1, I2, I3 = {sd + "IndexProximal": 1}, {sd + "IndexIntermediate": 1}, {sd + "IndexDistal": 1}
-    loft(G, [(wr - f * 0.03, 0.036, 0.030, {sd + "ForearmTwist": 0.5, sd + "Hand": 0.5}), (wr + f * 0.02, 0.046, 0.030, H), (kn - f * 0.005, 0.050, 0.028, H),
-             (kn + f * 0.02, 0.048, 0.025, {sd + "Hand": 0.5, sd + "IndexProximal": 0.5}),
-             (kn + f * 0.045, 0.046, 0.022, I1), (kn + f * 0.07, 0.043, 0.020, I2), (kn + f * 0.09, 0.036, 0.017, I3),
-             (kn + f * 0.102, 0.018, 0.010, I3)], 10, SKIN, 2.6, ref=FWD)
-    tb = wr + f * 0.025 + FWD * 0.032
-    td = (f * 0.45 + FWD * 0.75 + V(0, 0, -0.35)).normalized()
-    T1, T2, T3 = {sd + "ThumbProximal": 1}, {sd + "ThumbIntermediate": 1}, {sd + "ThumbDistal": 1}
-    loft(G, [(tb - td * 0.012, 0.017, 0.017, {sd + "Hand": 0.6, sd + "ThumbProximal": 0.4}), (tb + td * 0.02, 0.017, 0.018, T1),
-             (tb + td * 0.045, 0.015, 0.016, T2), (tb + td * 0.066, 0.012, 0.013, T3), (tb + td * 0.076, 0.005, 0.006, T3)],
-         6, SKIN, 2.0, ref=f)
+    wide, long_ = (0.86, 0.93) if BRI or FEM else (1.10, 1.0) if VAL else (1.0, 1.0)
+    # (nails: a paler pink than the skin; Breanna's are painted)
+    nail = "lip2" if BRI else "skin3"
+    hands.build(cage, swatch_uv, s, SIDE[s], (wr, kn, f), skin, nail=nail, glove=glove, trim="cuff" if glove else None, wide=wide, long=long_)
+
+def val_head(G, HV, hd):
+    """Val's own head (Tools/valhead.py), sculpted after his portraits: one skin to the base of his neck, his eyes, ears and curls."""
+    import valhead
+    parts, shapes, studs = valhead.build()
+    for name, P in parts.items():
+        C = Cage(name, "FaceSkin"); C.fuv = {}; XTRA.append((C, "HeroHead"))
+        for v in P.v:
+            q = HV(*v)
+            k = sm(1.515, 1.45, q.z) if name == "Head" else 0.0          # the neck bends with the neck, its foot with the chest
+            c = sm(1.45, 1.40, q.z) * 0.6 if name == "Head" else 0.0
+            C.add(q, {"Head": 1 - k, "Neck": k - c, "UpperChest": c} if k > 0 else hd)
+        for i, f in enumerate(P.f): C.face(*f); C.fuv[i] = P.fuv[i]
+    for nm, moves in shapes.items(): SHAPES.setdefault(nm, []).extend((HV(*a), HV(*b)) for a, b in moves)
+    for sx, at in zip((1, -1), studs):
+        c = HV(*at); loft(G, [(c, 0.0050, 0.0050, hd), (c + V(sx * 0.0045, 0, 0), 0.0040, 0.0040, hd)], 6, "zip", 2.0, ref=V(0, 0, 1))
 
 def make_gear_buddy():
     """The buddy's head, hands and feet: bare-headed with curly dark hair and a moustache, bare hands, sneakers."""
@@ -679,11 +692,9 @@ def make_gear_buddy():
         loft(G, [(V(0, 0.012, 1.33), 0.135, 0.130, uc), (V(0, 0.016, 1.375), 0.120, 0.115, uc),
                  (V(0, 0.018, 1.412), 0.090, 0.088, {"UpperChest": 0.7, "Neck": 0.3})], 10, SKIN, 2.0, closed_start=False, closed_end=False, ref=FWD)
         G.cur = "head"
-        loft(G, [(V(0, 0.018, 1.395), 0.086, 0.084, {"UpperChest": 0.7, "Neck": 0.3}), (V(0, 0.015, 1.455), 0.070, 0.072, {"Neck": 1}),
-                 (V(0, 0.008, 1.52), 0.070, 0.072, {"Neck": 0.4, "Head": 0.6})], 10, SKIN, 2.0, closed_start=False, closed_end=False, ref=FWD)
-        chain = [V(math.sin(a) * 0.078, 0.02 - math.cos(a) * (0.078 + 0.022 * max(0.0, math.cos(a))), 1.478 - 0.070 * max(0.0, math.cos(a)) ** 1.5)
-                 for a in [-2.2 + 4.4 * k / 12 for k in range(13)]]
-        loft(G, [(c, 0.004, 0.004, {"UpperChest": 0.5, "Neck": 0.5}) for c in chain], 4, "gold", 2.0, ref=V(0, 0, 1))
+        chain = [V(math.sin(a) * 0.087, 0.02 - math.cos(a) * (0.092 + 0.010 * max(0.0, math.cos(a))), 1.478 - 0.070 * max(0.0, math.cos(a)) ** 1.5)
+                 for a in [-1.35 + 2.7 * k / 10 for k in range(11)]]
+        loft(G, [(c, 0.0036, 0.0036, {"UpperChest": 0.6, "Neck": 0.4}) for c in chain], 4, "gold", 2.0, ref=V(0, 0, 1))
     # the head: a full, round face with a soft jaw (after his portrait)
     head = [(HV(0, 0.0, -0.138), 0.052, 0.058, hd), (HV(0, -0.004, -0.114), 0.092, 0.092, hd, 0.086),
             (HV(0, -0.006, -0.066), 0.110, 0.106, hd, 0.100), (HV(0, -0.004, 0.0), 0.110, 0.103, hd, 0.108),
@@ -707,293 +718,167 @@ def make_gear_buddy():
     # The head, nose and ears are skin with a painted face on it (face_paint, further down): colour in the cheeks,
     # the shadow of a beard, lids and lips, laid on from the front. They are smoothed here, not later with the
     # rest of the gear, so the features below can be laid on the finished skin.
-    XH = Cage("Head", "FaceSkin"); XH.recalc = True; XTRA.append((XH, "HeroHead"))
-    def face_uv(q):
-        r = (Vector(q) - HC) / HS
-        return (0.5 + r.x / FACE_UV[0], (r.z + FACE_UV[2]) / FACE_UV[1])
-    def add_smooth(C_):
-        tree_, bm_ = smooth_tree(C_, 1); o = len(XH.v)
-        for v in bm_.verts: XH.add(v.co.copy(), hd, face_uv(v.co))
-        for f in bm_.faces: XH.face(*[o + v.index for v in f.verts])
-        return tree_, bm_
-    HO = Cage("HeadOnly", "Gear"); loft(HO, head, 12, SKIN, 2.2, ref=FWD)
-    skin_tree, skin_bm = add_smooth(HO)
-    XF = Cage("Face", "Gear"); XTRA.append((XF, "HeroHead"))
-    # the nose: one shape that grows out of the face. Each section sits on the skin where it is (found by a ray),
-    # flush at the bridge and standing out most at the tip, and is much broader and deeper than what shows, so
-    # its sides meet the cheeks at a shallow angle instead of standing off them
-    nose = []
-    for z_, proud, deep, wide in ((0.026, 0.0005, 0.014, 0.009), (0.004, 0.0050, 0.018, 0.012), (-0.020, 0.0150, 0.026, 0.019),
-                                  (-0.033, 0.0125, 0.026, 0.022), (-0.043, 0.0020, 0.018, 0.019)):
-        hit = skin_tree.ray_cast(HV(0, -0.6, z_), V(0, 1, 0))[0]
-        if BRI: proud, wide = proud * 0.8, wide * 0.7      # a slimmer, smaller nose
-        if PAUL: proud, wide = proud * 1.1, wide * 0.8     # a long, straight nose
-        nose.append((V(0, hit.y - proud + deep, hit.z), deep, wide, hd))
-    NO = Cage("NoseOnly", "Gear"); loft(NO, nose, 8, SKIN, 2.0, ref=FWD)
-    add_smooth(NO)[1].free()
-    # the ears grow out of the side of the head the same way: the outline is found on the skin by rays from the
-    # side, its root is sunk under the skin, and it stands out from the head as an ear does, close at the front
-    # edge and furthest at the back, with a rim and a hollow inside it. A stud in each lobe.
-    XE = Cage("Ears", "FaceSkin"); XTRA.append((XE, "HeroHead"))
-    for sx in (1, -1):
-        f0 = len(XE.f); n_ = 10
-        def ear(k_, a, lift):
-            dy = 0.015 * k_ * math.cos(a) * (1.0 + 0.22 * math.sin(a)) + 0.004 * math.sin(a)     # broader at the top, leaning back
-            hit = skin_tree.ray_cast(HV(sx * 0.6, 0.008 + dy, -0.018 + 0.031 * k_ * math.sin(a)), V(-sx, 0, 0))[0]
-            q = hit + V(sx * lift, 0, 0)
-            # (the ear takes plain skin from the painted face, a touch pink: laid on from the front like the rest, its
-            # rim reached out into the hair's shadow at the edge of the picture and read as a dark ring from afar)
-            return XE.add(q, hd, face_uv(HV(sx * 0.085, 0.0, -0.010 - 0.012 * k_)))
-        # (it stood out further, with a deep hollow: from afar the pale rim round a dark middle read as a ring worn
-        # on the side of the head. Closer to the head now, and the hollow only a shallow dip)
-        def flare(a): return 0.008 + 0.015 * (0.5 + 0.5 * math.cos(a))
-        angs = [2 * math.pi * i / n_ for i in range(n_)]
-        rings_ = [[ear(1.0, a, -0.004) for a in angs], [ear(1.0, a, flare(a) * 0.6) for a in angs], [ear(0.90, a, flare(a)) for a in angs],
-                  [ear(0.58, a, flare(a) * 0.68 + 0.001) for a in angs]]
-        mid = ear(0.0, 0.0, 0.009)
-        for r0, r1 in zip(rings_, rings_[1:]):
-            for i in range(n_): XE.face(r0[i], r0[(i + 1) % n_], r1[(i + 1) % n_], r1[i])
-        for i in range(n_): XE.face(rings_[-1][i], rings_[-1][(i + 1) % n_], mid)
-        for i in range(f0, len(XE.f)):     # every face turned to look outward
-            q0, q1, q2 = [XE.v[j_] for j_ in XE.f[i][:3]]
-            c_ = sum([XE.v[j_] for j_ in XE.f[i]], Vector()) / len(XE.f[i])
-            if (q1 - q0).cross(q2 - q0).dot(c_ - HV(sx * 0.06, 0.008, -0.018)) < 0: XE.f[i] = tuple(reversed(XE.f[i]))
-        lobe = XE.v[rings_[2][int(n_ * 0.75)]]
-        if BRI and not ALY:   # a small gold hoop through each lobe
-            hoop = [lobe + V(sx * 0.004, -0.002 + 0.010 * math.sin(a), -0.004 - 0.010 * math.cos(a)) for a in [2 * math.pi * k / 8 for k in range(9)]]
-            loft(G, [(c, 0.0026, 0.0026, hd) for c in hoop], 4, "gold", 2.0, ref=V(1, 0, 0))
-        elif VAL: loft(G, [(lobe + V(sx * 0.001, -0.002, 0.006), 0.0042, 0.0042, hd), (lobe + V(sx * 0.006, -0.002, 0.006), 0.0036, 0.0036, hd)], 6, "zip", 2.0, ref=V(0, 0, 1))
-    # The features are part of the face, not things stuck on it: each is laid point by point onto the skin,
-    # rising a millimetre or a few with its edge sunk under the skin, so nothing floats or casts a gap.
-    # After his photos: narrow, heavy-lidded grey-blue eyes; thick, low, straight brows; a slim moustache that
-    # follows the top lip, in the colour of his hair; the lower lip as one shape; a small wedge under it.
-    def fpoint(x, z, lift):
-        hit, nm, _i, _d = skin_tree.ray_cast(HV(x, -0.6, z), V(0, 1, 0))
-        if nm.y > 0: nm = -nm
-        return hit + nm * lift
-    def fadd(x, z, lift, col): return XF.add(fpoint(x, z, lift), hd, swatch_uv(col))
-    def to_front(f0):
-        for i in range(f0, len(XF.f)):
-            q0, q1, q2 = [XF.v[j] for j in XF.f[i][:3]]
-            if (q1 - q0).cross(q2 - q0).y > 0: XF.f[i] = tuple(reversed(XF.f[i]))
-    SUNK = 0.0007
-    def decal(cx, cz, rx, rz, col, lift, base=0.0, n_=12):   # a rounded patch
-        f0 = len(XF.f)
-        def ring(k_, l_): return [fadd(cx + rx * k_ * math.cos(2 * math.pi * i / n_), cz + rz * k_ * math.sin(2 * math.pi * i / n_), l_, col) for i in range(n_)]
-        r0, r1, c_ = ring(1.0, base - SUNK), ring(0.78, lift), fadd(cx, cz, lift, col)
-        for i in range(n_):
-            i1 = (i + 1) % n_
-            XF.face(r0[i], r0[i1], r1[i1], r1[i]); XF.face(r1[i], r1[i1], c_)
-        to_front(f0)
-    def band(path, col, lift, base=0.0, tips=(1.2, 1.2), moved=None):
-        """A ridge along a line of (x, z, half width) points, pointed at its ends. moved: (shape name, how far up
-        each point goes in that shape) to make it one of the face's moving parts."""
-        f0 = len(XF.f); rows_ = []; m = len(path)
-        def across(i):
-            x0, z0 = path[max(i - 1, 0)][:2]; x1, z1 = path[min(i + 1, m - 1)][:2]
-            ln = math.hypot(x1 - x0, z1 - z0)
-            return (x1 - x0) / ln, (z1 - z0) / ln
-        def put(x, z, l_, i):
-            ix = fadd(x, z, l_, col)
-            if moved: SHAPES.setdefault(moved[0], []).append((XF.v[ix].copy(), fpoint(x, z + moved[1](i), l_)))
-            return ix
-        for i, (x, z, hw) in enumerate(path):
-            tx, tz = across(i)
-            top = lift * (0.45 if i in (0, m - 1) else 1.0)
-            rows_.append([put(x - tz * hw * k_, z + tx * hw * k_, l_, i) for k_, l_ in
-                          ((-1, base - SUNK), (-0.55, base + (top - base) * 0.8), (0, top), (0.55, base + (top - base) * 0.8), (1, base - SUNK))])
-        for r0, r1 in zip(rows_, rows_[1:]):
-            for k in range(4): XF.face(r0[k], r0[k + 1], r1[k + 1], r1[k])
-        for i, sg, tk in ((0, -1, tips[0]), (m - 1, 1, tips[1])):
-            tx, tz = across(i); x, z, hw = path[i]
-            tip = put(x + tx * hw * tk * sg, z + tz * hw * tk * sg, base - SUNK, i)
-            for k in range(4): XF.face(rows_[i][k], rows_[i][k + 1], tip)
-        to_front(f0)
-    for sx in (1, -1):
-        ex, ez, ew = 0.040 * sx, 0.004, 0.0158
-        decal(ex, ez, ew, 0.0076 if BRI else 0.0066, "eyewhite", 0.0009)
-        decal(ex, ez + 0.0008, 0.0066 if BRI else 0.0062, 0.0066 if BRI else 0.0062, "irisb" if BRI or PAUL else "iris", 0.0016, 0.0009, 10)
-        decal(ex, ez + 0.0008, 0.0027, 0.0027, "snap", 0.0022, 0.0016, 8)
-        # the upper lid: skin above the eye with the lash line along its edge, sitting low over the iris (his eyes
-        # are heavy-lidded). In the "Blink" shape its edge comes down over the eye.
-        cols_ = []
-        for i in range(7):
-            u_ = -1 + 2 * i / 6
-            x = ex + u_ * (ew + 0.001)
-            arch = max(0.0, 1 - u_ * u_) ** 0.5
-            z_open, z_shut = ez + 0.0006 + (0.0054 if ALY else 0.0064 if BRI else 0.0048) * arch, ez - 0.0006 - (0.0074 if BRI else 0.0064) * arch
-            col_ = []
-            for dz, l_, c_, moves in ((0.0055, -SUNK, SKIN, 0.0), (0.0026, 0.0027, SKIN, 0.5), (0.0, 0.0031, SKIN, 1.0),
-                                      (0.0, 0.0031, HAIR, 1.0), (-0.0030 if BRI else -0.0020, 0.0027, HAIR, 1.0)):
-                q = fpoint(x, z_open + dz, l_ if abs(u_) < 0.99 else min(l_, 0.0012))
-                ix = XE.add(q, hd, face_uv(q)) if c_ == SKIN else XF.add(q, hd, swatch_uv(c_))   # the lid is painted skin, the lash line hair
-                if moves: SHAPES.setdefault("Blink", []).append((q.copy(), fpoint(x, lerp(z_open, z_shut, moves) + dz * (1 if dz < 0 else 1 - moves), max(l_, 0.0027))))
-                col_.append(ix)
-            cols_.append(col_)
+    if VAL: val_head(G, HV, hd)
+    else:
+        XH = Cage("Head", "FaceSkin"); XH.recalc = True; XTRA.append((XH, "HeroHead"))
+        def face_uv(q):
+            r = (Vector(q) - HC) / HS
+            return (0.5 + r.x / FACE_UV[0], (r.z + FACE_UV[2]) / FACE_UV[1])
+        def add_smooth(C_):
+            tree_, bm_ = smooth_tree(C_, 1); o = len(XH.v)
+            for v in bm_.verts: XH.add(v.co.copy(), hd, face_uv(v.co))
+            for f in bm_.faces: XH.face(*[o + v.index for v in f.verts])
+            return tree_, bm_
+        HO = Cage("HeadOnly", "Gear"); loft(HO, head, 12, SKIN, 2.2, ref=FWD)
+        skin_tree, skin_bm = add_smooth(HO)
+        XF = Cage("Face", "Gear"); XTRA.append((XF, "HeroHead"))
+        # the nose: one shape that grows out of the face. Each section sits on the skin where it is (found by a ray),
+        # flush at the bridge and standing out most at the tip, and is much broader and deeper than what shows, so
+        # its sides meet the cheeks at a shallow angle instead of standing off them
+        nose = []
+        for z_, proud, deep, wide in ((0.026, 0.0005, 0.014, 0.009), (0.004, 0.0050, 0.018, 0.012), (-0.020, 0.0150, 0.026, 0.019),
+                                      (-0.033, 0.0125, 0.026, 0.022), (-0.043, 0.0020, 0.018, 0.019)):
+            hit = skin_tree.ray_cast(HV(0, -0.6, z_), V(0, 1, 0))[0]
+            if BRI: proud, wide = proud * 0.8, wide * 0.7      # a slimmer, smaller nose
+            if PAUL: proud, wide = proud * 1.1, wide * 0.8     # a long, straight nose
+            nose.append((V(0, hit.y - proud + deep, hit.z), deep, wide, hd))
+        NO = Cage("NoseOnly", "Gear"); loft(NO, nose, 8, SKIN, 2.0, ref=FWD)
+        add_smooth(NO)[1].free()
+        # the ears grow out of the side of the head the same way: the outline is found on the skin by rays from the
+        # side, its root is sunk under the skin, and it stands out from the head as an ear does, close at the front
+        # edge and furthest at the back, with a rim and a hollow inside it. A stud in each lobe.
+        XE = Cage("Ears", "FaceSkin"); XTRA.append((XE, "HeroHead"))
+        for sx in (1, -1):
+            f0 = len(XE.f); n_ = 10
+            def ear(k_, a, lift):
+                dy = 0.015 * k_ * math.cos(a) * (1.0 + 0.22 * math.sin(a)) + 0.004 * math.sin(a)     # broader at the top, leaning back
+                hit = skin_tree.ray_cast(HV(sx * 0.6, 0.008 + dy, -0.018 + 0.031 * k_ * math.sin(a)), V(-sx, 0, 0))[0]
+                q = hit + V(sx * lift, 0, 0)
+                # (the ear takes plain skin from the painted face, a touch pink: laid on from the front like the rest, its
+                # rim reached out into the hair's shadow at the edge of the picture and read as a dark ring from afar)
+                return XE.add(q, hd, face_uv(HV(sx * 0.085, 0.0, -0.010 - 0.012 * k_)))
+            # (it stood out further, with a deep hollow: from afar the pale rim round a dark middle read as a ring worn
+            # on the side of the head. Closer to the head now, and the hollow only a shallow dip)
+            def flare(a): return 0.008 + 0.015 * (0.5 + 0.5 * math.cos(a))
+            angs = [2 * math.pi * i / n_ for i in range(n_)]
+            rings_ = [[ear(1.0, a, -0.004) for a in angs], [ear(1.0, a, flare(a) * 0.6) for a in angs], [ear(0.90, a, flare(a)) for a in angs],
+                      [ear(0.58, a, flare(a) * 0.68 + 0.001) for a in angs]]
+            mid = ear(0.0, 0.0, 0.009)
+            for r0, r1 in zip(rings_, rings_[1:]):
+                for i in range(n_): XE.face(r0[i], r0[(i + 1) % n_], r1[(i + 1) % n_], r1[i])
+            for i in range(n_): XE.face(rings_[-1][i], rings_[-1][(i + 1) % n_], mid)
+            for i in range(f0, len(XE.f)):     # every face turned to look outward
+                q0, q1, q2 = [XE.v[j_] for j_ in XE.f[i][:3]]
+                c_ = sum([XE.v[j_] for j_ in XE.f[i]], Vector()) / len(XE.f[i])
+                if (q1 - q0).cross(q2 - q0).dot(c_ - HV(sx * 0.06, 0.008, -0.018)) < 0: XE.f[i] = tuple(reversed(XE.f[i]))
+            lobe = XE.v[rings_[2][int(n_ * 0.75)]]
+            if BRI and not ALY:   # a small gold hoop through each lobe
+                hoop = [lobe + V(sx * 0.004, -0.002 + 0.010 * math.sin(a), -0.004 - 0.010 * math.cos(a)) for a in [2 * math.pi * k / 8 for k in range(9)]]
+                loft(G, [(c, 0.0026, 0.0026, hd) for c in hoop], 4, "gold", 2.0, ref=V(1, 0, 0))
+        # The features are part of the face, not things stuck on it: each is laid point by point onto the skin,
+        # rising a millimetre or a few with its edge sunk under the skin, so nothing floats or casts a gap.
+        # After his photos: narrow, heavy-lidded grey-blue eyes; thick, low, straight brows; a slim moustache that
+        # follows the top lip, in the colour of his hair; the lower lip as one shape; a small wedge under it.
+        def fpoint(x, z, lift):
+            hit, nm, _i, _d = skin_tree.ray_cast(HV(x, -0.6, z), V(0, 1, 0))
+            if nm.y > 0: nm = -nm
+            return hit + nm * lift
+        def fadd(x, z, lift, col): return XF.add(fpoint(x, z, lift), hd, swatch_uv(col))
+        def to_front(f0):
+            for i in range(f0, len(XF.f)):
+                q0, q1, q2 = [XF.v[j] for j in XF.f[i][:3]]
+                if (q1 - q0).cross(q2 - q0).y > 0: XF.f[i] = tuple(reversed(XF.f[i]))
+        SUNK = 0.0007
+        def decal(cx, cz, rx, rz, col, lift, base=0.0, n_=12):   # a rounded patch
+            f0 = len(XF.f)
+            def ring(k_, l_): return [fadd(cx + rx * k_ * math.cos(2 * math.pi * i / n_), cz + rz * k_ * math.sin(2 * math.pi * i / n_), l_, col) for i in range(n_)]
+            r0, r1, c_ = ring(1.0, base - SUNK), ring(0.78, lift), fadd(cx, cz, lift, col)
+            for i in range(n_):
+                i1 = (i + 1) % n_
+                XF.face(r0[i], r0[i1], r1[i1], r1[i]); XF.face(r1[i], r1[i1], c_)
+            to_front(f0)
+        def band(path, col, lift, base=0.0, tips=(1.2, 1.2), moved=None):
+            """A ridge along a line of (x, z, half width) points, pointed at its ends. moved: (shape name, how far up
+            each point goes in that shape) to make it one of the face's moving parts."""
+            f0 = len(XF.f); rows_ = []; m = len(path)
+            def across(i):
+                x0, z0 = path[max(i - 1, 0)][:2]; x1, z1 = path[min(i + 1, m - 1)][:2]
+                ln = math.hypot(x1 - x0, z1 - z0)
+                return (x1 - x0) / ln, (z1 - z0) / ln
+            def put(x, z, l_, i):
+                ix = fadd(x, z, l_, col)
+                if moved: SHAPES.setdefault(moved[0], []).append((XF.v[ix].copy(), fpoint(x, z + moved[1](i), l_)))
+                return ix
+            for i, (x, z, hw) in enumerate(path):
+                tx, tz = across(i)
+                top = lift * (0.45 if i in (0, m - 1) else 1.0)
+                rows_.append([put(x - tz * hw * k_, z + tx * hw * k_, l_, i) for k_, l_ in
+                              ((-1, base - SUNK), (-0.55, base + (top - base) * 0.8), (0, top), (0.55, base + (top - base) * 0.8), (1, base - SUNK))])
+            for r0, r1 in zip(rows_, rows_[1:]):
+                for k in range(4): XF.face(r0[k], r0[k + 1], r1[k + 1], r1[k])
+            for i, sg, tk in ((0, -1, tips[0]), (m - 1, 1, tips[1])):
+                tx, tz = across(i); x, z, hw = path[i]
+                tip = put(x + tx * hw * tk * sg, z + tz * hw * tk * sg, base - SUNK, i)
+                for k in range(4): XF.face(rows_[i][k], rows_[i][k + 1], tip)
+            to_front(f0)
+        for sx in (1, -1):
+            ex, ez, ew = 0.040 * sx, 0.004, 0.0158
+            decal(ex, ez, ew, 0.0076 if BRI else 0.0066, "eyewhite", 0.0009)
+            decal(ex, ez + 0.0008, 0.0066 if BRI else 0.0062, 0.0066 if BRI else 0.0062, "irisb" if BRI or PAUL else "iris", 0.0016, 0.0009, 10)
+            decal(ex, ez + 0.0008, 0.0027, 0.0027, "snap", 0.0022, 0.0016, 8)
+            # the upper lid: skin above the eye with the lash line along its edge, sitting low over the iris (his eyes
+            # are heavy-lidded). In the "Blink" shape its edge comes down over the eye.
+            cols_ = []
+            for i in range(7):
+                u_ = -1 + 2 * i / 6
+                x = ex + u_ * (ew + 0.001)
+                arch = max(0.0, 1 - u_ * u_) ** 0.5
+                z_open, z_shut = ez + 0.0006 + (0.0054 if ALY else 0.0064 if BRI else 0.0048) * arch, ez - 0.0006 - (0.0074 if BRI else 0.0064) * arch
+                col_ = []
+                for dz, l_, c_, moves in ((0.0055, -SUNK, SKIN, 0.0), (0.0026, 0.0027, SKIN, 0.5), (0.0, 0.0031, SKIN, 1.0),
+                                          (0.0, 0.0031, HAIR, 1.0), (-0.0030 if BRI else -0.0020, 0.0027, HAIR, 1.0)):
+                    q = fpoint(x, z_open + dz, l_ if abs(u_) < 0.99 else min(l_, 0.0012))
+                    ix = XE.add(q, hd, face_uv(q)) if c_ == SKIN else XF.add(q, hd, swatch_uv(c_))   # the lid is painted skin, the lash line hair
+                    if moves: SHAPES.setdefault("Blink", []).append((q.copy(), fpoint(x, lerp(z_open, z_shut, moves) + dz * (1 if dz < 0 else 1 - moves), max(l_, 0.0027))))
+                    col_.append(ix)
+                cols_.append(col_)
+            for c0, c1 in zip(cols_, cols_[1:]):
+                for k in (0, 1, 3):
+                    C_ = XE if k < 2 else XF
+                    quad = (c0[k], c0[k + 1], c1[k + 1], c1[k])
+                    q0, q1, q2 = [C_.v[j] for j in quad[:3]]
+                    C_.face(*(quad if (q1 - q0).cross(q2 - q0).y < 0 else quad[::-1]))
+            if ALY:   # hers: dark, fine, softly arched, level at the inner end
+                band([(0.013 * sx, 0.0276, 0.0025), (0.028 * sx, 0.0304, 0.0032), (0.043 * sx, 0.0308, 0.0027), (0.056 * sx, 0.0270, 0.0015)], HAIR, 0.0020,
+                     moved=("Brows", lambda i: 0.0065 - 0.0008 * i))
+            elif BRI:   # hers: finer, higher and arched (her glasses are gone: in her new photo she wears goggles). The inner
+                # ends sat lowest and the arch tipped up to the outside, which read as a frown: now level at the inside
+                band([(0.014 * sx, 0.0262, 0.0026), (0.029 * sx, 0.0296, 0.0032), (0.044 * sx, 0.0304, 0.0028), (0.055 * sx, 0.0270, 0.0016)], HAIR, 0.0021,
+                     moved=("Brows", lambda i: 0.0065 - 0.0008 * i))
+            else:
+                # (heavy, straight and low, as theirs are; a little finer than at first, when from close they read as
+                # black slabs with points at the ends)
+                th_ = 0.72 if PAUL else 0.85
+                band([(0.012 * sx, 0.0212, 0.0040 * th_), (0.028 * sx, 0.0240, 0.0056 * th_), (0.045 * sx, 0.0246, 0.0052 * th_), (0.060 * sx, 0.0204, 0.0030 * th_)], HAIR, 0.0030 * th_,
+                     tips=(1.0, 0.8), moved=("Brows", lambda i: 0.0075 - 0.0012 * i))
+        # Paul's moustache: thin, along the top lip, dark
+        if PAUL: band([(-0.030, -0.0640, 0.0016), (-0.020, -0.0596, 0.0030), (-0.008, -0.0574, 0.0034), (0.0, -0.0570, 0.0032),
+                       (0.008, -0.0574, 0.0034), (0.020, -0.0596, 0.0030), (0.030, -0.0640, 0.0016)], HAIR, 0.0028)
+        # the mouth, one shape: the lower lip under the moustache, its top line turning up a little at the corners
+        # (he is usually half smiling), full in the middle and thinning to nothing at each end
+        f0 = len(XF.f); mw = 0.0262 if ALY else 0.0240 if BRI else 0.0215; cols_ = []
+        for i in range(9):
+            u_ = -1 + 2 * i / 8
+            x = u_ * mw
+            zt = -0.0722 + (0.0048 if BRI else 0.0030) * u_ * u_ + (0.0050 if ALY else 0.0) * u_ ** 4   # (her smile: the corners up)
+            zb = zt - 0.0010 - 0.0082 * max(0.0, 1 - u_ * u_) ** 0.75
+            full = 0.0020 * (0.35 + 0.65 * max(0.0, 1 - u_ * u_))
+            cols_.append([fadd(x, lerp(zt, zb, k_), l_, "lip3" if ALY else "lip2" if BRI else "lip") for k_, l_ in ((0, -SUNK), (0.22, full * 0.7), (0.55, full), (0.85, full * 0.6), (1, -SUNK))])
         for c0, c1 in zip(cols_, cols_[1:]):
-            for k in (0, 1, 3):
-                C_ = XE if k < 2 else XF
-                quad = (c0[k], c0[k + 1], c1[k + 1], c1[k])
-                q0, q1, q2 = [C_.v[j] for j in quad[:3]]
-                C_.face(*(quad if (q1 - q0).cross(q2 - q0).y < 0 else quad[::-1]))
-        if ALY:   # hers: dark, fine, softly arched, level at the inner end
-            band([(0.013 * sx, 0.0276, 0.0025), (0.028 * sx, 0.0304, 0.0032), (0.043 * sx, 0.0308, 0.0027), (0.056 * sx, 0.0270, 0.0015)], HAIR, 0.0020,
-                 moved=("Brows", lambda i: 0.0065 - 0.0008 * i))
-        elif BRI:   # hers: finer, higher and arched (her glasses are gone: in her new photo she wears goggles). The inner
-            # ends sat lowest and the arch tipped up to the outside, which read as a frown: now level at the inside
-            band([(0.014 * sx, 0.0262, 0.0026), (0.029 * sx, 0.0296, 0.0032), (0.044 * sx, 0.0304, 0.0028), (0.055 * sx, 0.0270, 0.0016)], HAIR, 0.0021,
-                 moved=("Brows", lambda i: 0.0065 - 0.0008 * i))
-        else:
-            # (heavy, straight and low, as theirs are; a little finer than at first, when from close they read as
-            # black slabs with points at the ends)
-            th_ = 0.72 if PAUL else 0.85
-            band([(0.012 * sx, 0.0212, 0.0040 * th_), (0.028 * sx, 0.0240, 0.0056 * th_), (0.045 * sx, 0.0246, 0.0052 * th_), (0.060 * sx, 0.0204, 0.0030 * th_)], HAIR, 0.0030 * th_,
-                 tips=(1.0, 0.8), moved=("Brows", lambda i: 0.0075 - 0.0012 * i))
-    if VAL: band([(-0.041, -0.0668, 0.0026), (-0.031, -0.0608, 0.0052), (-0.016, -0.0562, 0.0066), (0.0, -0.0550, 0.0062),
-                  (0.016, -0.0562, 0.0066), (0.031, -0.0608, 0.0052), (0.041, -0.0668, 0.0026)], HAIR, 0.0042)
-    # Paul's moustache: thin, along the top lip, dark
-    if PAUL: band([(-0.030, -0.0640, 0.0016), (-0.020, -0.0596, 0.0030), (-0.008, -0.0574, 0.0034), (0.0, -0.0570, 0.0032),
-                   (0.008, -0.0574, 0.0034), (0.020, -0.0596, 0.0030), (0.030, -0.0640, 0.0016)], HAIR, 0.0028)
-    # the mouth, one shape: the lower lip under the moustache, its top line turning up a little at the corners
-    # (he is usually half smiling), full in the middle and thinning to nothing at each end
-    f0 = len(XF.f); mw = 0.0262 if ALY else 0.0240 if BRI else 0.0215; cols_ = []
-    for i in range(9):
-        u_ = -1 + 2 * i / 8
-        x = u_ * mw
-        zt = -0.0722 + (0.0048 if BRI else 0.0030) * u_ * u_ + (0.0050 if ALY else 0.0) * u_ ** 4   # (her smile: the corners up)
-        zb = zt - 0.0010 - 0.0082 * max(0.0, 1 - u_ * u_) ** 0.75
-        full = 0.0020 * (0.35 + 0.65 * max(0.0, 1 - u_ * u_))
-        cols_.append([fadd(x, lerp(zt, zb, k_), l_, "lip3" if ALY else "lip2" if BRI else "lip") for k_, l_ in ((0, -SUNK), (0.22, full * 0.7), (0.55, full), (0.85, full * 0.6), (1, -SUNK))])
-    for c0, c1 in zip(cols_, cols_[1:]):
-        for k in range(4): XF.face(c0[k], c0[k + 1], c1[k + 1], c1[k])
-    to_front(f0)
-    # the patch under the lip: a small wedge, broad under the lip and running down to a point on the chin
-    if VAL: band([(0.0, -0.0850, 0.0068), (0.0, -0.0895, 0.0056), (0.0, -0.0945, 0.0036), (0.0, -0.0990, 0.0014)], HAIR, 0.0018, tips=(0.3, 1.2))
-    skin_bm.free()
+            for k in range(4): XF.face(c0[k], c0[k + 1], c1[k + 1], c1[k])
+        to_front(f0)
+        skin_bm.free()
     if VAL:
-        # hair: dark and wavy, swept up and back off the forehead with a lifted front, over the tops of the ears,
-        # curling behind them and down to the collar at the back
-        import random
-        rnd = random.Random(11)
-        n = 16
-        def hairline(y):   # the lowest the hair comes, round the head (y: -1 the front, +1 the back)
-            return lerp(0.088, 0.004, sm(-0.8, -0.05, y)) if y <= 0 else lerp(0.004, -0.108, sm(0.05, 0.6, y))
-        rows = []
-        for i, (dz, r) in enumerate([(0.132, 0.035), (0.126, 0.078), (0.106, 0.107), (0.074, 0.118), (0.038, 0.118), (0.0, 0.115), (-0.052, 0.108), (-0.108, 0.096)]):
-            idx = []
-            for k in range(n):
-                th = 2 * math.pi * k / n
-                x, y = math.sin(th), -math.cos(th)
-                front = max(0.0, -y)
-                wave = (rnd.random() - 0.4) * 0.014
-                rr = (r + wave) * (1.0 + 0.05 * max(0.0, y))
-                z = dz + wave * 0.5
-                hl = hairline(y)
-                if z < hl: z = hl + 0.004 * i; rr = (0.108 - 0.011 * front ** 3 + 0.012 * max(0.0, y)) * (1.0 - 0.01 * i)   # tucked in at the hairline
-                lift = front * (0.006 if i in (2, 3) else 0.003 if i == 1 else 0.0)                      # the front, lifted
-                idx.append(G.add(HV(x * rr * 0.98, 0.012 + y * rr * (1.04 if y > 0 else 0.94) - lift * 0.7, z + lift), hd, swatch_uv(HAIR)))   # flatter over the forehead than round the back
-            rows.append(idx)
-        for a, b in zip(rows, rows[1:]): G.bridge(a, b)
-        G.cap(rows[0][::-1], HV(0, 0.012, 0.137), hd, swatch_uv(HAIR))
-        inner = [G.add(G.v[i] + (HC - G.v[i]) * 0.12, hd, swatch_uv(HAIR)) for i in rows[-1]]
-        G.bridge(rows[-1], inner)
-        # Over that cap, the hair itself, built the way stylised slicked-back hair is: layered blades. Each is a flat
-        # wedge, wide at the root and tapering to a point, with a ridge down its middle; a front tier rises off the
-        # hairline and sweeps back, the tiers behind overlap it like shingles, side blades sweep back over the ears,
-        # and the back ends in points that flick out at the neck. A wave runs down each blade.
-        XG = Cage("HairBlades", "Gear"); XTRA.append((XG, "HeroHead"))
-        O = HV(0, 0.012, 0.02)
-        def turned_out(f0, centre, inward=False):
-            for i in range(f0, len(XG.f)):
-                fc = XG.f[i]
-                pts_ = [XG.v[j] for j in fc]
-                c = sum(pts_, Vector()) / len(pts_)
-                nrm = (pts_[1] - pts_[0]).cross(pts_[2] - pts_[0])
-                if (nrm.dot(c - centre) < 0) != inward: XG.f[i] = tuple(reversed(fc))
-        def blade(pts, width, thick, wave=0.006, phase=0.0, col=HAIR):
-            P = [HV(*q) for q in pts]
-            m = len(P); f0 = len(XG.f); rings_ = []
-            taper = [0.5, 1.0, 0.85, 0.5, 0.2]
-            for i, c in enumerate(P):
-                t = (P[min(i + 1, m - 1)] - P[max(i - 1, 0)]).normalized()
-                nr = (c - O); nr = (nr - t * nr.dot(t)).normalized()
-                sd_ = t.cross(nr)
-                u_ = i / (m - 1)
-                c = c + nr * wave * math.sin(2 * math.pi * (u_ * 1.1 + phase)) * (0.3 + 0.7 * u_)
-                if i == m - 1: rings_.append([XG.add(c + nr * thick * 0.3, hd, swatch_uv(col))]); break
-                th_ = thick * (0.35 if i == 0 else 0.8 if i == 1 else 1.0)
-                w_ = width * taper[min(i, 4)] if m <= 5 else width * lerp(1.0, 0.25, u_)
-                rings_.append([XG.add(c + nr * th_, hd, swatch_uv(col)), XG.add(c + sd_ * w_, hd, swatch_uv(col)),
-                               XG.add(c - nr * th_ * 0.5, hd, swatch_uv(col)), XG.add(c - sd_ * w_, hd, swatch_uv(col))])
-            for a_, b_ in zip(rings_, rings_[1:]):
-                if len(b_) == 1:
-                    for k in range(4): XG.face(a_[k], a_[(k + 1) % 4], b_[0])
-                else:
-                    for k in range(4): XG.face(a_[k], a_[(k + 1) % 4], b_[(k + 1) % 4], b_[k])
-            XG.face(*rings_[0][::-1])
-            turned_out(f0, sum(P, Vector()) / m)
-        rnd2 = random.Random(4)
-        def j(v): return v + (rnd2.random() - 0.5) * 0.012
-        # Where the blades go is worked out on the hair's own dome (the cap above), so from the front the outline is
-        # a rounded mass like his, not a row of spikes: a point is a direction from the middle of the head, pushed
-        # out to the cap and lifted a few millimetres. Every blade's root is sunk under the cap, so none stands off
-        # the head with a gap under it.
-        prof = [(90, 0.117), (72.6, 0.117), (53.7, 0.132), (38.8, 0.137), (24.6, 0.130), (8.7, 0.119), (-9.9, 0.117), (-33.7, 0.130), (-53, 0.160)]
-        def rho(el):
-            for (e0, r0), (e1, r1) in zip(prof, prof[1:]):
-                if el >= e1: return lerp(r1, r0, min(1.0, (el - e1) / (e0 - e1)))
-            return prof[-1][1]
-        def on_hair(d, lift):
-            d = d.normalized(); el = math.degrees(math.asin(max(-1.0, min(1.0, d.z))))
-            q = d * (rho(el) + lift)
-            return (q.x * 0.98, 0.012 + q.y * (1.04 * (1.0 + 0.05 * d.y) if d.y > 0 else 0.94), 0.020 + q.z)
-        def over(a_, t, lift):    # on a line running front to back over the head: a_ how far to the side (-1..1), t how far round (0 front, 90 top, 180 back)
-            a_ = max(-0.93, min(0.93, a_ + 0.07 * math.sin(math.radians(t))))    # all swept a little to his left
-            c = math.sqrt(1 - a_ * a_); tr = math.radians(t)
-            return on_hair(V(a_, -c * math.cos(tr), c * math.sin(tr)), lift)
-        def around(sx, ps, el, lift):   # round the side of the head: ps degrees round from the front, el degrees up
-            pr, er = math.radians(ps), math.radians(el)
-            return on_hair(V(sx * math.sin(pr) * math.cos(er), -math.cos(pr) * math.cos(er), math.sin(er)), lift)
-        def hairline_t(a_): return math.degrees(math.asin(min(1.0, math.sin(math.radians(31)) / math.sqrt(1 - a_ * a_))))
-        def jl(v): return v + (rnd2.random() - 0.5) * 0.004
-        for a_ in (-0.80, -0.56, -0.29, 0.0, 0.29, 0.56, 0.80):      # the front: up off the hairline, swept back over the top
-            t0 = hairline_t(a_) + (3 if abs(a_) < 0.1 else 0)
-            blade([over(a_, t0 + 3, -0.012), over(a_, t0 + 15, jl(0.003)), over(a_, t0 + 33, jl(0.007)), over(a_, t0 + 56, 0.005), over(a_, t0 + 80, 0.001)],
-                  0.030, 0.008, wave=0.004, phase=rnd2.random())
-        for a_ in (-0.62, -0.33, 0.0, 0.33, 0.62):              # the top
-            blade([over(a_, 62, -0.006), over(a_, 84, jl(0.004)), over(a_, 108, jl(0.004)), over(a_, 130, 0.003), over(a_, 150, 0.0)], 0.032, 0.008, phase=rnd2.random())
-        for a_ in (-0.80, -0.50, -0.17, 0.17, 0.50, 0.80):      # the crown, down the back of the head
-            blade([over(a_, 118, -0.006), over(a_, 140, jl(0.004)), over(a_, 162, jl(0.004)), over(a_, 184, 0.003), over(a_, 202, 0.0)], 0.031, 0.008, phase=rnd2.random())
-        for a_ in (-0.72, -0.38, 0.0, 0.38, 0.72):              # the back, curling out at the neck
-            blade([over(a_, 168, -0.006), over(a_, 190, jl(0.003)), over(a_, 210, jl(0.004)), over(a_, 226, 0.007), over(a_, 238, 0.016)], 0.030, 0.008, phase=rnd2.random())
-        for sx in (1, -1):                                       # the sides: back from the temple, over the ear, and down behind it
-            blade([around(sx, 52, 27, -0.010), around(sx, 72, 26, 0.004), around(sx, 96, 22, 0.004), around(sx, 122, 14, 0.003), around(sx, 148, 6, 0.0)], 0.028, 0.008, phase=0.2)
-            blade([around(sx, 78, 9, -0.010), around(sx, 96, 12, 0.003), around(sx, 116, 6, 0.003), around(sx, 138, -4, 0.002), around(sx, 158, -16, 0.0)], 0.026, 0.008, phase=0.6)
-            blade([around(sx, 118, -4, -0.008), around(sx, 132, -18, 0.003), around(sx, 146, -32, 0.003), around(sx, 156, -44, 0.005), around(sx, 162, -52, 0.012)], 0.024, 0.008, wave=0.004, phase=0.9)
-        # curls: his hair is curly, so small hooked locks lie over the smooth ones, along the fringe, over the top
-        # and at the neck: each turns most of a circle on the hair, rising as it goes
-        def curl(d0, size, lift0, turn=1.0, w=0.010):
-            d0 = d0.normalized()
-            e1 = d0.cross(V(0, 0, 1))
-            if e1.length < 0.05: e1 = V(1, 0, 0)
-            e1.normalize(); e2 = d0.cross(e1)
-            pts_ = []
-            for k in range(5):
-                th = turn * (0.4 + 1.2 * k)
-                rr = size * (1.0 - 0.13 * k)
-                pts_.append(on_hair(d0 + (e1 * math.cos(th) + e2 * math.sin(th)) * rr, lift0 + 0.002 * k))
-            blade(pts_, w, 0.007, wave=0.0)
-        def dir_over(a_, t):
-            c = math.sqrt(1 - a_ * a_); tr = math.radians(t)
-            return V(a_, -c * math.cos(tr), c * math.sin(tr))
-        for a_, sg in ((-0.66, 1), (-0.40, -1), (-0.12, 1), (0.16, -1), (0.44, 1), (0.68, -1)):          # the fringe
-            curl(dir_over(a_, hairline_t(a_) + 9), 0.085, 0.004, sg)
-        for a_, t, sg in ((-0.42, 70, 1), (0.05, 64, -1), (0.46, 74, 1), (-0.20, 98, -1), (0.28, 104, 1), (-0.50, 128, 1), (0.02, 134, -1), (0.52, 124, -1)):   # the top and crown
-            curl(dir_over(a_, t), 0.10, 0.008, sg, 0.011)
-        for sx in (1, -1):                                                                             # behind the ears and at the neck
-            for ps, el, sg in ((128, 2, 1), (146, -22, -1), (160, -40, 1)):
-                pr, er = math.radians(ps), math.radians(el)
-                curl(V(sx * math.sin(pr) * math.cos(er), -math.cos(pr) * math.cos(er), math.sin(er)), 0.09, 0.006, sg * sx)
         # The fleece's collar, as in the photos: a stand collar left unsnapped. It stands round the back of the neck
         # and opens in a V at the throat, and its two front corners fold over outward, showing the dark lining.
         # Built as two skins a few millimetres apart: blue outside, dark inside.
@@ -1029,8 +914,8 @@ def make_gear_buddy():
             b_ = grid[min(ri + 1, len(grid) - 1)][i] - grid[max(ri - 1, 0)][i]
             return a_.cross(b_).normalized()
         outer = [[XJ.add(grid[ri][i], rows[ri][3]) for i in range(M)] for ri in range(len(grid))]
-        inner = [[XL.add(grid[ri][i] - gnorm(ri, i) * 0.006, rows[ri][3], swatch_uv("snap")) for i in range(M)] for ri in range(len(grid))]
-        rim = [[XL.add(grid[ri][i], rows[ri][3], swatch_uv("snap")) for i in range(M)] for ri in range(len(grid))]
+        inner = [[XL.add(grid[ri][i] - gnorm(ri, i) * 0.006, rows[ri][3], swatch_uv("lining")) for i in range(M)] for ri in range(len(grid))]
+        rim = [[XL.add(grid[ri][i], rows[ri][3], swatch_uv("lining")) for i in range(M)] for ri in range(len(grid))]
         for ri in range(len(grid) - 1):
             for i in range(M - 1):
                 XJ.face(outer[ri][i], outer[ri][i + 1], outer[ri + 1][i + 1], outer[ri + 1][i])
@@ -1285,11 +1170,11 @@ def make_gear_buddy():
         sh, u, el, f, wr, kn = arm_points(s)
         if ALY:
             # black gloves (in the gear: she never takes them off), a gauntlet cuff over the end of the sleeve
-            G.cur = "gear"; bare_hand(G, s, "glove")
+            G.cur = "gear"; bare_hand(s, "glove", glove=True)
             loft(G, [(wr - f * 0.080, 0.050, 0.044, {sd + "LowerArm": 0.5, sd + "ForearmTwist": 0.5}), (wr - f * 0.040, 0.050, 0.044, {sd + "ForearmTwist": 1}),
                      (wr - f * 0.012, 0.045, 0.038, {sd + "ForearmTwist": 0.5, sd + "Hand": 0.5})], 10, "cuff", 2.4, ref=FWD)
         else:
-            G.cur = "hands"; bare_hand(G, s, SKIN); G.cur = "gear"
+            bare_hand(s, SKIN); G.cur = "gear"
         # white low-top sneakers: a chunky sole, a grey panel on the side and the heel
         hip, knee, ankle, ball, toe = leg_points(s)
         x = ankle.x
@@ -1406,32 +1291,20 @@ def make_gear():
     loft(G, secs, 6, "lens", 2.8, ref=(HC - lens[4]).normalized(), twist=math.pi / 6)
     strap = arc(0.143, gz, 1.2, 2 * math.pi - 1.2, 8)
     loft(G, [(c, 0.006, 0.017, hd) for c in strap], 4, "strap", 2.0, ref=V(0, 0, 1), twist=math.pi / 4)
-    for s in (1, -1): G.cur = "hands"; bare_hand(G, s, "skin")     # (hidden inside the gloves; they show in pyjamas)
+    for s in (1, -1): bare_hand(s, "skin")     # (hidden inside the gloves; they show in pyjamas)
     G.cur = "gear"
-    # gloves: a palm, a mitten for the fingers, a thumb, and a gauntlet cuff over the sleeve
+    # gloves: a hand with its fingers in them, a guard over the knuckles, and a gauntlet cuff over the sleeve
     for s in (1, -1):
         sd = SIDE[s]
         sh, u, el, f, wr, kn = arm_points(s)
-        side = f.cross(FWD).normalized() * s   # across the back of the hand
-        H = {sd + "Hand": 1}
-        I1, I2, I3 = {sd + "IndexProximal": 1}, {sd + "IndexIntermediate": 1}, {sd + "IndexDistal": 1}
-        loft(G, [(wr - f * 0.012, 0.046, 0.036, H), (wr + f * 0.03, 0.058, 0.040, H), (kn - f * 0.005, 0.060, 0.038, H),
-                 (kn + f * 0.022, 0.058, 0.035, {sd + "Hand": 0.5, sd + "IndexProximal": 0.5}),
-                 (kn + f * 0.05, 0.056, 0.033, I1), (kn + f * 0.078, 0.052, 0.031, I2), (kn + f * 0.100, 0.042, 0.027, I3),
-                 (kn + f * 0.114, 0.022, 0.017, I3)], 10, "glove", 2.6, ref=FWD)
-        tb = wr + f * 0.025 + FWD * 0.035
-        td = (f * 0.45 + FWD * 0.75 + V(0, 0, -0.35)).normalized()
-        T1, T2, T3 = {sd + "ThumbProximal": 1}, {sd + "ThumbIntermediate": 1}, {sd + "ThumbDistal": 1}
-        loft(G, [(tb - td * 0.012, 0.022, 0.022, {sd + "Hand": 0.6, sd + "ThumbProximal": 0.4}), (tb + td * 0.02, 0.022, 0.024, T1),
-                 (tb + td * 0.05, 0.019, 0.021, T2), (tb + td * 0.075, 0.015, 0.017, T3), (tb + td * 0.088, 0.006, 0.008, T3)],
-             6, "glove", 2.0, ref=f)
+        bare_hand(s, "glove", glove=True)
         tw = sd + "ForearmTwist"
         cuff = [(wr - f * 0.095, 0.088, 0.086, {tw: 0.9, sd + "Hand": 0.1}), (wr - f * 0.055, 0.092, 0.09, {tw: 0.75, sd + "Hand": 0.25}),
-                (wr - f * 0.012, 0.066, 0.06, {tw: 0.3, sd + "Hand": 0.7})]
+                (wr - f * 0.020, 0.084, 0.080, {tw: 0.45, sd + "Hand": 0.55}), (wr + f * 0.002, 0.054, 0.048, {tw: 0.15, sd + "Hand": 0.85})]
         rr = loft(G, cuff, 10, "cuff", 2.2, closed_start=False, closed_end=False)
         inner = [G.add(G.v[i] + (wr - f * 0.095 - G.v[i]) * 0.16 + f * 0.012, {tw: 0.9, sd + "Hand": 0.1}, swatch_uv("glove")) for i in rr[0]]
         G.bridge(inner, rr[0])
-        G.cap(rr[-1], wr + f * 0.0, {sd + "Hand": 1}, swatch_uv("glove"))
+        G.cap(rr[-1], wr + f * 0.012, {sd + "Hand": 1}, swatch_uv("glove"))
         # boots: a shaft round the ankle (under the trousers), the foot, a thick sole
         hip, knee, ankle, ball, toe = leg_points(s)
         x = ankle.x
@@ -1729,10 +1602,13 @@ if BUDDY:
         material("Knit", (0.92, 0.91, 0.88), 0.05)                             # the white turtleneck
         material("Hoodie", (0.50, 0.51, 0.53), 0.05)                           # the grey hoodie
     else:
-        material("Jacket", (0.09, 0.25, 0.72), 0.12).name = "FleeceBlue"      # royal blue over cream, as the real fleece
+        material("Jacket", (0.055, 0.165, 0.40), 0.12).name = "FleeceBlue"      # royal blue over cream, as the real fleece
         MATS["FleeceWhite"] = material("FleeceWhite", (0.93, 0.90, 0.82), 0.12)
     FACE_PATH = os.path.join(RDIR, "%sFace.png" % WHO)
-    face_paint(FACE_PATH, "aly" if ALY else "bri" if BRI else "paul" if PAUL else "val", PAL[PALI[SKIN]][1])
+    if VAL:
+        import valhead
+        write_png(FACE_PATH, 1024, 1024, [[(srgb(c[0]), srgb(c[1]), srgb(c[2]), 1.0) for c in row] for row in valhead.paint(PAL[PALI[SKIN]][1])[::-1].tolist()])
+    else: face_paint(FACE_PATH, "aly" if ALY else "bri" if BRI else "paul", PAL[PALI[SKIN]][1])
     face_img = bpy.data.images.load(FACE_PATH); face_img.alpha_mode = 'NONE'
     m_ = material("FaceSkin", (1, 1, 1), 0.3, face_img)
     for nd in m_.node_tree.nodes:
@@ -1941,9 +1817,9 @@ elif VAL:
         ax_ = (el_ - wr_).normalized(); c_ = wr_ + ax_ * 0.05
         a1_, a2_ = frame_of(ax_)
         seam_line([(c_ + (a1_ * math.cos(a) + a2_ * math.sin(a)) * 0.3, -(a1_ * math.cos(a) + a2_ * math.sin(a))) for a in lin(0, 2 * math.pi, 11)])
-    # the embroidery on the chest, as on his real fleece: two peaks in bright thread, NORTHWINDS in dark thread,
-    # an underline, and BREWERY LIMITED small beneath. The letters are real type turned to mesh and laid onto
-    # the cloth point by point, so they follow the chest.
+    # the embroidery on the chest: the two peaks in bright thread, and VERTIGO in cream under them (the brewery's name
+    # on his real one isn't used). The letters are real type turned to mesh and laid onto the cloth point by point, so
+    # they follow the chest; all of it stands clear of the pile the game grows on the fleece.
     def stitched(text, cx, zb, size, col, squeeze=0.82, slant=0.22, bold=0.00035, deep=0.0009):
         cu = bpy.data.curves.new("Stitch", 'FONT')
         cu.body = text; cu.size = size; cu.align_x = 'CENTER'; cu.shear = slant
@@ -1953,7 +1829,7 @@ elif VAL:
         me_ = bpy.data.meshes.new_from_object(ob_.evaluated_get(bpy.context.evaluated_depsgraph_get()))
         base = len(GD.v); ok = True
         for v in me_.vertices:
-            q, nq = JS.cast(V(cx + v.co.x * squeeze, -0.7, zb + v.co.y), V(0, 1, 0), 0.0035 + (v.co.z + deep))
+            q, nq = JS.cast(V(cx + v.co.x * squeeze, -0.7, zb + v.co.y), V(0, 1, 0), 0.0055 + (v.co.z + deep))
             if q is None: ok = False; break
             GD.add(q, {}, swatch_uv(col))
         if ok:
@@ -1961,13 +1837,11 @@ elif VAL:
         n_ = sum(len(pg.vertices) - 2 for pg in me_.polygons)
         bpy.data.objects.remove(ob_); bpy.data.meshes.remove(me_); bpy.data.curves.remove(cu)
         return n_
-    for pts, wd, col in [([(0.074, 1.304), (0.102, 1.326), (0.130, 1.304)], 0.004, "logocyan"),
-                         ([(0.060, 1.301), (0.088, 1.313), (0.112, 1.306), (0.144, 1.300)], 0.003, "logocyan"),
-                         ([(0.064, 1.2815), (0.140, 1.2815)], 0.0026, "logocyan")]:
-        q = onto(pts, 0.004)
-        if all(t_[0] is not None for t_ in q): strip(GD, q, wd, 0.003, col)
-    nt_ = stitched("NORTHWINDS", 0.101, 1.2855, 0.0175, "snap")
-    nt_ += stitched("BREWERY LIMITED", 0.103, 1.2725, 0.0072, "snap", squeeze=0.9, bold=0.00018)
+    for pts, wd in [([(0.070, 1.3035), (0.099, 1.3305), (0.111, 1.3195), (0.118, 1.3235), (0.138, 1.3035)], 0.0046),
+                    ([(0.056, 1.3000), (0.086, 1.3125), (0.104, 1.3045), (0.120, 1.3075), (0.148, 1.2990)], 0.0036)]:
+        q = onto(pts, 0.0060)
+        if all(t_[0] is not None for t_ in q): strip(GD, q, wd, 0.003, "logocyan")
+    nt_ = stitched("VERTIGO", 0.101, 1.2745, 0.0230, "eyewhite")
     print("HERO buddy wordmark: %d tris" % nt_)
 else:
     fwd_ray = lambda u, v: V(0, 1, 0)
@@ -2054,11 +1928,12 @@ for C, target in [(JD, "HeroBody"), (LD, "HeroLegs"), (GD, "HeroGear")] + XTRA:
     me = bpy.data.meshes.new(C.name)
     bm = bmesh.new(); vs = [bm.verts.new(v) for v in C.v]
     uvl = bm.loops.layers.uv.new("UVMap")
-    for fc in C.f:
+    for fi, fc in enumerate(C.f):
         if len(set(fc)) < 3: continue
         try: face = bm.faces.new([vs[i] for i in fc])
         except ValueError: continue
-        for lp, i in zip(face.loops, fc): lp[uvl].uv = C.uv[i]
+        own = getattr(C, "fuv", {}).get(fi)     # (a skin that wraps right round shares its seam's vertices: uvs by the corner)
+        for k, (lp, i) in enumerate(zip(face.loops, fc)): lp[uvl].uv = own[k] if own else C.uv[i]
     if C not in [x[0] for x in XTRA] or getattr(C, "recalc", False): bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(me); bm.free()
     for pg in me.polygons: pg.use_smooth = True
@@ -2074,6 +1949,7 @@ for C, target in [(JD, "HeroBody"), (LD, "HeroLegs"), (GD, "HeroGear")] + XTRA:
     tri_total += nt
     print("HERO detail %-12s %5d tris -> %s" % (C.name, nt, target))
     bpy.ops.object.select_all(action='DESELECT')
+    if target not in OBJS: ob.name = target; OBJS[target] = ob; continue
     ob.select_set(True); OBJS[target].select_set(True)
     bpy.context.view_layer.objects.active = OBJS[target]
     bpy.ops.object.join()
@@ -2928,6 +2804,23 @@ def label(text, at, size=0.07, name="Label"):
     m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.05, 0.06, 0.08, 1)
     cu.materials.append(m)
     return ob
+
+if RENDER and "hands" in WHAT:
+    render_setup(700, 700); wr_ = arm_points(1)[4]; mid_ = wr_ + arm_points(1)[3] * 0.09
+    if CHAR in ("hero", "herof"): OBJS["HeroHands"].hide_render = True   # (gloves on: the game leaves the bare hands off)
+    for nm_, yaw, pitch in (("out", 90, 10), ("front", 20, 0), ("palm", -80, -5)):
+        for n_ in ("HeroLegs", "HeroBody"): OBJS[n_].hide_render = nm_ == "palm"
+        look_from(yaw, pitch, mid_, 1.0, 95); shot(os.path.join(RENDER, "hand_%s_%s.png" % (FILE, nm_)))
+    sys.exit(0)
+
+if RENDER and "valhead" in WHAT:
+    # his head from the angles of his two portraits, and round it
+    render_setup(700, 700)
+    for nm_, yaw, pitch, z_ in (("a_front", 0, -6, 1.60), ("b_34", 28, 0, 1.60), ("c_side", 90, 0, 1.60), ("d_back", 165, 5, 1.60), ("e_top", 20, 40, 1.62)):
+        look_from(yaw, pitch, V(0, 0, z_), 1.75, 85); shot(os.path.join(RENDER, "val_%s.png" % nm_))
+    ks_ = OBJS["HeroHead"].data.shape_keys.key_blocks; ks_["Blink"].value = 1.0
+    look_from(0, 0, V(0, 0, 1.60), 1.75, 85); shot(os.path.join(RENDER, "val_f_blink.png")); ks_["Blink"].value = 0.0
+    sys.exit(0)
 
 def pose_by_name(name, t=0.0):
     for n, fr, loop, fn in CLIPS:

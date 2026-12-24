@@ -191,7 +191,7 @@ namespace Summit
                 {
                     string n = mats[i] != null ? mats[i].name : "";
                     // (the buddy's fleece and printed bottoms; the summit rider's jacket and trousers; the rest is gear)
-                    mats[i] = n.StartsWith("FleeceBlue") ? (fleeceBlue ??= Fleece(new Color(0.08f, 0.24f, 0.72f), 1.3f))
+                    mats[i] = n.StartsWith("FleeceBlue") ? (fleeceBlue ??= Fleece(new Color(0.055f, 0.165f, 0.40f), 1.3f))
                             : n.StartsWith("FleeceWhite") ? (fleeceWhite ??= Fleece(new Color(0.93f, 0.90f, 0.82f), 1.5f))
                             : n.StartsWith("PantsPrint") ? (dyed ? pantsM : (printM ??= Print(sh)))
                             : n.StartsWith("FaceSkin") ? (faceM ??= Face(sh))

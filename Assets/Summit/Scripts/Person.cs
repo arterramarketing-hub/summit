@@ -579,6 +579,9 @@ namespace Summit
                 handAt[1] = transform.position + SU * (1.36f * sc) + SR * (0.14f * sc) + SF * (0.3f * sc);
                 handW[1] = 1f;
             }
+            if (boardInHand >= 0) h.Close(boardInHand, 0.55f);
+            if (skisOnShoulder) { h.Close(1, 0.7f); h.Close(0, 1f); }
+            else if (polesOn) { h.Close(1, 1f); if (!polesInOneHand) h.Close(0, 1f); }
             for (int i = 0; i < 2; i++)
             {
                 float w = handW[i];

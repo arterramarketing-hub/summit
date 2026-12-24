@@ -382,9 +382,11 @@ namespace Summit
             // in the right hand's grip, upright, its handle out to the side
             var hand = f.p.Rig.Hand[1];
             var fwd = Quaternion.Euler(0f, f.yaw, 0f) * Vector3.forward;
-            var at = hand.position + fwd * 0.045f + Vector3.down * 0.06f;
+            var side = Quaternion.Euler(0f, f.yaw, 0f) * Vector3.right;
+            f.p.Rig.Palm(1, fwd, -side); f.p.Rig.Close(1, 0.4f, 0.45f);
+            var at = hand.position + fwd * 0.06f - side * 0.06f + Vector3.down * 0.055f;
             at.y = Mathf.Max(at.y, f.topY + 0.002f);   // (set down on the table, never into it)
-            f.mug.SetPositionAndRotation(at, Quaternion.Euler(0f, f.yaw - 90f, 0f));
+            f.mug.SetPositionAndRotation(at, Quaternion.Euler(0f, f.yaw + 90f, 0f));
         }
     }
 }

@@ -74,11 +74,20 @@ namespace Summit
         /// <summary>The stick in the right hand, pointing along `aim`, turning slowly as it roasts. Returns where the marshmallow is.</summary>
         public static Vector3 HoldStick(HeroRig h, Marshmallow mm, Vector3 aim, float turn)
         {
-            var hand = h.Hand[1].position;
-            mm.Stick.position = hand;
+            h.Fist(1, aim);
+            mm.Stick.position = h.Held(1);
             if (aim.sqrMagnitude > 1e-6f) mm.Stick.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
             mm.Tip.localRotation = Quaternion.Euler(0f, 0f, turn);
             return mm.Tip.position;
+        }
+
+        /// <summary>The left hand round a s'more: the palm in toward you, the fingers half closed on it.</summary>
+        public static void PinchSmore(HeroRig h, Vector3 face, float w)
+        {
+            if (w <= 0.01f) return;
+            Vector3 right = Vector3.Cross(Vector3.up, face);
+            h.Palm(0, (face * 0.6f + right * 0.5f + Vector3.up * 0.35f).normalized, right * 0.8f - face * 0.6f, w * 0.8f);
+            h.Close(0, 0.5f * w);
         }
 
         /// <summary>A point by the mouth (the neck warmer comes up to the goggles: just in front of it).</summary>
