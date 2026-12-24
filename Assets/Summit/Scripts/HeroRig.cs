@@ -18,7 +18,7 @@ namespace Summit
     /// and four IK solves a frame. It works in world space from the bones themselves, so it doesn't care
     /// how the file's bones are oriented.
     /// </summary>
-    public class HeroRig
+    public partial class HeroRig
     {
         public readonly Transform Model;
         public bool Ok { get; private set; }
@@ -38,8 +38,15 @@ namespace Summit
 
         // ---- the clips
         class Clip { public string name; public int samples, frames; public bool loop; public float fps; public Quaternion[] rot; public Vector3[] hips; }
-        readonly List<Clip> clips = new List<Clip>();
-        readonly Dictionary<string, int> clipIds = new Dictionary<string, int>();
+        /// <summary>
+        /// A clip table, decoded: read only, so everybody whose bones it moves shares the one copy. (Each person made
+        /// used to read and decode the file again and keep their own: 4 MB a person thrown at the collector, 2.6 of it
+        /// kept, and most of the stutter on the way down to a lift.)
+        /// </summary>
+        class Table { public long size; public List<string> bones; public readonly List<Clip> clips = new List<Clip>(); public readonly Dictionary<string, int> ids = new Dictionary<string, int>(); }
+        static readonly Dictionary<TextAsset, Table> tables = new Dictionary<TextAsset, Table>();
+        List<Clip> clips = new List<Clip>();
+        Dictionary<string, int> clipIds = new Dictionary<string, int>();
         float[] weight, target, time, rate;
         bool[] held;     // a clip whose time is set from outside (the walk, by the stride), not advanced here
         Quaternion[] acc;
@@ -58,8 +65,13 @@ namespace Summit
                 UpperLeg[s] = F(sd + "UpperLeg"); LowerLeg[s] = F(sd + "LowerLeg"); Foot[s] = F(sd + "Foot");
             }
             if (table == null || Root == null || Hips == null || Head == null) return;
-            var names = Read(table.bytes);
-            if (names == null) return;
+            if (!tables.TryGetValue(table, out var tab) || tab.size != table.dataSize)   // (its size: baked again in the editor)
+            {
+                tab = Read(table.bytes);
+                if (tab == null) return;
+                tab.size = table.dataSize; tables[table] = tab;
+            }
+            var names = tab.bones; clips = tab.clips; clipIds = tab.ids;
             bone = new Transform[names.Count]; bindRot = new Quaternion[names.Count];
             for (int i = 0; i < names.Count; i++)
             {
@@ -74,10 +86,12 @@ namespace Summit
             for (int i = 0; i < clips.Count; i++) rate[i] = 1f;
             for (int s = 0; s < 2; s++) { if (Twist[s] != null) twistBind[s] = Twist[s].localRotation; if (Hand[s] != null) handBind[s] = Hand[s].localRotation; }
             Ok = hipsIndex >= 0 && UpperLeg[0] != null && UpperArm[0] != null;
+            FindFingers();
         }
 
-        List<string> Read(byte[] data)
+        static Table Read(byte[] data)
         {
+            var tab = new Table();
             using (var r = new BinaryReader(new MemoryStream(data)))
             {
                 if (r.ReadInt32() != 0x4F524548 || r.ReadInt32() != 1) { Debug.LogWarning("HeroRig: not a hero clip table"); return null; }
@@ -96,10 +110,11 @@ namespace Summit
                             c.rot[f * nb + b] = new Quaternion(r.ReadInt16() * k, r.ReadInt16() * k, r.ReadInt16() * k, r.ReadInt16() * k);
                         c.hips[f] = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                     }
-                    clipIds[c.name] = clips.Count;
-                    clips.Add(c);
+                    tab.ids[c.name] = tab.clips.Count;
+                    tab.clips.Add(c);
                 }
-                return names;
+                tab.bones = names;
+                return tab;
             }
         }
 
@@ -126,11 +141,12 @@ namespace Summit
 
         /// <summary>Play a clip from its start (a one-shot: the pop, the landing).</summary>
         public void Restart(int id) { if (id >= 0) time[id] = 0f; }
+        /// <summary>Put a clip at this time (s): one played in step with something else (a paddle stroke: RiderBodyVehicle).</summary>
+        public void SetTime(int id, float t) { if (id >= 0) time[id] = Mathf.Clamp(t, 0f, Length(id)); }
 
         /// <summary>Hold a clip at this point of its cycle (0..1) instead of letting it run.</summary>
         public void At(int id, float t01) { if (id < 0) return; held[id] = true; time[id] = Mathf.Repeat(t01, 1f) * Length(id); }
 
-        public float TimeOf(int id) => id < 0 ? 0f : time[id];
 
         /// <summary>Snap straight to the wanted weights (the first frame, or after a teleport).</summary>
         public void Snap() { System.Array.Copy(target, weight, weight.Length); }
@@ -187,6 +203,7 @@ namespace Summit
                 bone[b].localRotation = n > 1e-6f ? new Quaternion(a.x / n, a.y / n, a.z / n, a.w / n) : bindRot[b];
             }
             bone[hipsIndex].localPosition = hp;
+            ClipGrip();
         }
 
         static Quaternion Nlerp(Quaternion a, Quaternion b, float t)
@@ -213,6 +230,7 @@ namespace Summit
             public float side;              // deg: the chest rolls (the tube's weight shift)
             public Vector3 look;            // world: where the head wants to look (zero: leave it to the clip)
             public float lookWeight;
+            public float lookReach;         // deg the neck and the head may each turn toward it (0: the usual glance, 55)
             public Vector3 up, toe, nose;   // the board's axes in the world
             public Hold holdL, holdR;       // where a locked hand holds on, from its own clip (not from the blend)
         }
@@ -280,12 +298,27 @@ namespace Summit
             if (d.lookWeight > 0f && d.look.sqrMagnitude > 1e-4f)
             {
                 Vector3 want = d.look.normalized;
+                // (a look far round, over the shoulder riding switch: turned about the up axis only, and the way a neck
+                // turns, past the chest's side rather than the back of the neck; a turn of nearly 180 degrees as one
+                // FromToRotation would tip the head any old way)
+                float tw = d.twist * Mathf.Deg2Rad;
+                Vector3 chest = d.toe * Mathf.Cos(tw) + d.nose * Mathf.Sin(tw);
                 for (int pass = 0; pass < 2; pass++)
                 {
                     var tr = pass == 0 ? Neck : Head;
                     Vector3 cur = Head.rotation * faceLocal;
+                    float k = d.lookWeight * (pass == 0 ? 0.35f : 0.75f);
+                    if (d.lookReach > 55f)
+                    {
+                        Vector3 cf = Vector3.ProjectOnPlane(cur, d.up), wf = Vector3.ProjectOnPlane(want, d.up);
+                        float ang = Vector3.SignedAngle(cf, wf, d.up);
+                        if (Mathf.Abs(ang) > 60f && Vector3.Dot(Quaternion.AngleAxis(ang * 0.5f, d.up) * cf, chest) < 0f) ang -= 360f * Mathf.Sign(ang);
+                        ang = Mathf.Clamp(ang, -d.lookReach, d.lookReach);
+                        tr.rotation = Quaternion.AngleAxis(ang * k, d.up) * tr.rotation;
+                        continue;
+                    }
                     var delta = Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(cur, want), 55f);
-                    tr.rotation = Quaternion.Slerp(Quaternion.identity, delta, d.lookWeight * (pass == 0 ? 0.35f : 0.75f)) * tr.rotation;
+                    tr.rotation = Quaternion.Slerp(Quaternion.identity, delta, k) * tr.rotation;
                 }
             }
 
@@ -330,21 +363,23 @@ namespace Summit
             if (d.handR > 0.01f) Reach(1, wristR, elbowR, handRr, d.handR);
 
             // 7. the forearm twist bone takes half the wrist's twist about the forearm
-            for (int s = 0; s < 2; s++)
-            {
-                if (Twist[s] == null) continue;
-                Vector3 axis = Hand[s].localPosition.normalized;   // along the forearm, in its own frame
-                Quaternion delta = Hand[s].localRotation * Quaternion.Inverse(handBind[s]);
-                Vector3 v = new Vector3(delta.x, delta.y, delta.z);
-                Vector3 p = Vector3.Project(v, axis);
-                var tw = new Quaternion(p.x, p.y, p.z, delta.w);
-                float n = Mathf.Sqrt(tw.x * tw.x + tw.y * tw.y + tw.z * tw.z + tw.w * tw.w);
-                tw = n > 1e-6f ? new Quaternion(tw.x / n, tw.y / n, tw.z / n, tw.w / n) : Quaternion.identity;
-                // half the twist, but never more than a forearm can turn: past that the sleeve would wring
-                tw.ToAngleAxis(out float ang, out Vector3 ax);
-                if (ang > 180f) ang -= 360f;
-                Twist[s].localRotation = Quaternion.AngleAxis(Mathf.Clamp(ang * 0.5f, -45f, 45f), ax) * twistBind[s];
-            }
+            for (int s = 0; s < 2; s++) TwistForearm(s);
+        }
+
+        void TwistForearm(int s)
+        {
+            if (Twist[s] == null) return;
+            Vector3 axis = Hand[s].localPosition.normalized;   // along the forearm, in its own frame
+            Quaternion delta = Hand[s].localRotation * Quaternion.Inverse(handBind[s]);
+            Vector3 v = new Vector3(delta.x, delta.y, delta.z);
+            Vector3 p = Vector3.Project(v, axis);
+            var tw = new Quaternion(p.x, p.y, p.z, delta.w);
+            float n = Mathf.Sqrt(tw.x * tw.x + tw.y * tw.y + tw.z * tw.z + tw.w * tw.w);
+            tw = n > 1e-6f ? new Quaternion(tw.x / n, tw.y / n, tw.z / n, tw.w / n) : Quaternion.identity;
+            // half the twist, but never more than a forearm can turn: past that the sleeve would wring
+            tw.ToAngleAxis(out float ang, out Vector3 ax);
+            if (ang > 180f) ang -= 360f;
+            Twist[s].localRotation = Quaternion.AngleAxis(Mathf.Clamp(ang * 0.5f, -45f, 45f), ax) * twistBind[s];
         }
 
         /// <summary>A damped spring on a bone's tip: it trails the body's movement and settles back (a damped transform).</summary>
@@ -375,6 +410,15 @@ namespace Summit
             Limb(UpperArm[s], LowerArm[s], Hand[s], target, elbowHint);
             Hand[s].rotation = Quaternion.Slerp(Hand[s].rotation, handRot, w);
         }
+
+        // ---- for poses made outside the clips (the camp's fire and its mugs: CampPose, Alyssa)
+
+        /// <summary>Put a hand's wrist (0 left, 1 right) at a point, the elbow bending toward the hint.</summary>
+        public void ArmTo(int s, Vector3 wrist, Vector3 elbowHint) { if (Ok) Limb(UpperArm[s], LowerArm[s], Hand[s], wrist, elbowHint); }
+        /// <summary>Put an ankle at a point, the knee bending toward the hint.</summary>
+        public void LegTo(int s, Vector3 ankle, Vector3 kneeHint) { if (Ok) Limb(UpperLeg[s], LowerLeg[s], Foot[s], ankle, kneeHint); }
+        /// <summary>The way the hips face, level (from the line through the hip joints).</summary>
+        public Vector3 HipsForward() { Vector3 l = UpperLeg[0].position - UpperLeg[1].position; l.y = 0f; return Vector3.Cross(Vector3.up, l).normalized; }
 
         /// <summary>Two-bone IK: the end reaches the target; the middle joint bends toward where the hint is.</summary>
         static void Limb(Transform upper, Transform lower, Transform end, Vector3 target, Vector3 hint)

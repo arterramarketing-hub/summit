@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vertigo character studio</title><link rel="stylesheet" href="/studio.css"></head>
+<body>
+<header>
+  <h1>Character studio</h1>
+  <nav id="who" aria-label="Characters"></nav>
+</header>
+<main>
+  <section id="stage" aria-label="Character">
+    <canvas id="gl" tabindex="0" aria-label="3D character. Drag to turn, scroll to zoom, click a part to choose it."></canvas>
+    <div id="pins"></div>
+    <div id="hint">Tap any part of <span id="hname">Val</span></div>
+    <div id="views" role="group" aria-label="Views"></div>
+    <div id="tools">
+      <button id="orig" title="Hold to see the version in the game now">Hold for original</button>
+      <button id="photo" hidden>Photos</button>
+    </div>
+    <figure id="photos" hidden><img alt="Reference photo"><button id="pprev" aria-label="Previous photo">‹</button><button id="pnext" aria-label="Next photo">›</button><button id="pclose" aria-label="Close photos">×</button></figure>
+    <div id="load">Loading…</div>
+  </section>
+  <aside>
+    <div id="reply" hidden></div>
+    <div id="panel"></div>
+    <div id="list"></div>
+    <footer>
+      <button id="undo" disabled>Undo</button>
+      <button id="send" disabled>Send to Claude</button>
+    </footer>
+  </aside>
+</main>
+<script src="/studio.js"></script>
+</body></html>
